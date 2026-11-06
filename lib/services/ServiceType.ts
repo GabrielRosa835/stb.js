@@ -39,10 +39,10 @@ export namespace ServiceType {
      * @param options Optional metadata (name, description, module, etc.).
      * @returns The branded `ServiceType<TService>` token.
      */
-    export function of<TService>(id: symbol, options?: Options): ServiceType<TService> {
-        const type = id as ServiceType<TService>;
+    export function of<TService>(options?: Options): ServiceType<TService> {
+        const type = Symbol(options?.name) as ServiceType<TService>;
         _metadata.set(type, {
-            typeId: id,
+            typeId: type,
             name: options?.name,
             description: options?.description,
             module: options?.module,
