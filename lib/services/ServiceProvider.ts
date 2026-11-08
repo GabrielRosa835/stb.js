@@ -1,5 +1,5 @@
-import { AsyncDisposable } from "../common/AsyncDisposable";
-import { Disposable } from "../common/Disposable";
+import { AsyncDisposable } from "../disposing/AsyncDisposable";
+import { Disposable } from "../disposing/Disposable";
 import { ServiceDescriptor } from "./ServiceDescriptor";
 import { KeyedServiceFactory, ServiceFactory } from "./ServiceFactory";
 import { ServiceKey } from "./ServiceKey";
@@ -494,7 +494,7 @@ export namespace ServiceProvider {
     /**
      * Built-in token representing the active `ServiceProvider`.
      */
-    export const Type = ServiceType.of<ServiceProvider>(Symbol("ServiceProvider"), { 
+    export const Type = ServiceType.of<ServiceProvider>({ 
         name: "ServiceProvider", 
         description: "The active dependency injection container", 
         module: "DependencyInjection" 

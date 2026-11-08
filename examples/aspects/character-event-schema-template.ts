@@ -1,6 +1,4 @@
-import { Nest } from "./Nest";
-import { Schema } from "./Schema";
-import { Template } from "./Template";
+import { Nest, Schema, Template } from "../../lib/aspects";
 
 // ===== Utilities for Visual Logging =====
 

@@ -1,6 +1,4 @@
-import { ServiceCollection } from "./ServiceCollection";
-import { ServiceScopeFactory } from "./ServiceScopeFactory";
-import { ServiceType } from "./ServiceType";
+import { ServiceCollection, ServiceScopeFactory, ServiceType } from "../../lib/services";
 
 // --- 1. Utilities for Visual Logging ---
 const colors = {
@@ -24,32 +22,32 @@ let singletonCounter = 0;
 
 type DatabaseService = { id: number; query: () => string };
 namespace DatabaseService {
-    export const Type = ServiceType.of<DatabaseService>(Symbol("DatabaseService"));
+    export const Type = ServiceType.of<DatabaseService>({ name: "DatabaseService" });
 }
 
 type RequestContext = { id: number; getUser: () => string };
 namespace RequestContext {
-    export const Type = ServiceType.of<RequestContext>(Symbol("RequestContext"));
+    export const Type = ServiceType.of<RequestContext>({ name: "RequestContext" });
 }
 
 type RandomNumberGenerator = { id: number; getNum: () => number };
 namespace RandomNumberGenerator {
-    export const Type = ServiceType.of<RandomNumberGenerator>(Symbol("RandomNumberGenerator"));
+    export const Type = ServiceType.of<RandomNumberGenerator>({ name: "RandomNumberGenerator" });
 }
 
 type ApplicationLogic = { execute: () => void };
 namespace ApplicationLogic {
-    export const Type = ServiceType.of<ApplicationLogic>(Symbol("ApplicationLogic"));
+    export const Type = ServiceType.of<ApplicationLogic>({ name: "ApplicationLogic" });
 }
 
 type CircledA = any;
 namespace CircledA {
-    export const Type = ServiceType.of<CircledA>(Symbol("CircledA"));
+    export const Type = ServiceType.of<CircledA>({ name: "CircledA" });
 }
 
 type CircledB = any;
 namespace CircledB {
-    export const Type = ServiceType.of<CircledB>(Symbol("CircledB"));
+    export const Type = ServiceType.of<CircledB>({ name: "CircledB" });
 }
 
 // --- 3. Container Configuration ---

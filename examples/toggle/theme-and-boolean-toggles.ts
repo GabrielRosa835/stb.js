@@ -1,4 +1,4 @@
-import { Toggle } from './Toggle';
+import { Toggle } from "../../lib/toggle";
 
 console.log("--- Testing Toggle.switch ---");
 

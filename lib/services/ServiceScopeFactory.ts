@@ -19,7 +19,7 @@ export namespace ServiceScopeFactory {
     /**
      * Built-in token representing the `ServiceScopeFactory`.
      */
-    export const Type = ServiceType.of<ServiceScopeFactory>(Symbol("ServiceScopeFactory"), { 
+    export const Type = ServiceType.of<ServiceScopeFactory>({ 
         name: "ServiceScopeFactory", 
         description: "Factory used to create new ServiceScopes", 
         module: "DependencyInjection" 

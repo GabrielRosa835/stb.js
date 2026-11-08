@@ -1,4 +1,4 @@
-import { Enum } from "./Enums";
+import { Enum } from "../../lib/enum";
 
 // 1. Defina o tipo do objeto complexo
 type obj = {

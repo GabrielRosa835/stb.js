@@ -1,5 +1,4 @@
-import { SettingsKey, SettingsManager } from "./SettingsManager";
-import { StaticFetchSource } from "./StaticFetchSource";
+import { SettingsKey, SettingsManager, StaticFetchSource } from "../../lib/settings";
 
 export type AppSettings = {
     apiUrl: string;

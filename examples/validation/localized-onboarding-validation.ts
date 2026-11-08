@@ -1,5 +1,4 @@
-import { Validate } from "./Validate";
-import { Validation } from "./Validation";
+import { Validate, Validation } from "../../lib/validation";
 
 // ---------------------------------------------------------------------------
 // 1. Context Setup & Localization

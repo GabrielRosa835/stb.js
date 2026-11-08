@@ -85,14 +85,14 @@ export namespace Maybe
          * When both are present, keeps the original instance (`this`).
          * When this Maybe is empty, returns the candidate Maybe.
          */
-        merge<T2>(other: Maybe<T2> | ((prev: T | undefined) => Maybe<T2>)): Maybe<T | T2>;
+        merge<T2>(other: Maybe<T2> | ((prev: T) => Maybe<T2>)): Maybe<T | T2>;
 
         /**
          * Merges this Maybe with another Maybe (or provider), combining both values with `merger` when both are present.
          * When this Maybe is empty, returns the candidate Maybe.
          */
         merge<T2, T3>(
-            other: Maybe<T2> | ((prev: T | undefined) => Maybe<T2>),
+            other: Maybe<T2> | ((prev: T) => Maybe<T2>),
             merger: (original: T, next: T2) => T3
         ): Maybe<T | T2 | T3>;
 
@@ -102,7 +102,7 @@ export namespace Maybe
          * When this Maybe is empty, returns the candidate Maybe.
          */
         mergeAsync<T2>(
-            other: Promise<Maybe<T2>> | ((prev: T | undefined) => Promise<Maybe<T2>>)
+            other: Promise<Maybe<T2>> | ((prev: T) => Promise<Maybe<T2>>)
         ): Promise<Maybe<T | T2>>;
 
         /**
@@ -110,7 +110,7 @@ export namespace Maybe
          * When this Maybe is empty, returns the candidate Maybe.
          */
         mergeAsync<T2, T3>(
-            other: Promise<Maybe<T2>> | ((prev: T | undefined) => Promise<Maybe<T2>>),
+            other: Promise<Maybe<T2>> | ((prev: T) => Promise<Maybe<T2>>),
             merger: (original: T, next: T2) => T3 | Promise<T3>
         ): Promise<Maybe<T | T2 | T3>>;
 
@@ -142,10 +142,10 @@ export namespace Maybe
         unwrap(): T;
 
         /** Extracts the value, or returns the provided fallback if empty. */
-        unwrapOr<Fallback>(fallback: Fallback): T | Fallback;
+        unwrapOr<Fallback>(fallbackProvider: () => Fallback): T | Fallback;
 
         /** Extracts the value, or returns the provided fallback if empty. */
-        unwrapOr<Fallback>(fallbackProvider: () => Fallback): T | Fallback;
+        unwrapOr<Fallback>(fallback: Fallback): T | Fallback;
 
         /** 
          * Filters the Maybe. If it is empty, or if the predicate returns false for the value, 
@@ -156,11 +156,11 @@ export namespace Maybe
         /** Converts this Maybe into an Attempt, producing an undefined Failure if empty. */
         toAttempt(): Attempt<T, void>;
 
-        /** Converts this Maybe into an Attempt, using the provided fallback failure if empty. */
-        toAttempt<F = Error>(fallback: F): Attempt<T, F>;
-
         /** Converts this Maybe into an Attempt, invoking the fallback provider if empty. */
         toAttempt<F = Error>(fallbackProvider: () => F): Attempt<T, F>;
+
+        /** Converts this Maybe into an Attempt, using the provided fallback failure if empty. */
+        toAttempt<F = Error>(fallback: F): Attempt<T, F>;
 
         /** Asynchronously converts this Maybe into an Attempt, awaiting the fallback provider if empty. */
         toAttemptAsync<F = Error>(fallbackProvider: () => Promise<F>): Promise<Attempt<T, F>>;

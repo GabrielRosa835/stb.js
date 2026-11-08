@@ -1,4 +1,4 @@
-import { HttpClient } from './HttpClient';
+import { HttpClient } from "../../lib/http";
 
 // --- Type Definitions for the Example ---
 type User = { id: number; name: string; email: string };

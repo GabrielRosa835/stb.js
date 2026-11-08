@@ -1,5 +1,4 @@
-import { ResourceManager } from "./ResourceManager";
-import { Resources } from "./ResourceManager";
+import { ResourceManager, Resources } from "../../lib/resources";
 
 const resources = Resources.define({
     default: {
