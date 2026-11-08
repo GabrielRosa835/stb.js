@@ -119,7 +119,7 @@ const createContext = (state: unknown): Validation.Context => {
     function createResult(errors: Validation.Error[]): Validation.Result {
         return resultFor({
             errors,
-            get isValid() { return errors.length > 0; }
+            get isValid() { return errors.length === 0; }
         });
     }
 

@@ -12,7 +12,7 @@ export function forEach<T>(validator: Validation<T>): Validation<T[]> {
         const errors: Validation.ErrorLike[] = [];
 
         entry.forEach((item, index) => {
-            const result = validator(item);
+            const result = validator(item, ctx);
 
             if (!result.isValid) {
 

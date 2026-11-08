@@ -40,20 +40,18 @@ export class GroupLogger<Category extends string> implements StateLogger<Categor
     log<State>(logLevel: LogLevel, state: State, error: Error | null, formatter: MessageFormatter<State>): void {
         for (const logger of this.loggers) {
             if (logger.isEnabled(logLevel)) {
-                const scope = logger.beginScope(state);
                 logger.log(logLevel, state, error, formatter);
-                scope();
             }
         }
     }
 
     /**
-     * Checks if the given log level is enabled for all registered loggers.
+     * Checks if the given log level is enabled for at least one registered logger.
      * @param logLevel - The log level to check.
-     * @returns `true` if every internal logger has this level enabled, otherwise `false`.
+     * @returns `true` if any internal logger has this level enabled, otherwise `false`.
      */
     isEnabled(logLevel: LogLevel): boolean {
-        return this.loggers.every(l => l.isEnabled(logLevel));
+        return this.loggers.some(l => l.isEnabled(logLevel));
     }
 
 }

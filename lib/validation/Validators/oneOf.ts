@@ -12,10 +12,11 @@ export function oneOf<T>(allowedValues: T[], comparer?: EqualityComparer<T>): Va
             return ctx.success();
         }
 
-        if (comparer && allowedValues.some(t => comparer(entry, t))) {
-            return ctx.success();
-        }
-        if (allowedValues.includes(entry)) {
+        const isAllowed = comparer
+            ? allowedValues.some(t => comparer(entry, t))
+            : allowedValues.includes(entry);
+
+        if (isAllowed) {
             return ctx.success();
         }
 

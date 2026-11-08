@@ -12,10 +12,11 @@ export function noneOf<T>(forbiddenValues: T[], comparer?: EqualityComparer<T>):
             return ctx.success();
         }
 
-        if (comparer && !forbiddenValues.some(t => comparer(entry, t))) {
-            return ctx.success();
-        }
-        if (!forbiddenValues.includes(entry)) {
+        const isForbidden = comparer
+            ? forbiddenValues.some(t => comparer(entry, t))
+            : forbiddenValues.includes(entry);
+
+        if (!isForbidden) {
             return ctx.success();
         }
 
