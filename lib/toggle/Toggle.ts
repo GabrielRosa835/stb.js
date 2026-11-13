@@ -1,3 +1,6 @@
+// TODO: Add some way of allowing an infinite iteration with a "for (value of toggle)", 
+// that automatically cycles through the next element until the loop is broken
+
 /**
  * A generic state toggler that cycles through a sequence of values.
 */
@@ -44,6 +47,7 @@ export interface ToggleModule {
  switch(initial?: boolean, onChange?: (value: boolean) => void): Switch;
 }
 
+// TODO: refactor this with a simpler generator function
 function listFactory<T>(first: T | [T, ...T[]], ...rest: any[]): Toggle<T> {
 
     let _values: T[];
