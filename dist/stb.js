@@ -1,0 +1,2724 @@
+export var Disposal;
+((Disposal) => {
+  function isDisposable(value) {
+    return typeof value === "object" && value !== null && typeof value.dispose === "function";
+  }
+  Disposal.isDisposable = isDisposable;
+  function isAsyncDisposable(value) {
+    return typeof value === "object" && value !== null && typeof value.disposeAsync === "function";
+  }
+  Disposal.isAsyncDisposable = isAsyncDisposable;
+  function dispose(disposable) {
+    if (isDisposable(disposable)) {
+      disposable.dispose();
+    }
+  }
+  Disposal.dispose = dispose;
+  async function disposeAsync(disposable) {
+    if (isAsyncDisposable(disposable)) {
+      await disposable.disposeAsync();
+    } else if (isDisposable(disposable)) {
+      disposable.dispose();
+    }
+  }
+  Disposal.disposeAsync = disposeAsync;
+})(Disposal ||= {});
+function npTransform(value, name, key) {
+  const valor = value;
+  valor.__name = name;
+  valor.__type = key;
+  return valor;
+}
+function npDisplayFactory() {
+  return function(e) {
+    return e.__name;
+  };
+}
+function npParseFactory(values, key, comparer) {
+  return function(value) {
+    const entry = Object.entries(values).find(([k, v]) => comparer(value, v));
+    if (!entry) {
+      throw new Error("Cannot parse value");
+    }
+    return npTransform(value, entry[0], key);
+  };
+}
+function npSpreadFactory(values, key) {
+  const obj = {};
+  Object.entries(values).forEach(([k, v]) => obj[k] = npTransform(v, k, key));
+  return obj;
+}
+function npValuesFactory(values, key) {
+  return Object.entries(values).map(([k, v]) => npTransform(v, k, key));
+}
+function npDefine(values, key, comparer, customDisplay) {
+  const display = customDisplay ?? npDisplayFactory();
+  return {
+    ...npSpreadFactory(values, key),
+    values: npValuesFactory(values, key),
+    parse: npParseFactory(values, key, comparer),
+    display
+  };
+}
+function pCast(value) {
+  return value;
+}
+function pDisplayFactory(values) {
+  return function(e) {
+    return Object.entries(values).find(([k, v]) => pCast(e) === v)[0];
+  };
+}
+function pParseFactory(values) {
+  return function(value) {
+    const entry = Object.entries(values).find(([k, v]) => value === v);
+    if (!entry) {
+      throw new Error("Cannot parse value");
+    }
+    return pCast(entry[1]);
+  };
+}
+function pSpreadFactory(values) {
+  const obj = {};
+  Object.entries(values).forEach(([k, v]) => obj[k] = pCast(v));
+  return obj;
+}
+function pValuesFactory(values) {
+  return Object.values(values).map(pCast);
+}
+function pDefine(values, customDisplay) {
+  const display = customDisplay ?? pDisplayFactory(values);
+  return {
+    ...pSpreadFactory(values),
+    values: pValuesFactory(values),
+    parse: pParseFactory(values),
+    display
+  };
+}
+const PrimitiveEnum = { define: pDefine };
+const NonPrimitiveEnum = { define: npDefine };
+export var Enum;
+((Enum) => {
+  Enum.Primitive = PrimitiveEnum;
+  Enum.NonPrimitive = NonPrimitiveEnum;
+})(Enum ||= {});
+const HOURS_TO_MILLIS = 3600000;
+const MINS_TO_MILLIS = 60000;
+const SECS_TO_MILLIS = 1000;
+
+export class Time {
+  _totalMilliseconds;
+  constructor(milliseconds) {
+    this._totalMilliseconds = milliseconds;
+  }
+  get hours() {
+    return Math.floor(this._totalMilliseconds / HOURS_TO_MILLIS);
+  }
+  get totalHours() {
+    return this._totalMilliseconds * HOURS_TO_MILLIS;
+  }
+  get minutes() {
+    return Math.floor(this._totalMilliseconds % HOURS_TO_MILLIS / MINS_TO_MILLIS);
+  }
+  get totalMinutes() {
+    return this._totalMilliseconds * MINS_TO_MILLIS;
+  }
+  get seconds() {
+    return Math.floor(this._totalMilliseconds % MINS_TO_MILLIS / SECS_TO_MILLIS);
+  }
+  get totalSeconds() {
+    return this._totalMilliseconds * SECS_TO_MILLIS;
+  }
+  get milliseconds() {
+    return this._totalMilliseconds % SECS_TO_MILLIS;
+  }
+  get totalMilliseconds() {
+    return this._totalMilliseconds;
+  }
+  add(ts) {
+    return new Time(this._totalMilliseconds + ts.totalMilliseconds);
+  }
+  addHours(value) {
+    return new Time(this._totalMilliseconds + value * HOURS_TO_MILLIS);
+  }
+  addMinutes(value) {
+    return new Time(this._totalMilliseconds + value * MINS_TO_MILLIS);
+  }
+  addSeconds(value) {
+    return new Time(this._totalMilliseconds + value * SECS_TO_MILLIS);
+  }
+  addMilliseconds(value) {
+    return new Time(this._totalMilliseconds + value);
+  }
+  negate() {
+    return new Time(-this._totalMilliseconds);
+  }
+  compareTo(other) {
+    if (this._totalMilliseconds < other.totalMilliseconds)
+      return -1;
+    if (this._totalMilliseconds > other.totalMilliseconds)
+      return 1;
+    return 0;
+  }
+  equals(other) {
+    return other !== null && other !== undefined && this._totalMilliseconds === other.totalMilliseconds;
+  }
+  get isZero() {
+    return this._totalMilliseconds === 0;
+  }
+  get isNegative() {
+    return this._totalMilliseconds < 0;
+  }
+  get isPositive() {
+    return this._totalMilliseconds > 0;
+  }
+  merge(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate(), this.hours, this.minutes, this.seconds, this.milliseconds);
+  }
+  static from(hours, minutes = 0, seconds = 0, milliseconds = 0) {
+    const total = hours * HOURS_TO_MILLIS + minutes * MINS_TO_MILLIS + seconds * SECS_TO_MILLIS + milliseconds;
+    return new Time(total);
+  }
+  static clone(original) {
+    return new Time(original._totalMilliseconds);
+  }
+  static of(date) {
+    return Time.from(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+  }
+  static parse(timeString) {
+    if (timeString === undefined || timeString === null || timeString.trim() === "")
+      return new Time(0);
+    const parts = timeString.split(":");
+    const hours = Number(parts[0]) || 0;
+    const minutes = Number(parts[1]) || 0;
+    const secondsParts = (parts[2] || "0").split(".");
+    const seconds = Number(secondsParts[0]) || 0;
+    let milliseconds = 0;
+    if (secondsParts[1]) {
+      milliseconds = Math.round(parseFloat(`0.${secondsParts[1]}`) * 1000);
+    }
+    return Time.from(hours, minutes, seconds, milliseconds);
+  }
+  static sequence(step, min, max) {
+    const start = min ?? Time.from(0, 0);
+    const end = max ?? Time.from(23, 59, 59);
+    const tempValues = [];
+    let current = Time.clone(start);
+    while (current.compareTo(end) !== 1) {
+      tempValues.push(current);
+      current = current.add(step);
+    }
+    return tempValues;
+  }
+  format(pattern = "HH:mm:ss") {
+    const absHours = Math.abs(this.hours);
+    const absMinutes = Math.abs(this.minutes);
+    const absSeconds = Math.abs(this.seconds);
+    const absMilliseconds = Math.abs(this.milliseconds);
+    const pad = (n, length = 2) => n.toString().padStart(length, "0");
+    const result = pattern.replace(/HH/g, pad(absHours)).replace(/H/g, absHours.toString()).replace(/mm/g, pad(absMinutes)).replace(/m/g, absMinutes.toString()).replace(/ss/g, pad(absSeconds)).replace(/s/g, absSeconds.toString()).replace(/f/g, absMilliseconds.toString()).replace(/ff/g, pad(absMilliseconds, 2)).replace(/fff/g, pad(absMilliseconds, 3));
+    return this.isNegative ? `-${result}` : result;
+  }
+  toString() {
+    const isNegative = this._totalMilliseconds < 0;
+    const absHours = Math.abs(this.hours);
+    const absMinutes = Math.abs(this.minutes);
+    const absSeconds = Math.abs(this.seconds);
+    const absMilliseconds = Math.abs(this.milliseconds);
+    const pad = (n) => n.toString().padStart(2, "0");
+    let result = `${isNegative ? "-" : ""}${pad(absHours)}:${pad(absMinutes)}:${pad(absSeconds)}`;
+    if (absMilliseconds > 0) {
+      const msPad = (n) => n.toString().padStart(3, "0");
+      result += `.${msPad(absMilliseconds)}`;
+    }
+    return result;
+  }
+  toJSON() {
+    return this.toString();
+  }
+}
+function listFactory(first, ...rest) {
+  let _values;
+  let _onChange;
+  let _currentIndex = 0;
+  if (Array.isArray(first)) {
+    _values = [...first];
+    _onChange = typeof rest[0] === "function" ? rest[0] : undefined;
+  } else {
+    _values = [first, ...rest];
+  }
+  if (_values.length === 0) {
+    throw new Error("Trying to create an empty Toggle object");
+  }
+  function next() {
+    _currentIndex = (_currentIndex + 1) % _values.length;
+    const val = _values[_currentIndex];
+    if (_onChange)
+      _onChange(val);
+    return val;
+  }
+  function previous() {
+    _currentIndex = (_currentIndex - 1 + _values.length) % _values.length;
+    const val = _values[_currentIndex];
+    if (_onChange)
+      _onChange(val);
+    return val;
+  }
+  return {
+    get value() {
+      return _values[_currentIndex];
+    },
+    next,
+    previous
+  };
+}
+function switchFactory(initial = false, onChange) {
+  let _current = initial;
+  function flip() {
+    _current = !_current;
+    if (onChange)
+      onChange(_current);
+    return _current;
+  }
+  return {
+    get value() {
+      return _current;
+    },
+    flip,
+    next: flip,
+    previous: flip
+  };
+}
+export const Toggle = {
+  list: listFactory,
+  switch: switchFactory
+};
+export function assert(condition, message) {
+  const result = typeof condition === "function" ? condition() : condition;
+  if (!result) {
+    let error;
+    if (message instanceof Error) {
+      error = message;
+    } else if (typeof message === "string") {
+      error = new Error(message);
+    } else {
+      error = new Error("Assertion failed");
+    }
+    console.error(error);
+    throw error;
+  }
+}
+export function assertFalse(condition, message) {
+  const result = typeof condition === "function" ? condition() : condition;
+  assert(!result, message ?? "Assertion failed: expected false");
+}
+export var Check;
+((Check) => {
+  function isNull(subject) {
+    return subject === null || subject === undefined;
+  }
+  Check.isNull = isNull;
+  function isNotNull(subject) {
+    return subject !== null && subject !== undefined;
+  }
+  Check.isNotNull = isNotNull;
+  function isNullOrEmpty(subject) {
+    return isNull(subject) || subject.length === 0;
+  }
+  Check.isNullOrEmpty = isNullOrEmpty;
+  function isNotNullOrEmpty(subject) {
+    return !isNullOrEmpty(subject);
+  }
+  Check.isNotNullOrEmpty = isNotNullOrEmpty;
+  function isGreaterThan(subject, min) {
+    return subject > min;
+  }
+  Check.isGreaterThan = isGreaterThan;
+  function isSmallerThan(subject, max) {
+    return subject < max;
+  }
+  Check.isSmallerThan = isSmallerThan;
+  function isGreaterThanOrEquals(subject, min) {
+    return subject >= min;
+  }
+  Check.isGreaterThanOrEquals = isGreaterThanOrEquals;
+  function isSmallerThanOrEquals(subject, max) {
+    return subject <= max;
+  }
+  Check.isSmallerThanOrEquals = isSmallerThanOrEquals;
+  function isBetween(subject, limit1, limit2) {
+    const lowerLimit = limit1 <= limit2 ? limit1 : limit2;
+    const upperLimit = limit1 >= limit2 ? limit1 : limit2;
+    return lowerLimit < subject && subject < upperLimit;
+  }
+  Check.isBetween = isBetween;
+  function isBetweenInclusive(subject, limit1, limit2) {
+    const lowerLimit = limit1 <= limit2 ? limit1 : limit2;
+    const upperLimit = limit1 >= limit2 ? limit1 : limit2;
+    return lowerLimit <= subject && subject <= upperLimit;
+  }
+  Check.isBetweenInclusive = isBetweenInclusive;
+  function equals(subject, other, comparer) {
+    if (comparer) {
+      return comparer(subject, other);
+    }
+    return subject === other;
+  }
+  Check.equals = equals;
+  function notEquals(subject, other, comparer) {
+    return !equals(subject, other, comparer);
+  }
+  Check.notEquals = notEquals;
+  function looseEquals(subject, other) {
+    return subject == other;
+  }
+  Check.looseEquals = looseEquals;
+  function looseNotEquals(subject, other) {
+    return subject != other;
+  }
+  Check.looseNotEquals = looseNotEquals;
+})(Check ||= {});
+export var Assert;
+((Assert) => {
+  function isNull(subject, message) {
+    assert(Check.isNull(subject), message ?? "Expected subject to be null or undefined");
+    return subject;
+  }
+  Assert.isNull = isNull;
+  function isNotNull(subject, message) {
+    assert(Check.isNotNull(subject), message ?? "Expected subject to not be null or undefined");
+    return subject;
+  }
+  Assert.isNotNull = isNotNull;
+  function isNullOrEmpty(subject, message) {
+    assert(Check.isNullOrEmpty(subject), message ?? "Expected subject to be null or empty");
+    return subject;
+  }
+  Assert.isNullOrEmpty = isNullOrEmpty;
+  function isNotNullOrEmpty(subject, message) {
+    assert(Check.isNotNullOrEmpty(subject), message ?? "Expected subject to not be null or empty");
+    return subject;
+  }
+  Assert.isNotNullOrEmpty = isNotNullOrEmpty;
+  function isGreaterThan(subject, min, message) {
+    assert(Check.isGreaterThan(subject, min), message ?? `Expected ${subject} to be greater than ${min}`);
+    return subject;
+  }
+  Assert.isGreaterThan = isGreaterThan;
+  function isSmallerThan(subject, max, message) {
+    assert(Check.isSmallerThan(subject, max), message ?? `Expected ${subject} to be smaller than ${max}`);
+    return subject;
+  }
+  Assert.isSmallerThan = isSmallerThan;
+  function isGreaterThanOrEquals(subject, min, message) {
+    assert(Check.isGreaterThanOrEquals(subject, min), message ?? `Expected ${subject} to be greater than or equal to ${min}`);
+    return subject;
+  }
+  Assert.isGreaterThanOrEquals = isGreaterThanOrEquals;
+  function isSmallerThanOrEquals(subject, max, message) {
+    assert(Check.isSmallerThanOrEquals(subject, max), message ?? `Expected ${subject} to be smaller than or equal to ${max}`);
+    return subject;
+  }
+  Assert.isSmallerThanOrEquals = isSmallerThanOrEquals;
+  function isBetween(subject, limit1, limit2, message) {
+    assert(Check.isBetween(subject, limit1, limit2), message ?? `Expected ${subject} to be strictly between ${limit1} and ${limit2}`);
+    return subject;
+  }
+  Assert.isBetween = isBetween;
+  function isBetweenInclusive(subject, limit1, limit2, message) {
+    assert(Check.isBetweenInclusive(subject, limit1, limit2), message ?? `Expected ${subject} to be between ${limit1} and ${limit2}`);
+    return subject;
+  }
+  Assert.isBetweenInclusive = isBetweenInclusive;
+  function equals(subject, other, comparer, message) {
+    assert(Check.equals(subject, other, comparer), message ?? `Expected ${subject} to equal ${other}`);
+    return subject;
+  }
+  Assert.equals = equals;
+  function notEquals(subject, other, comparer, message) {
+    assert(Check.notEquals(subject, other, comparer), message ?? `Expected ${subject} to not equal ${other}`);
+    return subject;
+  }
+  Assert.notEquals = notEquals;
+  function looseEquals(subject, other, message) {
+    assert(Check.looseEquals(subject, other), message ?? `Expected ${subject} to loosely equal ${other}`);
+    return subject;
+  }
+  Assert.looseEquals = looseEquals;
+  function looseNotEquals(subject, other, message) {
+    assert(Check.looseNotEquals(subject, other), message ?? `Expected ${subject} to not loosely equal ${other}`);
+    return subject;
+  }
+  Assert.looseNotEquals = looseNotEquals;
+})(Assert ||= {});
+function createObserver(options) {
+  const _listeners = new Set;
+  let _currentValue = options?.initialValue;
+  const comparer = options?.comparer ?? Object.is;
+  const subscribe = (listener) => {
+    _listeners.add(listener);
+    if (options?.emitLastValueOnSubscribe && _currentValue !== undefined) {
+      listener(_currentValue);
+    }
+    return () => _listeners.delete(listener);
+  };
+  const notify = (data) => {
+    if (options?.notifyOnlyIfDistinct && comparer(_currentValue, data)) {
+      return;
+    }
+    _currentValue = data;
+    _listeners.forEach((listener) => listener(data));
+  };
+  const clear = () => _listeners.clear();
+  return {
+    subscribe,
+    notify,
+    clear,
+    get currentValue() {
+      return _currentValue;
+    },
+    get subscriberCount() {
+      return _listeners.size;
+    }
+  };
+}
+export const Observer = {
+  create: createObserver
+};
+export var Serializer;
+((Serializer) => {
+  function set(value, serializer) {
+    value.toJSON = serializer;
+    return value;
+  }
+  Serializer.set = set;
+})(Serializer ||= {});
+export var Serialize;
+((Serialize) => {
+  Serialize.Date = {
+    useTimeAsISO: function() {
+      const pad = (n, length = 2) => n.toString().padStart(length, "0");
+      const year = this.getFullYear().toString();
+      const month = pad(this.getMonth() + 1);
+      const day = pad(this.getDate());
+      const hours = pad(this.getHours());
+      const minutes = pad(this.getMinutes());
+      const seconds = pad(this.getSeconds());
+      const milliseconds = this.getMilliseconds() > 0 ? `.${pad(this.getMilliseconds(), 3)}` : "";
+      const result = `${year}-${month}-${day}T${hours}:${minutes}:${seconds}${milliseconds}`;
+      return result;
+    }
+  };
+})(Serialize ||= {});
+
+export class Exception extends Error {
+  code;
+  innerError;
+  constructor(message, inner, code) {
+    super(message);
+    this.code = code;
+    this.innerError = inner;
+  }
+}
+
+export class CompositeException extends Exception {
+  static Code = "COMPOSITE";
+  innerErrors;
+  constructor(message, errors = []) {
+    super(message, errors.length > 0 ? errors[0] : undefined, CompositeException.Code);
+    this.innerErrors = errors;
+  }
+}
+export var Maybe;
+((Maybe) => {
+  function Some(value) {
+    const some = {
+      isPresent: true,
+      isEmpty: false,
+      value
+    };
+    return new ExtensionsImpl(some);
+  }
+  Maybe.Some = Some;
+  function None() {
+    return NONE;
+  }
+  Maybe.None = None;
+  function either(maybe, onSome, onEmpty) {
+    if (maybe.isPresent) {
+      return onSome(maybe.value);
+    } else {
+      return onEmpty();
+    }
+  }
+  Maybe.either = either;
+
+  class ExtensionsImpl {
+    instance;
+    get isPresent() {
+      return this.instance.isPresent;
+    }
+    get isEmpty() {
+      return this.instance.isEmpty;
+    }
+    get value() {
+      return this.instance.value;
+    }
+    constructor(maybe) {
+      this.instance = maybe;
+    }
+    either(onSome, onEmpty) {
+      return either(this.instance, onSome, onEmpty);
+    }
+    map(mapper) {
+      return either(this.instance, (s) => Some(mapper(s)), () => None());
+    }
+    async mapAsync(mapper) {
+      if (this.instance.isPresent) {
+        return Some(await mapper(this.instance.value));
+      }
+      return None();
+    }
+    mapEmpty(mapper) {
+      return either(this.instance, () => this, () => Some(mapper()));
+    }
+    async mapEmptyAsync(mapper) {
+      if (this.instance.isPresent) {
+        return this;
+      }
+      return Some(await mapper());
+    }
+    bind(mapper) {
+      return either(this.instance, (s) => mapper(s), () => None());
+    }
+    async bindAsync(mapper) {
+      if (this.instance.isPresent) {
+        return await mapper(this.instance.value);
+      }
+      return None();
+    }
+    bindEmpty(mapper) {
+      return either(this.instance, () => this, () => mapper());
+    }
+    async bindEmptyAsync(mapper) {
+      if (this.instance.isPresent) {
+        return this;
+      }
+      return await mapper();
+    }
+    merge(other, merger) {
+      const candidate = typeof other === "function" ? other(this.instance.isPresent ? this.instance.value : undefined) : other;
+      if (this.instance.isEmpty) {
+        return candidate;
+      }
+      if (candidate.isPresent && merger) {
+        return Some(merger(this.instance.value, candidate.value));
+      }
+      return this;
+    }
+    async mergeAsync(other, merger) {
+      const candidate = typeof other === "function" ? await other(this.instance.isPresent ? this.instance.value : undefined) : await other;
+      if (this.instance.isEmpty) {
+        return candidate;
+      }
+      if (candidate.isPresent && merger) {
+        return Some(await merger(this.instance.value, candidate.value));
+      }
+      return this;
+    }
+    mergeEmpty(other) {
+      const candidate = typeof other === "function" ? other() : other;
+      if (this.instance.isPresent) {
+        return candidate.isEmpty ? candidate : this;
+      }
+      return this;
+    }
+    async mergeEmptyAsync(other) {
+      const candidate = typeof other === "function" ? await other() : await other;
+      if (this.instance.isPresent) {
+        return candidate.isEmpty ? candidate : this;
+      }
+      return this;
+    }
+    peek(peeker) {
+      if (this.instance.isPresent) {
+        peeker(this.instance.value);
+      }
+      return this;
+    }
+    async peekAsync(peeker) {
+      if (this.instance.isPresent) {
+        await peeker(this.instance.value);
+      }
+      return this;
+    }
+    peekEmpty(peeker) {
+      if (this.instance.isEmpty) {
+        peeker();
+      }
+      return this;
+    }
+    async peekEmptyAsync(peeker) {
+      if (this.instance.isEmpty) {
+        await peeker();
+      }
+      return this;
+    }
+    unwrap() {
+      return either(this.instance, (s) => s, () => {
+        throw new Error("Cannot retrieve value of Maybe. It's empty");
+      });
+    }
+    unwrapOr(_fallback) {
+      return either(this.instance, (s) => s, () => typeof _fallback === "function" ? _fallback() : _fallback);
+    }
+    filter(predicate) {
+      return either(this.instance, (s) => predicate(s) ? this : None(), () => None());
+    }
+    toAttempt(_fallback) {
+      return either(this.instance, (s) => Attempt.Success(s), () => Attempt.Failure(typeof _fallback === "function" ? _fallback() : _fallback));
+    }
+    async toAttemptAsync(fallbackProvider) {
+      if (this.instance.isPresent) {
+        return Attempt.Success(this.instance.value);
+      }
+      return Attempt.Failure(await fallbackProvider());
+    }
+  }
+  const NONE = new ExtensionsImpl({
+    isEmpty: true,
+    isPresent: false
+  });
+})(Maybe ||= {});
+export var Attempt;
+((Attempt) => {
+  function Success(value) {
+    const success = {
+      isSuccess: true,
+      isFailure: false,
+      value
+    };
+    return new ExtensionsImpl(success);
+  }
+  Attempt.Success = Success;
+  function Failure(value) {
+    const failure = {
+      isSuccess: false,
+      isFailure: true,
+      value
+    };
+    return new ExtensionsImpl(failure);
+  }
+  Attempt.Failure = Failure;
+  function either(attempt, onSuccess, onFailure) {
+    if (attempt.isSuccess) {
+      return onSuccess(attempt.value);
+    } else {
+      return onFailure(attempt.value);
+    }
+  }
+  Attempt.either = either;
+  function defaultMergeFailures(originalAttempt, f1, f2) {
+    if (f1 instanceof Error && f2 instanceof Error) {
+      const errors = [
+        ...f1 instanceof CompositeException ? f1.innerErrors : [f1],
+        ...f2 instanceof CompositeException ? f2.innerErrors : [f2]
+      ];
+      return Failure(new CompositeException("Multiple errors occurred while merging attempts.", errors));
+    }
+    return originalAttempt;
+  }
+
+  class ExtensionsImpl {
+    instance;
+    constructor(attempt) {
+      this.instance = attempt;
+    }
+    get isSuccess() {
+      return this.instance.isSuccess;
+    }
+    get isFailure() {
+      return this.instance.isFailure;
+    }
+    get value() {
+      return this.instance.value;
+    }
+    either(onSuccess, onFailure) {
+      return either(this.instance, onSuccess, onFailure);
+    }
+    unwrap() {
+      return either(this.instance, (s) => s, (f) => {
+        throw f;
+      });
+    }
+    unwrapOr(_fallback) {
+      return either(this.instance, (s) => s, () => typeof _fallback === "function" ? _fallback() : _fallback);
+    }
+    unwrapFailure() {
+      return either(this.instance, () => {
+        throw new Error("Cannot retrieve failure of Attempt. It's a success");
+      }, (f) => f);
+    }
+    unwrapFailureOr(_fallback) {
+      return either(this.instance, () => typeof _fallback === "function" ? _fallback() : _fallback, (f) => f);
+    }
+    map(mapper) {
+      return either(this.instance, (s) => Success(mapper(s)), (f) => Failure(f));
+    }
+    async mapAsync(mapper) {
+      if (this.instance.isSuccess) {
+        return Success(await mapper(this.instance.value));
+      }
+      return Failure(this.instance.value);
+    }
+    mapFailure(mapper) {
+      return either(this.instance, (s) => Success(s), (f) => Failure(mapper(f)));
+    }
+    async mapFailureAsync(mapper) {
+      if (this.instance.isFailure) {
+        return Failure(await mapper(this.instance.value));
+      }
+      return Success(this.instance.value);
+    }
+    bind(mapper) {
+      return either(this.instance, (s) => mapper(s), (f) => Failure(f));
+    }
+    async bindAsync(mapper) {
+      if (this.instance.isSuccess) {
+        return await mapper(this.instance.value);
+      }
+      return Failure(this.instance.value);
+    }
+    bindFailure(mapper) {
+      return either(this.instance, (s) => Success(s), (f) => mapper(f));
+    }
+    async bindFailureAsync(mapper) {
+      if (this.instance.isFailure) {
+        return await mapper(this.instance.value);
+      }
+      return Success(this.instance.value);
+    }
+    merge(other, merger) {
+      const candidate = typeof other === "function" ? other(this.instance.isSuccess ? this.instance.value : undefined) : other;
+      if (this.instance.isFailure) {
+        if (candidate.isSuccess) {
+          return candidate;
+        }
+        return defaultMergeFailures(this, this.instance.value, candidate.value);
+      }
+      if (candidate.isSuccess && merger) {
+        return Success(merger(this.instance.value, candidate.value));
+      }
+      return this;
+    }
+    async mergeAsync(other, merger) {
+      const candidate = typeof other === "function" ? await other(this.instance.isSuccess ? this.instance.value : undefined) : await other;
+      if (this.instance.isFailure) {
+        if (candidate.isSuccess) {
+          return candidate;
+        }
+        return defaultMergeFailures(this, this.instance.value, candidate.value);
+      }
+      if (candidate.isSuccess && merger) {
+        return Success(await merger(this.instance.value, candidate.value));
+      }
+      return this;
+    }
+    mergeFailure(other, merger) {
+      const candidate = typeof other === "function" ? other(this.instance.isFailure ? this.instance.value : undefined) : other;
+      if (this.instance.isSuccess) {
+        if (candidate.isFailure) {
+          return candidate;
+        }
+        return this;
+      }
+      if (candidate.isFailure) {
+        if (merger) {
+          return Failure(merger(this.instance.value, candidate.value));
+        }
+        return defaultMergeFailures(this, this.instance.value, candidate.value);
+      }
+      return this;
+    }
+    async mergeFailureAsync(other, merger) {
+      const candidate = typeof other === "function" ? await other(this.instance.isFailure ? this.instance.value : undefined) : await other;
+      if (this.instance.isSuccess) {
+        if (candidate.isFailure) {
+          return candidate;
+        }
+        return this;
+      }
+      if (candidate.isFailure) {
+        if (merger) {
+          return Failure(await merger(this.instance.value, candidate.value));
+        }
+        return defaultMergeFailures(this, this.instance.value, candidate.value);
+      }
+      return this;
+    }
+    peek(peeker) {
+      if (this.instance.isSuccess) {
+        peeker(this.instance.value);
+      }
+      return this;
+    }
+    async peekAsync(peeker) {
+      if (this.instance.isSuccess) {
+        await peeker(this.instance.value);
+      }
+      return this;
+    }
+    peekFailure(peeker) {
+      if (this.instance.isFailure) {
+        peeker(this.instance.value);
+      }
+      return this;
+    }
+    async peekFailureAsync(peeker) {
+      if (this.instance.isFailure) {
+        await peeker(this.instance.value);
+      }
+      return this;
+    }
+    toMaybe() {
+      return either(this.instance, (s) => Maybe.Some(s), () => Maybe.None());
+    }
+    toMaybeFailure() {
+      return either(this.instance, () => Maybe.None(), (f) => Maybe.Some(f));
+    }
+  }
+})(Attempt ||= {});
+export var Results;
+((Results) => {
+  function success(value) {
+    return Attempt.Success(value);
+  }
+  Results.success = success;
+  function failure(value) {
+    return Attempt.Failure(value);
+  }
+  Results.failure = failure;
+  function some(value) {
+    return Maybe.Some(value);
+  }
+  Results.some = some;
+  function empty() {
+    return Maybe.None();
+  }
+  Results.empty = empty;
+  function perhaps(value) {
+    return value !== null && value !== undefined ? some(value) : empty();
+  }
+  Results.perhaps = perhaps;
+})(Results ||= {});
+const RAW_TARGET = Symbol("RAW_TARGET");
+function traverse(prop, target) {
+  const parts = prop.split(".");
+  let current = target;
+  const traversed = [];
+  for (let i = 0;i < parts.length; i++) {
+    if (current == null || current == undefined) {
+      const failedPath = traversed.join(".");
+      throw new TypeError(`Nested-Proxy Error: Failed to resolve path '${prop}'. The property '${failedPath}' evaluated to ${String(current)}.`);
+    }
+    traversed.push(parts[i]);
+    current = current[parts[i]];
+  }
+  return current;
+}
+export var Nest;
+((Nest) => {
+  function of(obj) {
+    return new Proxy(obj, {
+      get(target, prop) {
+        if (prop === RAW_TARGET) {
+          return target;
+        }
+        if (typeof prop === "string" && prop.includes(".")) {
+          return traverse(prop, target);
+        }
+        return Reflect.get(target, prop);
+      }
+    });
+  }
+  Nest.of = of;
+  function unwrap(nestObj) {
+    return nestObj[RAW_TARGET];
+  }
+  Nest.unwrap = unwrap;
+})(Nest ||= {});
+export var Schema;
+((Schema) => {
+  function toSchema(validator) {
+    return {
+      validate: validator,
+      isValid: (val) => validator(val).isSuccess
+    };
+  }
+  Schema.string = () => toSchema(stringValidator);
+  const stringValidator = (val, path = "") => typeof val === "string" ? Results.success(val) : Results.failure([new Error(`Expected string at '${path || "root"}', received ${typeof val}`)]);
+  Schema.number = () => toSchema(numberValidator);
+  const numberValidator = (val, path = "") => typeof val === "number" && !Number.isNaN(val) ? Results.success(val) : Results.failure([new Error(`Expected valid number at '${path || "root"}', received ${typeof val}`)]);
+  Schema.boolean = () => toSchema(booleanValidator);
+  const booleanValidator = (val, path = "") => typeof val === "boolean" ? Results.success(val) : Results.failure([new Error(`Expected boolean at '${path || "root"}', received ${typeof val}`)]);
+  Schema.unknown = () => toSchema(unknownValidator);
+  const unknownValidator = (val) => Results.success(val);
+  Schema.literal = (expected) => toSchema(literalValidator(expected));
+  const literalValidator = (expected) => (val, path = "") => val === expected ? Results.success(val) : Results.failure([new Error(`Expected literal '${String(expected)}' at '${path || "root"}', received '${String(val)}'`)]);
+  Schema.optional = (inner) => toSchema(optionalValidator(inner));
+  const optionalValidator = (inner) => (val, path = "") => {
+    if (val === undefined)
+      return Results.success(undefined);
+    return inner.validate(val, path);
+  };
+  Schema.nullable = (inner) => toSchema(nullableValidator(inner));
+  const nullableValidator = (inner) => (val, path = "") => {
+    if (val === null)
+      return Results.success(null);
+    return inner.validate(val, path);
+  };
+  Schema.object = (shape) => toSchema(objectValidator(shape));
+  const objectValidator = (shape) => (val, path = "") => {
+    if (typeof val !== "object" || val === null || Array.isArray(val)) {
+      return Results.failure([new Error(`Expected object at '${path || "root"}', received ${typeof val}`)]);
+    }
+    const record = val;
+    const result = {};
+    const failures = [];
+    for (const [key, propSchema] of Object.entries(shape)) {
+      const propPath = path ? `${path}.${key}` : key;
+      const check = propSchema.validate(record[key], propPath);
+      if (check.isFailure) {
+        failures.push(...check.value);
+      } else {
+        result[key] = check.value;
+      }
+    }
+    if (failures.length > 0) {
+      return Results.failure(failures);
+    }
+    return Results.success(result);
+  };
+  Schema.array = (itemSchema) => toSchema(arrayValidator(itemSchema));
+  const arrayValidator = (itemSchema) => (val, path = "") => {
+    if (!Array.isArray(val)) {
+      return Results.failure([new Error(`Expected array at '${path || "root"}', received ${typeof val}`)]);
+    }
+    const items = [];
+    const failures = [];
+    for (let i = 0;i < val.length; i++) {
+      const check = itemSchema.validate(val[i], `${path}[${i}]`);
+      if (check.isFailure) {
+        failures.push(...check.value);
+      } else {
+        items.push(check.value);
+      }
+    }
+    if (failures.length > 0) {
+      return Results.failure(failures);
+    }
+    return Results.success(items);
+  };
+  Schema.either = (...schemas) => toSchema(eitherValidator(...schemas));
+  const eitherValidator = (...schemas) => (val, path = "") => {
+    const errors = [];
+    for (let i = 0;i < schemas.length; i++) {
+      const check = schemas[i].validate(val, path);
+      if (check.isSuccess) {
+        return check;
+      }
+      errors.push(...check.value);
+    }
+    const generalError = new Error(`Expected value at '${path || "root"}' to match one of the candidate schemas. Failures: [${errors.map((e) => e.message).join("; ")}]`);
+    return Results.failure([generalError, ...errors]);
+  };
+})(Schema ||= {});
+export var Template;
+((Template) => {
+  Template.string = () => "string";
+  Template.number = () => "number";
+  Template.boolean = () => "boolean";
+  Template.nullLiteral = () => "null";
+  Template.unknown = () => "unknown";
+  Template.literal = (val) => ({ literal: val });
+  Template.optional = (inner) => ({ optional: inner });
+  Template.nullable = (inner) => ({ nullable: inner });
+  Template.either = (...members) => ({ either: members });
+  Template.array = (item) => [item];
+  Template.object = (shape) => shape;
+  function serialize(template) {
+    return JSON.stringify(template);
+  }
+  Template.serialize = serialize;
+  function parse(raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      const validation = validateNode(parsed);
+      return validation.isSuccess ? Results.success(parsed) : Results.failure(validation.value);
+    } catch (err) {
+      return Results.failure(err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+  Template.parse = parse;
+  function validateNode(node, path = "root") {
+    if (typeof node === "string") {
+      const primitives = ["string", "number", "boolean", "null", "unknown"];
+      if (primitives.includes(node))
+        return Results.success(undefined);
+      return Results.failure(new Error(`Invalid template primitive '${node}' at '${path}'`));
+    }
+    if (Array.isArray(node)) {
+      if (node.length !== 1) {
+        return Results.failure(new Error(`Array template at '${path}' must contain exactly one element`));
+      }
+      return validateNode(node[0], `${path}[0]`);
+    }
+    if (typeof node === "object" && node !== null) {
+      if ("optional" in node) {
+        return validateNode(node.optional, `${path}.optional`);
+      }
+      if ("nullable" in node) {
+        return validateNode(node.nullable, `${path}.nullable`);
+      }
+      if ("either" in node) {
+        const members = node.either;
+        if (!Array.isArray(members) || members.length < 2) {
+          return Results.failure(new Error(`Either template at '${path}.either' must contain an array of at least 2 templates`));
+        }
+        for (let i = 0;i < members.length; i++) {
+          const check = validateNode(members[i], `${path}.either[${i}]`);
+          if (check.isFailure)
+            return check;
+        }
+        return Results.success(undefined);
+      }
+      if ("literal" in node) {
+        const val = node.literal;
+        if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+          return Results.success(undefined);
+        }
+        return Results.failure(new Error(`Literal value at '${path}.literal' must be primitive`));
+      }
+      for (const [key, val] of Object.entries(node)) {
+        const check = validateNode(val, `${path}.${key}`);
+        if (check.isFailure)
+          return check;
+      }
+      return Results.success(undefined);
+    }
+    return Results.failure(new Error(`Invalid template node at '${path}'`));
+  }
+  function compile(template) {
+    if (typeof template === "string") {
+      switch (template) {
+        case "string":
+          return Schema.string();
+        case "number":
+          return Schema.number();
+        case "boolean":
+          return Schema.boolean();
+        case "null":
+          return Schema.literal(null);
+        case "unknown":
+          return Schema.unknown();
+      }
+    }
+    if (Array.isArray(template)) {
+      const itemSchema = compile(template[0]);
+      return Schema.array(itemSchema);
+    }
+    if (typeof template === "object" && template !== null) {
+      if ("optional" in template) {
+        return Schema.optional(compile(template.optional));
+      }
+      if ("nullable" in template) {
+        return Schema.nullable(compile(template.nullable));
+      }
+      if ("either" in template) {
+        const memberSchemas = template.either.map((m) => compile(m));
+        return Schema.either(...memberSchemas);
+      }
+      if ("literal" in template) {
+        return Schema.literal(template.literal);
+      }
+      const shapeSchemas = {};
+      for (const [key, val] of Object.entries(template)) {
+        shapeSchemas[key] = compile(val);
+      }
+      return Schema.object(shapeSchemas);
+    }
+    throw new Error(`Unsupported template structure: ${JSON.stringify(template)}`);
+  }
+  Template.compile = compile;
+})(Template ||= {});
+function configureHttpClient(configurationOptions) {
+  if (configurationOptions.baseUrl || configurationOptions.baseUrl.trim() === "") {
+    throw new Error("A baseUrl is required to send requests.");
+  }
+  async function defaultResponseHandler(response) {
+    if (!response.ok) {
+      throw new Error(`HTTP Error: ${response.status} ${response.statusText}`);
+    }
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  }
+  const mergeOptions = (appConfig) => (ctxConfig) => ({
+    requestInterceptor: ctxConfig?.requestInterceptor ?? appConfig?.requestInterceptor,
+    responseInterceptor: ctxConfig?.responseInterceptor ?? appConfig?.responseInterceptor,
+    responseHandler: ctxConfig?.responseHandler ?? appConfig?.responseHandler,
+    requestOptions: {
+      ...appConfig?.init,
+      ...ctxConfig?.init,
+      headers: {
+        ...appConfig?.init?.headers,
+        ...ctxConfig?.init?.headers
+      }
+    }
+  });
+  const resolveConfig = (ctxConfig) => (reqOptions) => {
+    return {
+      requestInterceptor: reqOptions?.requestInterceptor ?? ctxConfig?.requestInterceptor,
+      responseInterceptor: reqOptions?.responseInterceptor ?? ctxConfig?.responseInterceptor,
+      responseHandler: reqOptions?.responseHandler ?? ctxConfig?.responseHandler ?? defaultResponseHandler,
+      requestOptions: {
+        ...ctxConfig?.init,
+        ...reqOptions?.init,
+        headers: {
+          ...ctxConfig?.init?.headers,
+          ...reqOptions?.init?.headers
+        }
+      }
+    };
+  };
+  return function createClient(clientOptions) {
+    const mergedOptions = mergeOptions(configurationOptions)(clientOptions);
+    async function request(method, endpoint, body, reqOptions) {
+      const config = resolveConfig(mergedOptions)(reqOptions);
+      const baseUrl = configurationOptions.baseUrl?.replace(/\/$/, "") ?? "";
+      const controller = clientOptions?.urlSuffix ? `/${clientOptions.urlSuffix.replace(/^\/|\/$/g, "")}` : "";
+      const path = endpoint ? `/${endpoint.replace(/^\//, "")}` : "";
+      const url = `${baseUrl}${controller}${path}`;
+      const headers = new Headers(config.requestOptions?.headers);
+      if (body && !headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+      }
+      let fetchOptions = {
+        method,
+        ...config.requestOptions,
+        headers,
+        body: body ? JSON.stringify(body) : undefined
+      };
+      if (config.requestInterceptor) {
+        fetchOptions = await config.requestInterceptor(url, fetchOptions);
+      }
+      let response = await fetch(url, fetchOptions);
+      if (config.responseInterceptor) {
+        response = await config.responseInterceptor(response);
+      }
+      return await config.responseHandler(response);
+    }
+    return {
+      get: (endpoint, options) => request("GET", endpoint, undefined, options),
+      post: (endpoint, body, options) => request("POST", endpoint, body, options),
+      put: (endpoint, body, options) => request("PUT", endpoint, body, options),
+      delete: (endpoint, body, options) => request("DELETE", endpoint, body, options),
+      patch: (endpoint, body, options) => request("PATCH", endpoint, body, options)
+    };
+  };
+}
+export const HttpClient = {
+  configure: configureHttpClient
+};
+const TIMEOUT_LIMIT = 2147483647;
+function configureIdentityService(configurationOptions) {
+  if (!configurationOptions.parser && !configurationOptions.hydrator) {
+    throw new Error("At least one of 'parser' or 'hydrator' must be defined");
+  }
+  let user = null;
+  let timeoutId = null;
+  function parseClaims(jwtToken) {
+    if (jwtToken === null)
+      return null;
+    try {
+      if (configurationOptions.parser) {
+        return configurationOptions.parser(jwtToken);
+      }
+      let tokenBody = jwtToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      const pad = tokenBody.length % 4;
+      if (pad)
+        tokenBody += "=".repeat(4 - pad);
+      const bytes = Uint8Array.from(atob(tokenBody), (m) => m.codePointAt(0));
+      const jsonString = new TextDecoder().decode(bytes);
+      const jsonObj = jsonString ? JSON.parse(jsonString) : jsonString;
+      if (configurationOptions.hydrator) {
+        return configurationOptions.hydrator(jsonObj);
+      }
+      throw new Error("Invalid state. Either tokenParser or userHydrator must be defined");
+    } catch (error) {
+      if (configurationOptions.onFailedParsing) {
+        configurationOptions.onFailedParsing(error);
+      }
+      return null;
+    }
+  }
+  return function createService(serviceOptions) {
+    function internalSetToken(token, expiration) {
+      if (token === user?.token) {
+        return;
+      }
+      const claims = parseClaims(token);
+      if (!token || !claims) {
+        user = null;
+        setExpiration(undefined);
+        configurationOptions.storage.clear();
+      } else {
+        user = { token, claims };
+        let finalExpiration = expiration;
+        if (configurationOptions.useStandardJwtExp && !finalExpiration && typeof claims.exp === "number") {
+          finalExpiration = new Date(claims.exp * 1000);
+        }
+        setExpiration(finalExpiration);
+        configurationOptions.storage.put(token);
+      }
+      if (serviceOptions?.onUserChange) {
+        serviceOptions.onUserChange(user);
+      }
+      if (configurationOptions.onUserChange) {
+        configurationOptions.onUserChange(user);
+      }
+    }
+    function setExpiration(expiration) {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
+      if (!expiration) {
+        timeoutId = null;
+        return;
+      }
+      const expirationMillis = expiration.getTime();
+      const now = Date.now();
+      if (expirationMillis < now) {
+        internalSetToken(null);
+        return;
+      }
+      let timeout = expirationMillis - now;
+      if (timeout > TIMEOUT_LIMIT) {
+        timeoutId = setTimeout(() => setExpiration(expiration), TIMEOUT_LIMIT);
+        return;
+      }
+      if (user) {
+        user.expiration = new Date(now + timeout);
+      }
+      timeoutId = setTimeout(() => internalSetToken(null), timeout);
+    }
+    return {
+      get user() {
+        return user;
+      },
+      setToken: internalSetToken,
+      clearToken: () => internalSetToken(null)
+    };
+  };
+}
+export const IdentityService = {
+  configure: configureIdentityService
+};
+const defaultLocalStorageKeys = {
+  token: "token"
+};
+function configureLocalStorageService(configurationOptions) {
+  if (typeof window === "undefined") {
+    throw new Error("Cannot use localStorage outside a browser");
+  }
+  return function createService(serviceOptions) {
+    const keys = {
+      ...defaultLocalStorageKeys,
+      ...configurationOptions?.keyExtensions ?? {},
+      ...serviceOptions?.keyExtensions ?? {}
+    };
+    const options = {
+      keyExtensions: keys,
+      keyPrefix: serviceOptions?.keyPrefix ?? configurationOptions?.keyPrefix ?? ""
+    };
+    const get = (key) => {
+      try {
+        const value = localStorage.getItem(options.keyPrefix + key);
+        return value ? JSON.parse(value) : null;
+      } catch {
+        return null;
+      }
+    };
+    const put = (key, value) => {
+      localStorage.setItem(options.keyPrefix + key, JSON.stringify(value));
+    };
+    const remove = (key) => {
+      localStorage.removeItem(options.keyPrefix + key);
+    };
+    return {
+      get,
+      put,
+      remove,
+      keys
+    };
+  };
+}
+export const LocalStorageService = {
+  configure: configureLocalStorageService
+};
+export const ResourceEntry = {
+  getKey: function(entry) {
+    return Object.keys(entry)[0];
+  }
+};
+function configureResourceManager(configurationOptions) {
+  let currentNamespace = ResourceEntry.getKey(configurationOptions.default);
+  return function useResourceManager(contextOptions) {
+    return {
+      get: (key) => {
+        const currentValue = configurationOptions.others ? configurationOptions.others[currentNamespace][key] : undefined;
+        if (currentValue !== undefined) {
+          return currentValue;
+        }
+        const fallbackValue = configurationOptions.fallback ? configurationOptions.fallback[ResourceEntry.getKey(configurationOptions.fallback)][key] : undefined;
+        if (fallbackValue !== undefined) {
+          return fallbackValue;
+        }
+        return configurationOptions.default[ResourceEntry.getKey(configurationOptions.default)][key];
+      },
+      setNamespace: (namespace) => {
+        if (currentNamespace === namespace) {
+          return;
+        }
+        currentNamespace = namespace;
+        contextOptions?.onNamespaceChange?.(namespace);
+        configurationOptions.onNamespaceChange?.(namespace);
+      },
+      get currentNamespace() {
+        return currentNamespace;
+      }
+    };
+  };
+}
+export const ResourceManager = {
+  configure: configureResourceManager
+};
+function defineSchema() {
+  return function inferNamespaces(config) {
+    return config;
+  };
+}
+function defineResources(config) {
+  return config;
+}
+export const Resources = {
+  define: defineResources,
+  defineSchema
+};
+export var SettingsKey;
+((SettingsKey) => {
+  function of(value) {
+    return value;
+  }
+  SettingsKey.of = of;
+})(SettingsKey ||= {});
+export const SettingsManager = {
+  create() {
+    const _syncSources = {};
+    const _asyncSources = {};
+    const _cache = {};
+    function value(key) {
+      const cache = _cache[key];
+      if (cache === undefined) {
+        throw new Error(`No settings was registered for key '${key}'`);
+      }
+      if (cache.loaded)
+        return cache.value;
+      const source = _syncSources[key];
+      if (source === undefined) {
+        throw new Error(`No synchronous source was configured for settings with key '${key}'`);
+      }
+      const value = source.load();
+      if (source.validator !== undefined) {
+        source.validator(value);
+      }
+      cache.value = value;
+      cache.loaded = true;
+      return cache.value;
+    }
+    async function asyncValue(key) {
+      const cache = _cache[key];
+      if (cache === undefined) {
+        throw new Error(`No settings was registered for key '${key}'`);
+      }
+      if (cache.loaded)
+        return Promise.resolve(cache.value);
+      const source = _asyncSources[key];
+      if (source === undefined) {
+        throw new Error(`No asynchronous source was configured for settings with key '${key}'`);
+      }
+      if (cache.promise !== undefined)
+        return cache.promise;
+      cache.promise = source.load();
+      const value = await cache.promise;
+      if (source.validator !== undefined) {
+        source.validator(value);
+      }
+      cache.value = value;
+      cache.loaded = true;
+      return cache.value;
+    }
+    function provider(key) {
+      const _source = _syncSources[key];
+      if (_source === undefined) {
+        throw new Error(`No synchronous source was configured for settings with key '${key}'`);
+      }
+      function valueGetter(name) {
+        const value = _source.load(name);
+        if (_source.validator !== undefined) {
+          _source.validator(value);
+        }
+        return value;
+      }
+      return {
+        get value() {
+          return valueGetter();
+        },
+        getValue(name) {
+          return valueGetter(name);
+        }
+      };
+    }
+    function snapshot(key) {
+      const _source = _syncSources[key];
+      if (_source === undefined) {
+        throw new Error(`No synchronous source was configured for settings with key '${key}'`);
+      }
+      let _loaded = false;
+      let _value = undefined;
+      return {
+        get value() {
+          if (_loaded)
+            return _value;
+          _value = _source.load();
+          if (_source.validator !== undefined) {
+            _source.validator(_value);
+          }
+          _loaded = true;
+          return _value;
+        }
+      };
+    }
+    function register(key, source) {
+      if (_syncSources[key] !== undefined || _asyncSources[key] !== undefined) {
+        console.warn(`Settings for key '${key}' is being overwritten.`);
+      }
+      _syncSources[key] = source;
+      _cache[key] = { value: undefined, loaded: false, promise: undefined };
+      return {
+        get value() {
+          return value(key);
+        },
+        provider: () => provider(key),
+        snapshot: () => snapshot(key)
+      };
+    }
+    function asyncProvider(key) {
+      const _source = _asyncSources[key];
+      if (_source === undefined) {
+        throw new Error(`No asynchronous source was configured for settings with key '${key}'`);
+      }
+      async function valueGetter(name) {
+        const value = await _source.load(name);
+        if (_source.validator !== undefined) {
+          _source.validator(value);
+        }
+        return value;
+      }
+      return {
+        get value() {
+          return valueGetter();
+        },
+        getValue(name) {
+          return valueGetter(name);
+        }
+      };
+    }
+    function asyncSnapshot(key) {
+      const _source = _asyncSources[key];
+      if (_source === undefined) {
+        throw new Error(`No asynchronous source was configured for settings with key '${key}'`);
+      }
+      let _promise = undefined;
+      let _loaded = false;
+      let _value = undefined;
+      async function valueGetter() {
+        _value = await _source.load();
+        if (_source.validator !== undefined) {
+          _source.validator(_value);
+        }
+        _loaded = true;
+        return _value;
+      }
+      return {
+        get value() {
+          if (_loaded)
+            return Promise.resolve(_value);
+          if (_promise !== undefined)
+            return _promise;
+          _promise = valueGetter();
+          return _promise;
+        }
+      };
+    }
+    function asyncRegister(key, source) {
+      _asyncSources[key] = source;
+      _cache[key] = { value: undefined, loaded: false, promise: undefined };
+      if (_asyncSources[key]) {
+        console.warn(`Settings for key '${key}' is being overwritten.`);
+      }
+      return {
+        get value() {
+          return asyncValue(key);
+        },
+        provider: () => asyncProvider(key),
+        snapshot: () => asyncSnapshot(key)
+      };
+    }
+    async function forceLoad(key) {
+      const cache = _cache[key];
+      if (cache === undefined) {
+        throw new Error(`No settings was registered for key '${key}'`);
+      }
+      const syncSource = _syncSources[key];
+      if (syncSource !== undefined) {
+        const value = syncSource.load();
+        if (syncSource.validator !== undefined) {
+          syncSource.validator(value);
+        }
+        cache.value = value;
+        cache.loaded = true;
+        return cache.value;
+      }
+      const asyncSource = _asyncSources[key];
+      if (asyncSource !== undefined) {
+        cache.promise = cache.promise ?? asyncSource.load();
+        const value = await cache.promise;
+        if (asyncSource.validator !== undefined) {
+          asyncSource.validator(value);
+        }
+        cache.value = value;
+        cache.loaded = true;
+        return cache.value;
+      }
+      throw new Error(`No source was configured for settings with key '${key}'`);
+    }
+    return {
+      register,
+      asyncRegister,
+      value,
+      asyncValue,
+      provider,
+      asyncProvider,
+      snapshot,
+      asyncSnapshot,
+      forceLoad
+    };
+  }
+};
+export const StaticFetchSource = {
+  create(options) {
+    const _options = options;
+    let _fixedFilePath = null;
+    async function load() {
+      try {
+        const response = await fetch(_fixedFilePath ?? _options.filePath, {
+          cache: "no-store"
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const settings = await response.json();
+        if (!settings) {
+          throw new Error("Initialization Error: Response returned with an empty body.");
+        }
+        if (!_fixedFilePath) {
+          _fixedFilePath = new URL(_options.filePath, window.location.origin).href;
+        }
+        return settings;
+      } catch (error) {
+        console.error("Failed to load configuration at: ", _fixedFilePath ?? _options.filePath);
+        throw error;
+      }
+    }
+    return {
+      load,
+      validator: _options.validator
+    };
+  }
+};
+export var LogLevel;
+((LogLevel) => {
+  LogLevel.Trace = "trace";
+  LogLevel.Debug = "debug";
+  LogLevel.Info = "info";
+  LogLevel.Warning = "warning";
+  LogLevel.Error = "error";
+  LogLevel.Fatal = "fatal";
+  function display(level) {
+    switch (level) {
+      case LogLevel.Trace:
+        return "TRC";
+      case LogLevel.Debug:
+        return "DBG";
+      case LogLevel.Info:
+        return "INF";
+      case LogLevel.Warning:
+        return "WAR";
+      case LogLevel.Error:
+        return "ERR";
+      case LogLevel.Fatal:
+        return "FTL";
+      default:
+        const _exhaustiveCheck = level;
+        return _exhaustiveCheck;
+    }
+  }
+  LogLevel.display = display;
+  function value(level) {
+    switch (level) {
+      case LogLevel.Trace:
+        return 0;
+      case LogLevel.Debug:
+        return 1;
+      case LogLevel.Info:
+        return 2;
+      case LogLevel.Warning:
+        return 3;
+      case LogLevel.Error:
+        return 4;
+      case LogLevel.Fatal:
+        return 5;
+      default:
+        const _exhaustiveCheck = level;
+        return _exhaustiveCheck;
+    }
+  }
+  LogLevel.value = value;
+  function compare(left, right) {
+    return value(left) - value(right);
+  }
+  LogLevel.compare = compare;
+})(LogLevel ||= {});
+export var MessageFormatter;
+((MessageFormatter) => {
+  function Default(state, error) {
+    const parameters = state.arguments;
+    let arrayIndex = 0;
+    const tokenRegex = /{{|}}|{([^}]+)}/g;
+    const message = state.message.replace(tokenRegex, (match, key) => {
+      if (match === "{{")
+        return "{";
+      if (match === "}}")
+        return "}";
+      let value;
+      if (Array.isArray(parameters)) {
+        if (arrayIndex >= parameters.length) {
+          return match;
+        }
+        value = parameters[arrayIndex++];
+      } else if (parameters && typeof parameters === "object") {
+        const name = key.split(/[:,]/)[0].trim();
+        value = parameters[name];
+      } else {
+        return match;
+      }
+      if (value === undefined) {
+        return match;
+      }
+      if (value === null) {
+        return "null";
+      }
+      return typeof value === "object" ? JSON.stringify(value) : String(value);
+    });
+    return error ? `${message}
+${error.stack ?? error.message}` : message;
+  }
+  MessageFormatter.Default = Default;
+  function Generic(state, error) {
+    if (error) {
+      return JSON.stringify(error);
+    }
+    return typeof state === "object" ? JSON.stringify(state) : String(state);
+  }
+  MessageFormatter.Generic = Generic;
+})(MessageFormatter ||= {});
+
+export class GroupLogger {
+  category;
+  loggers;
+  constructor(category, loggers) {
+    this.category = category;
+    this.loggers = loggers;
+  }
+  beginScope(state) {
+    const scopes = this.loggers.map((l) => l.beginScope(state));
+    return () => scopes.forEach((endScope) => endScope());
+  }
+  log(logLevel, state, error, formatter) {
+    for (const logger of this.loggers) {
+      if (logger.isEnabled(logLevel)) {
+        logger.log(logLevel, state, error, formatter);
+      }
+    }
+  }
+  isEnabled(logLevel) {
+    return this.loggers.some((l) => l.isEnabled(logLevel));
+  }
+}
+
+export class ExtendedLogger {
+  core;
+  constructor(core) {
+    this.core = core;
+  }
+  get category() {
+    return this.core.category;
+  }
+  beginScope(state) {
+    return this.core.beginScope(state);
+  }
+  isEnabled(logLevel) {
+    return this.core.isEnabled(logLevel);
+  }
+  log(level, stateOrMessage, ...args) {
+    if (typeof stateOrMessage === "string") {
+      this.logMessage(level, { message: stateOrMessage, arguments: this.parseArgs(args) }, null);
+    } else {
+      const error = args[0] instanceof Error ? args[0] : null;
+      const formatter = args[1] ? args[1] : MessageFormatter.Generic;
+      this.core.log(level, stateOrMessage, error, formatter);
+    }
+  }
+  logMessage(level, message, error) {
+    if (this.core.isEnabled(level)) {
+      const endScope = this.core.beginScope(message);
+      this.core.log(level, message, error, MessageFormatter.Default);
+      endScope();
+    }
+  }
+  parseArgs(args) {
+    if (args.length === 0)
+      return;
+    if (args.length === 1 && typeof args[0] === "object" && args[0] !== null && !Array.isArray(args[0])) {
+      return args[0];
+    }
+    return args;
+  }
+  logTrace(message, ...args) {
+    this.logMessage("trace", { message, arguments: this.parseArgs(args) }, null);
+  }
+  logDebug(message, ...args) {
+    this.logMessage("debug", { message, arguments: this.parseArgs(args) }, null);
+  }
+  logInfo(message, ...args) {
+    this.logMessage("info", { message, arguments: this.parseArgs(args) }, null);
+  }
+  logWarning(message, ...args) {
+    this.logMessage("warning", { message, arguments: this.parseArgs(args) }, null);
+  }
+  logError(...args) {
+    if (args[0] instanceof Error) {
+      const [error, message, ...rest] = args;
+      this.logMessage("error", { message, arguments: this.parseArgs(rest) }, error);
+    } else {
+      const [message, ...rest] = args;
+      this.logMessage("error", { message, arguments: this.parseArgs(rest) }, null);
+    }
+  }
+  logFatal(...args) {
+    if (args[0] instanceof Error) {
+      const [error, message, ...rest] = args;
+      this.logMessage("fatal", { message, arguments: this.parseArgs(rest) }, error);
+    } else {
+      const [message, ...rest] = args;
+      this.logMessage("fatal", { message, arguments: this.parseArgs(rest) }, null);
+    }
+  }
+}
+
+export class NoOpLogger {
+  category;
+  constructor(category) {
+    this.category = category;
+  }
+  beginScope(_state) {
+    return () => {};
+  }
+  isEnabled(_logLevel) {
+    return false;
+  }
+  log(_level, _stateOrMessage, ..._args) {}
+  logTrace(_message, ..._args) {}
+  logDebug(_message, ..._args) {}
+  logInfo(_message, ..._args) {}
+  logWarning(_message, ..._args) {}
+  logError(..._args) {}
+  logFatal(..._args) {}
+}
+export var LoggerFactory;
+((LoggerFactory) => {
+  LoggerFactory.Default = (categoryName, providers) => {
+    const loggers = providers.map((provider) => provider(categoryName));
+    const groupLogger = new GroupLogger(categoryName, loggers);
+    return new ExtendedLogger(groupLogger);
+  };
+})(LoggerFactory ||= {});
+
+export class ConsoleLogger {
+  category;
+  minLevel;
+  constructor(category, minLevel = LogLevel.Trace) {
+    this.category = category;
+    this.minLevel = minLevel;
+  }
+  beginScope(_state) {
+    return () => {};
+  }
+  isEnabled(logLevel) {
+    return LogLevel.compare(logLevel, this.minLevel) >= 0;
+  }
+  getTimestamp() {
+    const now = new Date;
+    const hh = now.getHours().toString().padStart(2, "0");
+    const mm = now.getMinutes().toString().padStart(2, "0");
+    const ss = now.getSeconds().toString().padStart(2, "0");
+    const ms = now.getMilliseconds().toString().padStart(3, "0");
+    return `${hh}:${mm}:${ss}.${ms}`;
+  }
+  log(logLevel, state, error, formatter) {
+    if (!this.isEnabled(logLevel)) {
+      return;
+    }
+    const message = formatter(state, error);
+    const prefix = `[${this.getTimestamp()}][${LogLevel.display(logLevel)}][${this.category}]`;
+    switch (logLevel) {
+      case LogLevel.Trace:
+      case LogLevel.Debug:
+        console.debug(`${prefix} ${message}`);
+        break;
+      case LogLevel.Info:
+        console.info(`${prefix} ${message}`);
+        break;
+      case LogLevel.Warning:
+        console.warn(`${prefix} ${message}`);
+        break;
+      case LogLevel.Error:
+      case LogLevel.Fatal:
+        console.error(`${prefix} ${message}`);
+        break;
+    }
+  }
+}
+export var LogTo;
+((LogTo) => {
+  function Console(minLevel = LogLevel.Trace) {
+    return (categoryName) => new ConsoleLogger(categoryName, minLevel);
+  }
+  LogTo.Console = Console;
+})(LogTo ||= {});
+export var Log;
+((Log) => {
+  Log.logger = new NoOpLogger("Global");
+  function message(level, message, ...args) {
+    Log.logger.log(level, message, ...args);
+  }
+  Log.message = message;
+  function trace(message, ...args) {
+    Log.logger.logTrace(message, ...args);
+  }
+  Log.trace = trace;
+  function debug(message, ...args) {
+    Log.logger.logDebug(message, ...args);
+  }
+  Log.debug = debug;
+  function info(message, ...args) {
+    Log.logger.logInfo(message, ...args);
+  }
+  Log.info = info;
+  function warning(message, ...args) {
+    Log.logger.logWarning(message, ...args);
+  }
+  Log.warning = warning;
+  function error(...args) {
+    Log.logger.logError(...args);
+  }
+  Log.error = error;
+  function fatal(...args) {
+    Log.logger.logFatal(...args);
+  }
+  Log.fatal = fatal;
+})(Log ||= {});
+export var ServiceType;
+((ServiceType) => {
+  const _metadata = new Map;
+  function of(options) {
+    const type = Symbol(options?.name);
+    _metadata.set(type, {
+      typeId: type,
+      name: options?.name,
+      description: options?.description,
+      module: options?.module
+    });
+    return type;
+  }
+  ServiceType.of = of;
+  function metadata(type) {
+    return _metadata.get(type) ?? null;
+  }
+  ServiceType.metadata = metadata;
+  function getAllMetadata() {
+    return _metadata;
+  }
+  ServiceType.getAllMetadata = getAllMetadata;
+})(ServiceType ||= {});
+export var ServiceDescriptor;
+((ServiceDescriptor) => {
+  function create(type, lifetime, factory) {
+    return {
+      type,
+      key: null,
+      lifetime,
+      factory,
+      instance: null
+    };
+  }
+  ServiceDescriptor.create = create;
+  function singleton(type, instanceOrFactory) {
+    const [factory, instance] = typeof instanceOrFactory === "function" ? [instanceOrFactory, null] : [() => instanceOrFactory, instanceOrFactory];
+    return {
+      type,
+      key: null,
+      lifetime: "singleton",
+      factory,
+      instance
+    };
+  }
+  ServiceDescriptor.singleton = singleton;
+  function scoped(type, factory) {
+    return {
+      type,
+      key: null,
+      lifetime: "scoped",
+      factory,
+      instance: null
+    };
+  }
+  ServiceDescriptor.scoped = scoped;
+  function transient(type, factory) {
+    return {
+      type,
+      key: null,
+      lifetime: "transient",
+      factory,
+      instance: null
+    };
+  }
+  ServiceDescriptor.transient = transient;
+  function createKeyed(type, key, lifetime, factory) {
+    return {
+      type,
+      key,
+      lifetime,
+      factory,
+      instance: null
+    };
+  }
+  ServiceDescriptor.createKeyed = createKeyed;
+  function keyedSingleton(type, key, instanceOrFactory) {
+    const [factory, instance] = typeof instanceOrFactory === "function" ? [instanceOrFactory, null] : [() => instanceOrFactory, instanceOrFactory];
+    return {
+      type,
+      key,
+      lifetime: "singleton",
+      factory,
+      instance
+    };
+  }
+  ServiceDescriptor.keyedSingleton = keyedSingleton;
+  function keyedScoped(type, key, factory) {
+    return {
+      type,
+      key,
+      lifetime: "scoped",
+      factory,
+      instance: null
+    };
+  }
+  ServiceDescriptor.keyedScoped = keyedScoped;
+  function keyedTransient(type, key, factory) {
+    return {
+      type,
+      key,
+      lifetime: "transient",
+      factory,
+      instance: null
+    };
+  }
+  ServiceDescriptor.keyedTransient = keyedTransient;
+})(ServiceDescriptor ||= {});
+export var ServiceScope;
+((ServiceScope) => {
+  ServiceScope.Type = ServiceType.of({
+    name: "ServiceScope",
+    description: "Current lifetime scope for scoped dependencies",
+    module: "DependencyInjection"
+  });
+})(ServiceScope ||= {});
+export var ServiceScopeFactory;
+((ServiceScopeFactory) => {
+  ServiceScopeFactory.Type = ServiceType.of({
+    name: "ServiceScopeFactory",
+    description: "Factory used to create new ServiceScopes",
+    module: "DependencyInjection"
+  });
+})(ServiceScopeFactory ||= {});
+function formatService(type, key) {
+  const meta = ServiceType.metadata(type);
+  const name = meta?.name ?? type.description ?? "UnknownService";
+  const mod = meta?.module ? ` in [${meta.module}]` : "";
+  const keyStr = key ? ` (keyed: '${key}')` : "";
+  return `'${name}'${keyStr}${mod}`;
+}
+function createProvider(descriptors) {
+  function createScope(isRoot) {
+    const _descriptors = descriptors;
+    const _resolutionStack = new Set;
+    const _scopedCache = new Map;
+    const _scopedInstances = [];
+    let scopeInstance;
+    const _serviceScopeFactoryInstance = {
+      createScope: () => createScope(false)
+    };
+    function findDescriptor(typeId, key) {
+      if (key !== undefined && key !== null) {
+        for (let i = _descriptors.length - 1;i >= 0; i--) {
+          const d = _descriptors[i];
+          if (d.type === typeId && d.key === key) {
+            return d;
+          }
+        }
+        return null;
+      }
+      let fallbackKeyed = null;
+      for (let i = _descriptors.length - 1;i >= 0; i--) {
+        const d = _descriptors[i];
+        if (d.type === typeId) {
+          if (d.key === null) {
+            return d;
+          }
+          if (fallbackKeyed === null) {
+            fallbackKeyed = d;
+          }
+        }
+      }
+      return fallbackKeyed;
+    }
+    function findAllDescriptors(typeId, key) {
+      const matches = [];
+      for (let i = 0;i < _descriptors.length; i++) {
+        const d = _descriptors[i];
+        if (key !== undefined && key !== null) {
+          if (d.type === typeId && d.key === key) {
+            matches.push(d);
+          }
+        } else {
+          if (d.type === typeId) {
+            matches.push(d);
+          }
+        }
+      }
+      return matches;
+    }
+    function instantiateDescriptor(descriptor, currentProvider) {
+      const resolutionKey = descriptor.key !== null ? `${String(descriptor.type)}#${descriptor.key}` : String(descriptor.type);
+      if (_resolutionStack.has(resolutionKey)) {
+        const chain = Array.from(_resolutionStack).join(" -> ");
+        throw new Error(`Circular dependency detected: ${chain} -> ${resolutionKey}`);
+      }
+      function instantiate(trackInScoped) {
+        _resolutionStack.add(resolutionKey);
+        let created;
+        if (descriptor.key === null) {
+          created = descriptor.factory(currentProvider);
+        } else {
+          created = descriptor.factory(currentProvider, descriptor.key);
+        }
+        _resolutionStack.delete(resolutionKey);
+        if (trackInScoped) {
+          _scopedInstances.push(created);
+        }
+        return created;
+      }
+      if (descriptor.lifetime === "singleton") {
+        if (descriptor.instance !== null)
+          return descriptor.instance;
+        descriptor.instance = instantiate(false);
+        return descriptor.instance;
+      }
+      if (descriptor.lifetime === "scoped") {
+        if (isRoot) {
+          throw new Error(`Cannot resolve scoped service ${formatService(descriptor.type, descriptor.key)} from the root ServiceProvider.`);
+        }
+        if (_scopedCache.has(descriptor)) {
+          return _scopedCache.get(descriptor);
+        }
+        const created = instantiate(true);
+        _scopedCache.set(descriptor, created);
+        return created;
+      }
+      return instantiate(false);
+    }
+    function getService(typeId, currentProvider, key) {
+      if (typeId === ServiceScopeFactory.Type) {
+        return _serviceScopeFactoryInstance;
+      }
+      if (typeId === ServiceScope.Type) {
+        return isRoot ? null : scopeInstance;
+      }
+      if (typeId === ServiceProvider.Type) {
+        return currentProvider;
+      }
+      const descriptor = findDescriptor(typeId, key);
+      if (!descriptor)
+        return null;
+      return instantiateDescriptor(descriptor, currentProvider);
+    }
+    function getAllServices(typeId, currentProvider, key) {
+      const matchedDescriptors = findAllDescriptors(typeId, key);
+      return matchedDescriptors.map((d) => instantiateDescriptor(d, currentProvider));
+    }
+    function createProviderView(fixedKey) {
+      const view = {
+        find: (...types) => {
+          if (types.length === 1) {
+            return getService(types[0], view, fixedKey);
+          }
+          return types.map((t) => getService(t, view, fixedKey));
+        },
+        findKeyed: (type, key) => {
+          return getService(type, view, key);
+        },
+        get: (...types) => {
+          const resolveSingle = (t, key) => {
+            const service = getService(t, view, key);
+            if (!service) {
+              throw new Error(`Service ${formatService(t, key)} not registered.`);
+            }
+            return service;
+          };
+          if (types.length === 1) {
+            return resolveSingle(types[0], fixedKey);
+          }
+          return types.map((t) => resolveSingle(t, fixedKey));
+        },
+        getKeyed: (type, key) => {
+          const service = getService(type, view, key);
+          if (!service) {
+            throw new Error(`Service ${formatService(type, key)} not registered.`);
+          }
+          return service;
+        },
+        getAll: (type) => {
+          return getAllServices(type, view, fixedKey);
+        },
+        withKey: (key) => {
+          return createProviderView(key);
+        }
+      };
+      return view;
+    }
+    const provider = createProviderView(null);
+    const dispose = () => {
+      for (let i = _scopedInstances.length - 1;i >= 0; i--) {
+        const instance = _scopedInstances[i];
+        if (typeof instance?.dispose === "function") {
+          instance.dispose();
+        }
+      }
+    };
+    const disposeAsync = async () => {
+      for (let i = _scopedInstances.length - 1;i >= 0; i--) {
+        const instance = _scopedInstances[i];
+        if (typeof instance?.disposeAsync === "function") {
+          await instance.disposeAsync();
+        } else if (typeof instance?.dispose === "function") {
+          instance.dispose();
+        }
+      }
+    };
+    scopeInstance = { provider, dispose, disposeAsync };
+    return scopeInstance;
+  }
+  return createScope(true).provider;
+}
+export var ServiceProvider;
+((ServiceProvider) => {
+  ServiceProvider.create = createProvider;
+  ServiceProvider.Type = ServiceType.of({
+    name: "ServiceProvider",
+    description: "The active dependency injection container",
+    module: "DependencyInjection"
+  });
+})(ServiceProvider ||= {});
+function createCollection() {
+  const _descriptors = [];
+  function addInternal(descriptorOrType, lifetime, factory) {
+    if (typeof descriptorOrType === "symbol") {
+      _descriptors.push(ServiceDescriptor.create(descriptorOrType, lifetime, factory));
+    } else {
+      _descriptors.push(descriptorOrType);
+    }
+    return builder;
+  }
+  const builder = {
+    descriptors: _descriptors,
+    add: addInternal,
+    addSingleton(type, instanceOrFactory) {
+      _descriptors.push(ServiceDescriptor.singleton(type, instanceOrFactory));
+      return this;
+    },
+    addScoped(type, factory) {
+      _descriptors.push(ServiceDescriptor.scoped(type, factory));
+      return this;
+    },
+    addTransient(type, factory) {
+      _descriptors.push(ServiceDescriptor.transient(type, factory));
+      return this;
+    },
+    addKeyed(type, key, lifetime, factory) {
+      _descriptors.push(ServiceDescriptor.createKeyed(type, key, lifetime, factory));
+      return this;
+    },
+    addKeyedSingleton(type, key, instanceOrFactory) {
+      _descriptors.push(ServiceDescriptor.keyedSingleton(type, key, instanceOrFactory));
+      return this;
+    },
+    addKeyedScoped(type, key, factory) {
+      _descriptors.push(ServiceDescriptor.keyedScoped(type, key, factory));
+      return this;
+    },
+    addKeyedTransient(type, key, factory) {
+      _descriptors.push(ServiceDescriptor.keyedTransient(type, key, factory));
+      return this;
+    },
+    build: () => ServiceProvider.create(_descriptors)
+  };
+  return builder;
+}
+export var ServiceCollection;
+((ServiceCollection) => {
+  ServiceCollection.create = createCollection;
+})(ServiceCollection ||= {});
+const createContext = (state) => {
+  const _formatters = new Set;
+  const _errorInterceptors = new Set;
+  const _resultInterceptors = new Set;
+  function addFormatter(formatter) {
+    _formatters.add(formatter);
+    return () => _formatters.delete(formatter);
+  }
+  function addErrorInterceptor(interceptor) {
+    _errorInterceptors.add(interceptor);
+    return () => _errorInterceptors.delete(interceptor);
+  }
+  function addResultInterceptor(interceptor) {
+    _resultInterceptors.add(interceptor);
+    return () => _resultInterceptors.delete(interceptor);
+  }
+  function messageFor(error) {
+    for (const formatter of _formatters) {
+      const msg = formatter(error);
+      if (msg !== undefined && msg !== null) {
+        return msg;
+      }
+    }
+    return error.message;
+  }
+  function errorFor(error) {
+    for (const interceptor of _errorInterceptors) {
+      const intercepted = interceptor(error);
+      if (intercepted !== undefined && intercepted !== null) {
+        return intercepted;
+      }
+    }
+    return error;
+  }
+  function resultFor(result) {
+    for (const interceptor of _resultInterceptors) {
+      const intercepted = interceptor(result);
+      if (intercepted !== undefined && intercepted !== null) {
+        return intercepted;
+      }
+    }
+    return result;
+  }
+  function createResult(errors) {
+    return resultFor({
+      errors,
+      get isValid() {
+        return errors.length === 0;
+      }
+    });
+  }
+  function createFailure(error, ...errors) {
+    const allErrors = [];
+    if (Array.isArray(error)) {
+      if (error.length === 0) {
+        throw new Error("Cannot create a failed validation result without errors");
+      }
+      allErrors.push(...error);
+    } else {
+      allErrors.push(error);
+    }
+    allErrors.push(...errors);
+    return createResult(allErrors.map(createError));
+  }
+  function createSuccess() {
+    return createResult([]);
+  }
+  function createError(def) {
+    const base = {
+      message: "",
+      severity: "error"
+    };
+    if (typeof def === "string") {
+      base.message = def;
+    } else {
+      base.message = def.message;
+      base.property = def.property;
+      base.attempted = def.attempted;
+      base.state = def.state;
+      base.code = def.code;
+      base.severity = def.severity ?? base.severity;
+    }
+    base.message = messageFor(base);
+    return errorFor(base);
+  }
+  return {
+    state,
+    addFormatter,
+    addErrorInterceptor,
+    addResultInterceptor,
+    messageFor,
+    errorFor,
+    resultFor,
+    failure: createFailure,
+    success: createSuccess,
+    error: createError
+  };
+};
+export const Validation = {
+  ...createContext(undefined),
+  createContext
+};
+export function all(...validators) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const errors = [];
+    for (const validate of validators) {
+      const result = validate(entry, ctx);
+      if (!result.isValid) {
+        errors.push(...result.errors);
+      }
+    }
+    if (errors.length > 0) {
+      return ctx.failure(errors);
+    }
+    return ctx.success();
+  };
+}
+const EMAIL_REGEX = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/i;
+export const EMAIL_VALIDATION_ERROR_CODE = "VALIDATION_EMAIL";
+export function email() {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    if (EMAIL_REGEX.test(entry)) {
+      return ctx.success();
+    }
+    return ctx.failure({
+      message: "",
+      attempted: entry,
+      code: EMAIL_VALIDATION_ERROR_CODE
+    });
+  };
+}
+export function field(field, validator) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const propertyValue = entry[field];
+    const result = validator(propertyValue, ctx);
+    if (result.isValid) {
+      return result;
+    }
+    const mappedErrors = result.errors.map((err) => ({
+      ...err,
+      property: err.property ? `${String(field)}.${err.property}` : String(field),
+      attempted: err.attempted !== undefined ? err.attempted : propertyValue
+    }));
+    return ctx.failure(mappedErrors);
+  };
+}
+export function filter(predicate, ...validators) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const errors = [];
+    for (const validate of validators) {
+      const result = validate(entry, ctx);
+      if (!result.isValid) {
+        const filteredErrors = result.errors.filter(predicate);
+        errors.push(...filteredErrors);
+      }
+    }
+    if (errors.length > 0) {
+      return ctx.failure(errors);
+    }
+    return ctx.success();
+  };
+}
+export const first = (...validations) => (entry, entryContext) => {
+  const ctx = entryContext ?? Validation;
+  if (entry === null || entry === undefined) {
+    return ctx.success();
+  }
+  for (const validate of validations) {
+    const result = validate(entry, ctx);
+    if (!result.isValid) {
+      return ctx.failure(result.errors[0]);
+    }
+  }
+  return ctx.success();
+};
+export function forEach(validator) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined || !Array.isArray(entry)) {
+      return ctx.success();
+    }
+    const errors = [];
+    entry.forEach((item, index) => {
+      const result = validator(item, ctx);
+      if (!result.isValid) {
+        const mappedErrors = result.errors.map((err) => ({
+          ...err,
+          property: err.property ? `[${index}].${err.property}` : `[${index}]`,
+          attempted: err.attempted !== undefined ? err.attempted : item
+        }));
+        errors.push(...mappedErrors);
+      }
+    });
+    if (errors.length > 0) {
+      return ctx.failure(errors);
+    }
+    return ctx.success();
+  };
+}
+export const IN_RANGE_VALIDATION_ERROR_CODE = "VALIDATION_IN_RANGE";
+export function inRange({ min, max }) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined || Number.isNaN(entry)) {
+      return ctx.success();
+    }
+    const tooSmall = min !== undefined && entry < min;
+    const tooLarge = max !== undefined && entry > max;
+    if (!tooSmall && !tooLarge) {
+      return ctx.success();
+    }
+    let defaultMsg = "Valor fora do limite permitido.";
+    if (min !== undefined && max !== undefined) {
+      defaultMsg = `O valor deve estar entre ${min} e ${max}.`;
+    } else if (min !== undefined) {
+      defaultMsg = `O valor deve ser no mínimo ${min}.`;
+    } else if (max !== undefined) {
+      defaultMsg = `O valor deve ser no máximo ${max}.`;
+    }
+    return ctx.failure({
+      message: defaultMsg,
+      attempted: entry,
+      code: IN_RANGE_VALIDATION_ERROR_CODE
+    });
+  };
+}
+const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}$/;
+const IPV6_REGEX = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(([0-9a-fA-F]{1,4}:){1,7}:)|(([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4})|(([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2})|(([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3})|(([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4})|(([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5})|([0-9a-fA-F]{1,4}:)((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
+export const IP_ADDRESS_VALIDATION_ERROR_CODE = "VALIDATION_IP_ADDRESS";
+export function ipAddress() {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    if (IPV4_REGEX.test(entry) || IPV6_REGEX.test(entry)) {
+      return ctx.success();
+    }
+    return ctx.failure({
+      message: "",
+      attempted: entry,
+      code: IP_ADDRESS_VALIDATION_ERROR_CODE
+    });
+  };
+}
+export const LENGTH_VALIDATION_ERROR_CODE = "VALIDATION_LENGTH";
+export function length({ min, max }) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const len = entry.length;
+    const tooShort = min !== undefined && len < min;
+    const tooLong = max !== undefined && len > max;
+    if (!tooShort && !tooLong) {
+      return ctx.success();
+    }
+    let defaultMsg = "Tamanho inválido.";
+    if (min !== undefined && max !== undefined) {
+      defaultMsg = `O tamanho deve estar entre ${min} e ${max}.`;
+    } else if (min !== undefined) {
+      defaultMsg = `O tamanho mínimo é ${min}.`;
+    } else if (max !== undefined) {
+      defaultMsg = `O tamanho máximo é ${max}.`;
+    }
+    return ctx.failure({
+      message: defaultMsg,
+      attempted: entry,
+      code: LENGTH_VALIDATION_ERROR_CODE
+    });
+  };
+}
+export const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
+export function noneOf(forbiddenValues, comparer) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const isForbidden = comparer ? forbiddenValues.some((t) => comparer(entry, t)) : forbiddenValues.includes(entry);
+    if (!isForbidden) {
+      return ctx.success();
+    }
+    const defaultMsg = `O valor não pode ser um dos seguintes: ${forbiddenValues.join(", ")}.`;
+    return ctx.failure({
+      message: defaultMsg,
+      attempted: entry,
+      code: NONE_OF_VALIDATION_ERROR_CODE
+    });
+  };
+}
+export const NOT_EMTPY_VALIDATION_ERROR_CODE = "VALIDATION_NOT_EMPTY";
+export function notEmpty() {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    let isEmpty = false;
+    if (typeof entry === "string") {
+      isEmpty = entry.trim() === "";
+    } else if (Array.isArray(entry)) {
+      isEmpty = entry.length === 0;
+    }
+    if (!isEmpty) {
+      return ctx.success();
+    }
+    return ctx.failure({
+      message: "",
+      attempted: entry,
+      code: NOT_EMTPY_VALIDATION_ERROR_CODE
+    });
+  };
+}
+export const ONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_ONE_OF";
+export function oneOf(allowedValues, comparer) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const isAllowed = comparer ? allowedValues.some((t) => comparer(entry, t)) : allowedValues.includes(entry);
+    if (isAllowed) {
+      return ctx.success();
+    }
+    const defaultMsg = `O valor deve ser um dos seguintes: ${allowedValues.join(", ")}.`;
+    return ctx.failure({
+      message: defaultMsg,
+      attempted: entry,
+      code: ONE_OF_VALIDATION_ERROR_CODE
+    });
+  };
+}
+export const REQUIRED_VALIDATION_ERROR_CODE = "VALIDATION_REQUIRED";
+export const required = () => (entry, entryContext) => {
+  const ctx = entryContext ?? Validation;
+  if (entry !== null && entry !== undefined) {
+    return ctx.success();
+  }
+  return ctx.failure({
+    message: "",
+    attempted: entry,
+    code: REQUIRED_VALIDATION_ERROR_CODE
+  });
+};
+export function select(accessor, validator, pathName) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const selectedValue = accessor(entry);
+    const result = validator(selectedValue, ctx);
+    if (result.isValid) {
+      return result;
+    }
+    const errors = result.errors.map((err) => ({
+      ...err,
+      property: pathName ? err.property ? `${pathName}.${err.property}` : pathName : undefined,
+      attempted: err.attempted !== undefined ? err.attempted : selectedValue
+    }));
+    return ctx.failure(errors);
+  };
+}
+function withCode(validator, code) {
+  return Object.defineProperty(validator, "CODE", {
+    value: code,
+    writable: false,
+    enumerable: true
+  });
+}
+export const Validate = {
+  email: withCode(email, EMAIL_VALIDATION_ERROR_CODE),
+  inRange: withCode(inRange, IN_RANGE_VALIDATION_ERROR_CODE),
+  ipAddress: withCode(ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE),
+  length: withCode(length, LENGTH_VALIDATION_ERROR_CODE),
+  noneOf: withCode(noneOf, NONE_OF_VALIDATION_ERROR_CODE),
+  notEmpty: withCode(notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE),
+  oneOf: withCode(oneOf, ONE_OF_VALIDATION_ERROR_CODE),
+  required: withCode(required, REQUIRED_VALIDATION_ERROR_CODE),
+  all,
+  filter,
+  first,
+  forEach,
+  field,
+  select
+};

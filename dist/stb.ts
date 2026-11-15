@@ -1,6 +1,6 @@
 export type EqualityComparer<T> = (left: T, right: T) => boolean;
 
-
+export type NonEmptyArray<T> = [T, ...T[]];
 
 /**
  * Tipos básicos aceitos como retorno válido em um processo de serialização JSON.
@@ -13,1028 +13,227 @@ export type Serializable =
   | { [key: string]: Serializable } 
   | Serializable[];
 
+export type Disposable = { dispose: () => void };
 
+export type AsyncDisposable = { disposeAsync: () => Promise<void>; };
 
-export function exists<T>(value: T | null | undefined): value is T {
-  return value !== undefined && value !== null;
-}
-
-export function empty<T extends string | unknown[]>(array: T | string | undefined): array is T {
-  if (typeof array === "string") return array === "";
-  return exists(array) && array.length === 0;
-}
-
-export function unused(args?: any): any { }
-
-export function log<T>(args: T, prefix?: string): T {
-  if (prefix) console.log(prefix, args);
-  else console.log(args);
-  return args;
-}
-
-export function assert<T>(condition: boolean | ((args?: T) => boolean), message?: string | Error): T | any {
-  let result;
-  if (typeof condition === "function") {
-    result = condition();
-  } else {
-    result = condition;
-  }
-  if (!result) {
-    let error;
-    if (typeof message === "string") {
-      error = new Error(message ?? "Assertion failed");
+export namespace Disposal
+{
+    export function isDisposable(value: unknown): value is Disposable
+    {
+        return typeof value === "object" && value !== null && typeof (value as Disposable).dispose === "function";
     }
-    else if (typeof message === "undefined") {
-      error = new Error("Assertion failed");
+    
+    export function isAsyncDisposable(value: unknown): value is AsyncDisposable
+    {
+        return typeof value === "object" && value !== null && typeof (value as AsyncDisposable).disposeAsync === "function";
     }
-    else /* type === Error */ {
-      error = message;
+
+    export function dispose(disposable: unknown): void
+    {
+        if (isDisposable(disposable))
+        {
+            disposable.dispose();
+        }
     }
-    console.log(error);
-    throw error;
-  }
-  return;
+
+    export async function disposeAsync(disposable: unknown): Promise<void>
+    {
+        if (isAsyncDisposable(disposable))
+        {
+            await disposable.disposeAsync();
+        }
+        else if (isDisposable(disposable))
+        {
+            disposable.dispose();
+        }
+    }
 }
-
-export const utilities = { exists, empty, unused, log, assert };
-
-export default utilities;
 
 /**
- * Para adicionar componentes globais no projeto cliente, 
- * basta importar diretamente este arquivo.
- * Recomenda-se realizar a importação diretamente em main.tsx,
- * para propagar as declarações globais por todo o projeto.
- * ```
- * import "@fazsoftsolutions/fazsoft-react-lib-test/global.d.ts";
- * ```
+ * A type that cannot have inner fields and are compared by value
  */
-declare global {
-  /**
-   * Tipo utilitário para indicar algo que não será utilizado.
-   */
-  type Unused = any;
+export type PrimitiveType = number | string | undefined | null | bigint | boolean | symbol;
 
-  /**
-   * Verifica se o valor não é nulo nem indefinido, ignorando outros valores "falsy" (como 0 ou false).
-   */
-  function exists<T>(value: T | null | undefined): value is T;
+/**
+ * A type that can have inner fields and are compared by reference
+ */
+export type NonPrimitiveType = object | { [key: string]: unknown } | unknown[] | Function;
 
-  /**
-   * Verifica se um array ou string existe e está vazio.
-   */
-  function empty<T extends string | unknown[]>(array: T | string | undefined): array is T;
-
-  /**
-   * Preenche restrições do TypeScript em locais onde um argumento é exigido, mas sabe-se que não será utilizado.
-   */
-  function unused(args?: any): any;
-  /**
-   * Imprime os dados no console e retorna o próprio valor, permitindo seu uso contínuo dentro de expressões.
-   */
-  function log<T>(args: T, prefix?: string): T;
-
-  /**
-   * Lança um erro se a condição não for atendida (falsa).
-   */
-  function assert<T>(statement: boolean | ((args?: T) => boolean), message?: string | Error): T | any;
+type EnumComplement<Type extends string, Base = unknown> = {
+    __type: Type,
+    __name: string,
+    __base?: Base;
 }
 
-if (typeof globalThis !== "undefined") {
-  globalThis.exists = utilities.exists;
-  globalThis.empty = utilities.empty;
-  globalThis.unused = utilities.unused;
-  globalThis.log = utilities.log;
-  globalThis.assert = utilities.assert;
+type PrimitiveEnum<T extends PrimitiveType, Type extends string> = T & EnumComplement<Type, T>;
+
+type NonPrimitiveEnum<T extends NonPrimitiveType, Type extends string> = T & EnumComplement<Type, T>;
+
+function npTransform<
+    T extends NonPrimitiveType,
+    Type extends string,
+    E extends NonPrimitiveEnum<T, Type>
+>(value: T, name: string, key: Type): E {
+    const valor = value as unknown as E;
+    valor.__name = name;
+    valor.__type = key;
+    return valor;
 }
 
-export { };
-
-
-
-export type Validation<T> = (entry: T, context?: Validation.Context) => Validation.Result;
-
-export namespace Validation {
-
-    export type ErrorLike = string | ErrorDefinition | Error;
-
-    export type ErrorDefinition = {
-        message: string;
-        property?: string;
-        code?: string;
-        attempted?: any;
-        state?: any;
-        severity?: Severity;
-    }
-
-    export type Error = {
-        /** The error message */
-        message: string;
-        /** The name of the property */
-        property?: string;
-        /** The property value that caused the failure */
-        attempted?: unknown;
-        /** Custom state associated with the failure */
-        state?: unknown;
-        /** Custom severity level associated with the failure */
-        severity: Severity;
-        /** The code that uniquely identifies the error type */
-        code?: string;
-    }
-
-    export type Result = {
-        errors: Error[];
-        isValid: boolean;
-    }
-
-    export type Severity = "error" | "warning" | "info";
-
-    export type MessageFormatter = (error: Error) => string | void;
-    export type ErrorInterceptor = (error: Error) => Error | void;
-    export type ResultInterceptor = (error: Result) => Result | void;
-
-    export type Unsubscriber = () => void;
-
-    /**
-     * The pipeline should always be 'message formatter' -> 'error interceptor' -> 'result interceptor'
-     */
-    export type Context = {
-        /** User defined state to allow identifying and managing multiple contexts */
-        readonly state: unknown;
-
-        readonly addFormatter: (formatter: MessageFormatter) => Unsubscriber;
-        readonly addErrorInterceptor: (interceptor: ErrorInterceptor) => Unsubscriber;
-        readonly addResultInterceptor: (interceptor: ResultInterceptor) => Unsubscriber;
-
-        readonly messageFor: (error: Error) => string;
-        readonly errorFor: (error: Error) => Error;
-        readonly resultFor: (error: Result) => Result;
-
-        readonly failure: (error: ErrorLike | ErrorLike[], ...errors: ErrorLike[]) => Result;
-        readonly success: () => Result;
-        readonly error: (def: ErrorDefinition | string) => Error
+function npDisplayFactory<
+    T extends NonPrimitiveType,
+    Type extends string,
+    E extends NonPrimitiveEnum<T, Type>
+>(): (e: E) => string {
+    return function (e: E) {
+        return e.__name;
     }
 }
 
-const createContext = (state: unknown): Validation.Context => {
-
-    const _formatters: Set<Validation.MessageFormatter> = new Set();
-    const _errorInterceptors: Set<Validation.ErrorInterceptor> = new Set();
-    const _resultInterceptors: Set<Validation.ResultInterceptor> = new Set();
-
-    function addFormatter(formatter: Validation.MessageFormatter): Validation.Unsubscriber {
-        _formatters.add(formatter);
-        return () => _formatters.delete(formatter);
-    }
-    function addErrorInterceptor(interceptor: Validation.ErrorInterceptor): Validation.Unsubscriber {
-        _errorInterceptors.add(interceptor);
-        return () => _errorInterceptors.delete(interceptor);
-    }
-    function addResultInterceptor(interceptor: Validation.ResultInterceptor): Validation.Unsubscriber {
-        _resultInterceptors.add(interceptor);
-        return () => _resultInterceptors.delete(interceptor);
-    }
-
-    function messageFor(error: Validation.Error): string {
-        for (const formatter of _formatters) {
-            const msg = formatter(error);
-            if (msg !== undefined) {
-                return msg;
-            }
+function npParseFactory<
+    T extends NonPrimitiveType,
+    Values extends Record<string, T>,
+    Type extends string,
+    E extends NonPrimitiveEnum<T, Type>
+>(values: Values, key: Type, comparer: EqualityComparer<T>): (v: T) => E {
+    return function (value: T): E {
+        const entry = Object.entries(values).find(([k, v]) => comparer(value, v));
+        if (!entry) {
+            throw new Error("Cannot parse value");
         }
-        return error.message;
+        return npTransform(value, entry[0], key);
     }
-    function errorFor(error: Validation.Error): Validation.Error {
-        for (const interceptor of _errorInterceptors) {
-            const intercepted = interceptor(error);
-            if (intercepted !== undefined) {
-                return intercepted;
-            }
-        }
-        return error;
-    }
-    function resultFor(result: Validation.Result): Validation.Result {
-        for (const interceptor of _resultInterceptors) {
-            const intercepted = interceptor(result);
-            if (intercepted !== undefined) {
-                return intercepted;
-            }
-        }
-        return result;
-    }
+}
 
-    function createFailure(error: Validation.ErrorLike | Validation.ErrorLike[], ...errors: Validation.ErrorLike[]): Validation.Result {
+function npSpreadFactory<
+    T extends NonPrimitiveType,
+    Values extends Record<string, T>,
+    Type extends string,
+    E extends NonPrimitiveEnum<T, Type>
+>(values: Values, key: Type): { [K in keyof Values]: E } {
+    const obj: any = {};
+    Object.entries(values).forEach(([k, v]) => obj[k] = npTransform(v, k, key));
+    return obj;
+}
 
-        const outErrors: Validation.ErrorLike[] = [];
+function npValuesFactory<
+    T extends NonPrimitiveType,
+    Values extends Record<string, T>,
+    Type extends string,
+    E extends NonPrimitiveEnum<T, Type>
+>(values: Values, key: Type): E[] {
+    return Object.entries(values).map(([k, v]) => npTransform(v, k, key));
+}
 
-        if (!Array.isArray(error)) {
-            outErrors.push(error);
-        }
-        else {
-            // TODO: Verify this constraint
-            if (error.length === 0) {
-                throw new Error("Cannot create a failed validation result without errors");
-            }
-            outErrors.push(...error);
-        }
-
-        outErrors.push(...errors);
-
-        return {
-            isValid: false,
-            errors: outErrors.map(createError),
-        };
-    }
-
-    function createSuccess(): Validation.Result {
-        return resultFor({ errors: [], isValid: true });
-    };
-
-    function createError(def: Validation.ErrorLike): Validation.Error {
-        const base: Validation.Error = {
-            message: "",
-            severity: "error",
-        };
-        if (typeof def === 'string') {
-            base.message = def;
-        }
-        else {
-            base.message = def.message;
-            base.property = def.property;
-            base.attempted = def.attempted;
-            base.state = def.state;
-            base.code = def.code;
-            base.severity = def.severity ?? base.severity;
-        }
-        base.message = messageFor(base);
-        return errorFor(base);
-    };
-
+function npDefine<
+    T extends NonPrimitiveType,
+    Values extends Record<string, T>,
+    Type extends string,
+    E extends NonPrimitiveEnum<T, Type>
+>(values: Values, key: Type, comparer: EqualityComparer<T>, customDisplay?: (e: E) => string) {
+    const display = customDisplay ?? npDisplayFactory<T, Type, E>();
     return {
-
-        state,
-
-        addFormatter,
-        addErrorInterceptor,
-        addResultInterceptor,
-
-        messageFor,
-        errorFor,
-        resultFor,
-
-        failure: createFailure,
-        success: createSuccess,
-        error: createError,
-
+        ...npSpreadFactory<T, Values, Type, E>(values, key),
+        values: npValuesFactory<T, Values, Type, E>(values, key),
+        parse: npParseFactory<T, Values, Type, E>(values, key, comparer),
+        display: display,
     };
 }
 
-type GlobalValidationContext = Validation.Context & {
-    createContext: (state: unknown) => Validation.Context;
-};
-
-/** 
- * A global `Validation.Context`.
- * Used as fallback when no other is specified at the Validation<T> level.
- * Exposes a `createContext` method to create custom ones with a unique state as identifier.
- */
-export const Validation: GlobalValidationContext = {
-    ...createContext(undefined),
-    createContext,
-} as const;
 
 
+function pCast<T>(value: any): T {
+    return value as unknown as T;
+}
 
-
-
-export const first = <T>(...validations: Validation<T>[]): Validation<T> => (entry, entryContext) => {
-
-    const ctx = entryContext ?? Validation;
-
-    if (entry === null || entry === undefined) {
-        return ctx.success();
+function pDisplayFactory<
+    T extends PrimitiveType,
+    Values extends Record<string, T>,
+    Type extends string,
+    E extends PrimitiveEnum<T, Type>
+>(values: Values): (e: E) => string {
+    return function (e: E) {
+        return Object.entries(values).find(([k, v]) => pCast<T>(e) === v)![0];
     }
+}
 
-    for (const validate of validations) {
-        const result = validate(entry, ctx);
-        if (!result.isValid) {
-            return ctx.failure(result.errors[0]);
+function pParseFactory<
+    T extends PrimitiveType,
+    Values extends Record<string, T>,
+    Type extends string,
+    E extends PrimitiveEnum<T, Type>
+>(values: Values): (v: T) => E {
+    return function (value: T): E {
+        const entry = Object.entries(values).find(([k, v]) => value === v);
+        if (!entry) {
+            throw new Error("Cannot parse value");
         }
+        return pCast<E>(entry[1]);
     }
+}
 
-    return ctx.success();
-};
+function pSpreadFactory<
+    T extends PrimitiveType,
+    Values extends Record<string, T>,
+    Type extends string,
+    E extends PrimitiveEnum<T, Type>
+>(values: Values): { [K in keyof Values]: T } {
+    const obj: any = {};
+    Object.entries(values).forEach(([k, v]) => obj[k] = pCast<E>(v));
+    return obj;
+}
 
+function pValuesFactory<
+    T extends PrimitiveType,
+    Values extends Record<string, T>,
+    Type extends string,
+    E extends PrimitiveEnum<T, Type>
+>(values: Values): E[] {
+    return Object.values(values).map(pCast<E>);
+}
 
-
-
-
-const EMAIL_REGEX = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/i;
-export const EMAIL_VALIDATION_ERROR_CODE = "VALIDATION_EMAIL";
-
-export function email(): Validation<string> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        if (EMAIL_REGEX.test(entry)) {
-            return ctx.success();
-        }
-
-        return ctx.failure({
-            message: "", // TODO: Create a default message
-            attempted: entry,
-            code: EMAIL_VALIDATION_ERROR_CODE,
-        });
+function pDefine<
+    T extends PrimitiveType,
+    Values extends Record<string, T>,
+    Type extends string,
+    E extends PrimitiveEnum<T, Type>
+>(values: Values, customDisplay?: (e: E) => string) {
+    const display = customDisplay ?? pDisplayFactory<T, Values, Type, E>(values);
+    return {
+        ...pSpreadFactory<T, Values, Type, E>(values),
+        values: pValuesFactory<T, Values, Type, E>(values),
+        parse: pParseFactory<T, Values, Type, E>(values),
+        display: display,
     };
 }
 
+const PrimitiveEnum = { define: pDefine };
 
+const NonPrimitiveEnum = { define: npDefine };
 
+export namespace Enum {
 
+    export const Primitive = PrimitiveEnum;
 
-type ErrorPredicate = (value: Validation.Error, index?: number, array?: Validation.Error[]) => boolean;
+    export type Primitive<
+        T extends PrimitiveType,
+        Type extends string
+    > = PrimitiveEnum<T, Type>;
 
-export function filter<T>(predicate: ErrorPredicate, ...validators: Validation<T>[]): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const errors: Validation.Error[] = [];
-
-        for (const validate of validators) {
-            const result = validate(entry, ctx);
-            if (!result.isValid) {
-                const filteredErrors = result.errors.filter(predicate);
-                errors.push(...filteredErrors);
-            }
-        }
-
-        if (errors.length > 0) {
-            return ctx.failure(errors);
-        }
-        return ctx.success();
-    };
-}
-
-
-
-
-
-const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}$/;
-const IPV6_REGEX = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(([0-9a-fA-F]{1,4}:){1,7}:)|(([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4})|(([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2})|(([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3})|(([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4})|(([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5})|([0-9a-fA-F]{1,4}:)((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
-
-export const IP_ADDRESS_VALIDATION_ERROR_CODE = "VALIDATION_IP_ADDRESS"
-
-export function ipAddress(): Validation<string> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        if (IPV4_REGEX.test(entry) || IPV6_REGEX.test(entry)) {
-            return ctx.success();
-        }
-
-        return ctx.failure({
-            message: "", // TODO: default message
-            attempted: entry,
-            code: IP_ADDRESS_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-
-
-
-
-export function all<T>(...validators: Validation<T>[]): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const errors: Validation.Error[] = [];
-
-        for (const validate of validators) {
-            const result = validate(entry, ctx);
-            if (!result.isValid) {
-                errors.push(...result.errors);
-            }
-        }
-
-        if (errors.length > 0) {
-            return ctx.failure(errors);
-        }
-        return ctx.success();
-    };
-}
-
-
-
-
-
-
-export const ONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_ONE_OF";
-
-export function oneOf<T>(allowedValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        if (comparer && allowedValues.some(t => comparer(entry, t))) {
-            return ctx.success();
-        }
-        if (allowedValues.includes(entry)) {
-            return ctx.success();
-        }
-
-        const defaultMsg = `O valor deve ser um dos seguintes: ${allowedValues.join(", ")}.`;
-
-        return ctx.failure({
-            message: defaultMsg,
-            attempted: entry,
-            code: ONE_OF_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-
-
-
-
-type InRangeDefinition = {
-    min?: number,
-    max?: number,
-}
-
-export const IN_RANGE_VALIDATION_ERROR_CODE = "VALIDATION_IN_RANGE";
-
-export function inRange({ min, max }: InRangeDefinition): Validation<number> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined || Number.isNaN(entry)) {
-            return ctx.success();
-        }
-
-        const tooSmall = min !== undefined && entry < min;
-        const tooLarge = max !== undefined && entry > max;
-
-        if (!tooSmall && !tooLarge) {
-            return ctx.success();
-        }
-
-        let defaultMsg = "Valor fora do limite permitido.";
-        if (min !== undefined && max !== undefined) {
-            defaultMsg = `O valor deve estar entre ${min} e ${max}.`;
-        } else if (min !== undefined) {
-            defaultMsg = `O valor deve ser no mínimo ${min}.`;
-        } else if (max !== undefined) {
-            defaultMsg = `O valor deve ser no máximo ${max}.`;
-        }
-
-        return ctx.failure({
-            message: defaultMsg, // TODO: default message
-            attempted: entry,
-            code: IN_RANGE_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-
-
-
-
-export function select<T, V>(
-    accessor: (entry: T) => V, 
-    validator: Validation<V>,
-    /** Optional pathing as the 'property' identifier */
-    pathName?: string
-): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const selectedValue = accessor(entry);
-        const result = validator(selectedValue, ctx);
-
-        if (result.isValid) {
-            return result;
-        }
-
-        // Map errors using the provided pathName
-        const errors = result.errors.map(err => ({
-            ...err,
-            property: pathName ? err.property ? `${pathName}.${err.property}` : pathName : undefined,
-            attempted: err.attempted !== undefined ? err.attempted : selectedValue,
-        }));
-
-        return ctx.failure(errors);
-    };
-}
-
-
-
-
-
-export const REQUIRED_VALIDATION_ERROR_CODE = "VALIDATION_REQUIRED";
-
-export const required = <T>(): Validation<T> => (entry, entryContext) => {
-
-    const ctx = entryContext ?? Validation;
-
-    if (entry !== null && entry !== undefined) {
-        return ctx.success();
-    }
+    export const NonPrimitive = NonPrimitiveEnum;
     
-    return ctx.failure({
-        message: "", // TODO: default message
-        attempted: entry,
-        code: REQUIRED_VALIDATION_ERROR_CODE,
-    });
-};
+    export type NonPrimitive<
+        T extends NonPrimitiveType,
+        Type extends string,
+    > = NonPrimitiveEnum<T, Type>;
 
+    export type Complement<Type extends string> = EnumComplement<Type>;
 
-
-
-
-type LengthDefinition = {
-    min?: number,
-    max?: number,
+    export type Values<TEnum> = TEnum extends EnumComplement<any, infer Base>
+        ? Record<string, Base>
+        : never;
 }
-
-export const LENGTH_VALIDATION_ERROR_CODE = "VALIDATION_LENGTH";
-
-export function length<T extends string | unknown[]>({ min, max }: LengthDefinition): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const len = entry.length;
-        const tooShort = min !== undefined && len < min;
-        const tooLong = max !== undefined && len > max;
-
-        if (!tooShort && !tooLong) {
-            return ctx.success();
-        }
-
-        // Construct a sensible default message based on provided arguments
-        let defaultMsg = "Tamanho inválido.";
-        if (min !== undefined && max !== undefined) {
-            defaultMsg = `O tamanho deve estar entre ${min} e ${max}.`;
-        } else if (min !== undefined) {
-            defaultMsg = `O tamanho mínimo é ${min}.`;
-        } else if (max !== undefined) {
-            defaultMsg = `O tamanho máximo é ${max}.`;
-        }
-
-        return ctx.failure({
-            message: defaultMsg,
-            attempted: entry,
-            code: LENGTH_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-
-
-
-
-export const NOT_EMTPY_VALIDATION_ERROR_CODE = "VALIDATION_NOT_EMPTY";
-
-export function notEmpty<T extends string | unknown[]>(): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        let isEmpty = false;
-
-        if (typeof entry === "string") {
-            isEmpty = entry.trim() === "";
-        } else if (Array.isArray(entry)) {
-            isEmpty = entry.length === 0;
-        }
-
-        if (!isEmpty) {
-            return ctx.success();
-        }
-
-        return ctx.failure({
-            message: "", // TODO: default message
-            attempted: entry,
-            code: NOT_EMTPY_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-
-
-
-
-
-export const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
-
-export function noneOf<T>(forbiddenValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        if (comparer && !forbiddenValues.some(t => comparer(entry, t))) {
-            return ctx.success();
-        }
-        if (!forbiddenValues.includes(entry)) {
-            return ctx.success();
-        }
-
-        const defaultMsg = `O valor não pode ser um dos seguintes: ${forbiddenValues.join(", ")}.`;
-
-        return ctx.failure({
-            message: defaultMsg,
-            attempted: entry,
-            code: NONE_OF_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-
-
-
-
-export function field<T extends object, K extends keyof T>(field: K, validator: Validation<T[K]>): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const propertyValue = entry[field];
-        const result = validator(propertyValue, ctx);
-
-        if (result.isValid) {
-            return result;
-        }
-
-        // Map errors to build the path chain (e.g., "parent.child.grandchild")
-        const mappedErrors = result.errors.map(err => ({
-            ...err,
-            property: err.property ? `${String(field)}.${err.property}` : String(field),
-            attempted: err.attempted !== undefined ? err.attempted : propertyValue,
-        }));
-
-        return ctx.failure(mappedErrors);
-    };
-}
-
-
-
-
-
-export function forEach<T>(validator: Validation<T>): Validation<T[]> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined || !Array.isArray(entry)) {
-            return ctx.success();
-        }
-
-        const errors: Validation.ErrorLike[] = [];
-
-        entry.forEach((item, index) => {
-            const result = validator(item);
-
-            if (!result.isValid) {
-
-                // Map the errors to inject the array index into the property path
-                const mappedErrors = result.errors.map(err => ({
-                    ...err,
-                    property: err.property ? `[${index}].${err.property}` : `[${index}]`,
-                    attempted: err.attempted !== undefined ? err.attempted : item,
-                }));
-
-                errors.push(...mappedErrors);
-            }
-        });
-
-        if (errors.length > 0) {
-            return ctx.failure(errors);
-        }
-        return ctx.success();
-    };
-}
-
-
-
-
-
-type ValidatorComplement = {
-    readonly CODE: string;
-}
-
-function withCode<T extends Function>(
-    validator: T, 
-    code: string
-): T & ValidatorComplement {
-    return Object.defineProperty(validator, 'CODE', {
-        value: code,
-        writable: false,
-        enumerable: true
-    }) as T & ValidatorComplement;
-}
-
-export type Validate = never;
-
-export const Validate = {
-    email: withCode(email, EMAIL_VALIDATION_ERROR_CODE),
-    inRange: withCode(inRange, IN_RANGE_VALIDATION_ERROR_CODE),
-    ipAddress: withCode(ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE),
-    length: withCode(length, LENGTH_VALIDATION_ERROR_CODE),
-    noneOf: withCode(noneOf, NONE_OF_VALIDATION_ERROR_CODE),
-    notEmpty: withCode(notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE),
-    oneOf: withCode(oneOf, ONE_OF_VALIDATION_ERROR_CODE),
-    required: withCode(required, REQUIRED_VALIDATION_ERROR_CODE),
-
-    all,
-    filter,
-    first,
-    forEach,
-    field,
-    select,
-} as const;
-
-
-
-/**
- * Defines the lifecycle policy of a service within the DI container.
- * - `singleton`: Instantiated once per container definition (shared globally across all scopes).
- * - `scoped`: Instantiated once per `ServiceProvider` instance (shared locally within a scope).
- * - `transient`: Instantiated every time it is resolved (never cached).
- */
-export type ServiceLifetime = 'singleton' | 'transient' | 'scoped';
-
-/**
- * A branded string type representing a unique key for a service, retaining its underlying type definition.
- * @template T The expected type of the resolved service.
- */
-export type ServiceKey<T> = string & { __type: T };
-
-export type ServicesDefinition = Record<ServiceKey<unknown>, unknown>;
-
-/**
- * Describes how a service should be created and managed by the container.
- * * @template T The type of the service.
- */
-export type ServiceDescriptor<T, TDefinition extends ServicesDefinition> = {
-    /** The lifecycle rule governing the service's caching behavior. */
-    lifetime: ServiceLifetime;
-    /** The factory function responsible for instantiating the service. */
-    factory: (sp: ServiceProvider<TDefinition>) => T;
-};
-
-/**
- * A registry mapping service names (keys) to their corresponding descriptors.
- * * @template TDefinition A record defining the contract of all available services.
- */
-export type ServiceRegistry<TDefinition extends ServicesDefinition> = {
-    [K in keyof TDefinition]: ServiceDescriptor<TDefinition[K], TDefinition>;
-};
-
-/**
- * The core container interface responsible for resolving registered services.
- */
-export type ServiceProvider<TDefinition extends ServicesDefinition> = TDefinition & {
-    /**
-     * Resolves a service by its key. Throws an error if the service is not found.
-     * @template T The expected return type of the service.
-     * @param {ServiceKey<T> | string} key The key identifying the service.
-     * @returns {T} The resolved service instance.
-     * @throws {Error} If the service is not registered or if a circular dependency is detected.
-     */
-    resolve: <T>(key: ServiceKey<T> | string) => T;
-
-    /**
-     * Attempts to resolve a service by its key. Returns null if not found.
-     * @template T The expected return type of the service.
-     * @param {ServiceKey<T> | string} key The key identifying the service.
-     * @returns {T | null} The resolved service instance, or null if unregistered.
-     * @throws {Error} If a circular dependency is detected during resolution.
-     */
-    locate: <T>(key: ServiceKey<T> | string) => T | null;
-}
-
-
-/**
- * A fluent builder interface for configuring a ServiceProvider, inspired by .NET's IServiceCollection.
- * 
- * It incrementally builds the service map type (TMap) as services are registered, ensuring strict type safety.
- * 
- * **NOTE:** Due to the way the Map type accumulates Records, you may only retrieve services in factories that have already been 
- * registered. Not only that but the ending type may be quite clutered if you have lots of anonymous (untyped) services. 
- * Use the manually defined TMap approach if you prefer something cleaner or unordered registration support.
- * @template TMap The accumulated record of services registered so far.
- */
-export type ServiceCollection<TMap extends Record<ServiceKey<unknown>, unknown> = {}> = {
-    /**
-     * Registers a service with a 'singleton' lifetime.
-     * @param key The string identifier for the service.
-     * @param factory The factory function. The injected provider knows about all previously registered services.
-     */
-    addSingleton<K extends keyof TMap, T>(
-        key: K, 
-        factory: (sp: ServiceProvider<TMap>) => T
-    ): ServiceCollection<TMap>;
-    
-    /**
-     * Registers a service with a 'scoped' lifetime.
-     * @param key The string identifier for the service.
-     * @param factory The factory function.
-     */
-    addScoped<K extends keyof TMap, T>(
-        key: K, 
-        factory: (sp: ServiceProvider<TMap>) => T
-    ): ServiceCollection<TMap>;
-
-    /**
-     * Registers a service with a 'transient' lifetime.
-     * @param key The string identifier for the service.
-     * @param factory The factory function.
-     */
-    addTransient<K extends keyof TMap, T>(
-        key: K, 
-        factory: (sp: ServiceProvider<TMap>) => T
-    ): ServiceCollection<TMap>;
-
-    /**
-     * Compiles the registered services into a functional container factory.
-     * @returns A factory function that generates containers (`MapServiceProvider`).
-     */
-    build(): () => ServiceProvider<TMap>;
-}
-
-/**
- * Defines and configures a new functional Service Container.
- * This function utilizes closures to maintain a global singleton cache shared across all created scopes.
- * @template TDefinition A record defining the available services and their types.
- * @param {ServiceRegistry<TDefinition>} services The registry of configured service descriptors.
- * @returns {() => MapServiceProvider<TDefinition>} A factory function. Invoking this function creates a new `ServiceProvider` instance (a new scope).
- */
-function configureServiceContainer<TDefinition extends ServicesDefinition>(
-    services: ServiceRegistry<TDefinition>
-): () => ServiceProvider<TDefinition> {
-
-    // Global to ALL providers
-    const singletonCache = {} as Record<string, unknown>;
-
-    // Calling this creates a new Scope
-    return function createProvider(): ServiceProvider<TDefinition> {
-        const resolutionStack = new Set<string>(); 
-        
-        // Local to THIS specific provider
-        const scopedCache = {} as Record<string, unknown>; 
-        
-        const provider: ServiceProvider<TDefinition> = {
-            locate: <T>(key: ServiceKey<T> | string): T | null => {
-                const typedKey = key as string;
-                const descriptor = services[typedKey as keyof TDefinition];
-                
-                if (!descriptor) return null;
-
-                if (resolutionStack.has(typedKey)) {
-                    throw new Error(`Circular dependency detected: ${Array.from(resolutionStack).join(' -> ')} -> ${typedKey}`);
-                }
-
-                const instantiate = () => {
-                    resolutionStack.add(typedKey);
-                    const created = descriptor.factory(proxyProvider); 
-                    resolutionStack.delete(typedKey);
-                    return created as T;
-                };
-
-                // 1. SINGLETON: Check the global cache
-                if (descriptor.lifetime === "singleton") {
-                    if (singletonCache[typedKey]) {
-                        return singletonCache[typedKey] as T;
-                    }
-                    
-                    const created = instantiate();
-                    singletonCache[typedKey] = created;
-                    return created;
-                }
-
-                // 2. SCOPED: Check the local cache
-                if (descriptor.lifetime === "scoped") {
-                    if (scopedCache[typedKey]) {
-                        return scopedCache[typedKey] as T;
-                    }
-                    
-                    const created = instantiate();
-                    scopedCache[typedKey] = created;
-                    return created as T;
-                }
-
-                return instantiate();
-            },
-
-            resolve: <T>(key: ServiceKey<T> | string): T => {
-                const service = provider.locate<T>(key);
-                if (!service) throw new Error(`Service '${key as string}' not registered.`);
-                return service;
-            },
-            
-        } as ServiceProvider<TDefinition>;
-
-        const proxyProvider = new Proxy(provider as ServiceProvider<TDefinition>, {
-            get(target, prop, receiver) {
-                if (prop === 'resolve' || prop === 'locate') {
-                    return Reflect.get(target, prop, receiver);
-                }
-                if (typeof prop === 'symbol') {
-                    return Reflect.get(target, prop, receiver);
-                }
-                if (prop === 'then') {
-                    return undefined; // Prevent issues with Promise-like behavior
-                }
-                return target.resolve(prop);
-            }
-        });
-
-        return proxyProvider;
-    }
-}
-
-/**
- * Creates a new, empty ServiceCollection to begin fluent registration.
- */
-function createServiceCollection<TDefinition extends ServicesDefinition>(): ServiceCollection<TDefinition> {
-    
-    const registry = {} as ServiceRegistry<TDefinition>;
-
-    const builder: ServiceCollection<TDefinition> = {
-        addSingleton(key, factory) {
-            registry[key as unknown as keyof TDefinition] = { lifetime: 'singleton', factory } as ServiceDescriptor<any, TDefinition>;
-            return this;
-        },
-        addScoped(key, factory) {
-            registry[key as unknown as keyof TDefinition] = { lifetime: 'scoped', factory } as ServiceDescriptor<any, TDefinition>;
-            return this;
-        },
-        addTransient(key, factory) {
-            registry[key as unknown as keyof TDefinition] = { lifetime: 'transient', factory } as ServiceDescriptor<any, TDefinition>;
-            return this;
-        },
-        build: () => configureServiceContainer(registry),
-    };
-
-    return builder;
-}
-
-export const ServiceProvider = {
-    configure: configureServiceContainer,
-}
-
-export const ServiceCollection = {
-    create: createServiceCollection,
-}
-
-
 
 const HOURS_TO_MILLIS = 3600000;
 const MINS_TO_MILLIS = 60000;
@@ -1342,246 +541,352 @@ export class Time {
     }
 }
 
+// TODO: Add some way of allowing an infinite iteration with a "for (value of toggle)", 
+// that automatically cycles through the next element until the loop is broken
 
+/**
+ * A generic state toggler that cycles through a sequence of values.
+*/
+export type Toggle<T> = {
+    /** The current value of the toggle. */
+    readonly value: T;
+    /** Advances to the next value in the sequence and returns it. */
+    readonly next: () => T;
+    /** Reverts to the previous value in the sequence and returns it. */
+    readonly previous: () => T;
+};
 
+/**
+ * A specialized Toggle for boolean states.
+*/
+export type Switch = Toggle<boolean> & {
+    /** Flips the current boolean state and returns the new value. */
+    readonly flip: () => boolean;
+};
 
-
-export type SerializationService = {
+export interface ToggleModule {
     /**
-     * Sobrescreve o método padrão de transformação para JSON (`toJSON`), substituindo-o por um `serializer` customizado.
-     * @param value A instância do objeto que se deseja modificar (ex: uma instância de `Date`).
-     * @param serializer Função que acessa o objeto e retorna uma versão serializável. O acesso deve
-     * ser realizado via `this`.
-     * @returns A própria instância original do objeto mutada, permitindo o uso imediato da variável.
-     */
-    setSerializer: <T>(value: T, serializer: ((this: T) => Serializable)) => T;
+     * Creates a Toggle from a guaranteed non-empty array of options.
+     * @param options A tuple ensuring at least one element is provided.
+     * @param onChange Optional callback triggered whenever the value changes.
+     * @returns A generic Toggle instance.
+    */
+   list<T>(options: [T, ...T[]], onChange?: (value: T) => void): Toggle<T>;
+   
+   /**
+    * Creates a Toggle from a variadic list of arguments.
+    * @param firstOption The initial starting value.
+    * @param rest Subsequent values to cycle through.
+    * @returns A generic Toggle instance.
+   */
+  list<T>(firstOption: T, ...rest: T[]): Toggle<T>;
+  
+  /**
+   * Creates a boolean Switch toggle.
+   * @param initial The starting boolean value (defaults to false).
+   * @param onChange Optional callback triggered whenever the switch flips.
+   * @returns A Switch instance.
+  */
+ switch(initial?: boolean, onChange?: (value: boolean) => void): Switch;
 }
 
-function createService(): SerializationService {
+// TODO: refactor this with a simpler generator function
+function listFactory<T>(first: T | [T, ...T[]], ...rest: any[]): Toggle<T> {
 
-    function setSerializer<T>(value: T, serializer: ((this: T) => Serializable)): T {
-        // Intercepta a chamada nativa do motor JavaScript (V8) para JSON.stringify
-        (value as any).toJSON = serializer;
-        return value;
+    let _values: T[];
+    let _onChange: ((value: T) => void) | undefined;
+    let _currentIndex = 0;
+    
+    // Safely parse arguments based on the invoked signature
+    if (Array.isArray(first)) {
+        _values = [...first];
+        _onChange = typeof rest[0] === 'function' ? rest[0] : undefined;
+    } else {
+        _values = [first, ...rest as T[]];
+    }
+    
+    if (_values.length === 0) {
+        throw new Error("Trying to create an empty Toggle object");
+    }
+    
+    function next(): T {
+        _currentIndex = (_currentIndex + 1) % _values.length;
+        const val = _values[_currentIndex];
+        if (_onChange) _onChange(val);
+        return val;
+    }
+
+    function previous(): T {
+        _currentIndex = (_currentIndex - 1 + _values.length) % _values.length;
+        const val = _values[_currentIndex];
+        if (_onChange) _onChange(val);
+        return val;
     }
 
     return {
-        setSerializer
+        get value() { return _values[_currentIndex]; },
+        next,
+        previous,
     };
 }
 
-export const SerializationService = {
-    create: createService,
-}
+function switchFactory(initial: boolean = false, onChange?: (value: boolean) => void): Switch {
+    let _current = initial;
 
-
-
-
-
-export type Serialize = {
-    /**
-     * Coleção de utilidades de serialização pré-construídas focadas em manipulação de Datas.
-     */
-    date: {
-        /**
-         * Implementação de serialização que contorna a conversão automática do JavaScript 
-         * de fusos horários (GMT/Local para UTC) disparada nativamente pelo `JSON.stringify()`.
-         * 
-         * **Comportamento padrão:** Uma data `18:00:00 -03:00` (GMT-3) é convertida via `toISOString()`, resultando na string `"21:00:00.000Z"`.
-         * 
-         * **Via interceptador:** A mesma data `18:00:00 -03:00` será serializada estritamente como `"18:00:00"`, 
-         * preservando o horário local visualizado pelo usuário e ignorando o fuso horário (sem o sufixo `Z`).
-         * 
-         * @returns Uma string formatada similar ao padrão ISO 8601, mas configurada como um tempo local "Unspecified".
-         */
-        useTimeAsISO: (this: Date) => Serializable;
+    function flip(): boolean {
+        _current = !_current;
+        if (onChange) onChange(_current);
+        return _current;
     }
-}
 
-function useTimeAsISO (this: Date): Serializable {
-    const pad = (n: number, length: number = 2) => n.toString().padStart(length, '0');
-    
-    const year = this.getFullYear().toString();
-    const month = pad(this.getMonth() + 1);
-    const day = pad(this.getDate());
-    const hours = pad(this.getHours());
-    const minutes = pad(this.getMinutes());
-    const seconds = pad(this.getSeconds());
-
-    // Aplica o sufixo de milissegundos apenas se for maior que zero (padrão esperado por parsers C#)
-    const milliseconds = this.getMilliseconds() > 0 ? `.${pad(this.getMilliseconds(), 3)}` : "";
-
-    // Nota: O retorno omite propositalmente o 'Z' no final!
-    const result = `${year}-${month}-${day}T${hours}:${minutes}:${seconds}${milliseconds}`;
-
-    return result; 
-};
-
-export const Serialize = {
-    date: {
-        useTimeAsISO,
-    }
-}
-
-
-
-export type ResourceEntry<K extends string = string, V = unknown> = {
-  [P in K]: Record<P, V> & {
-    [Q in Exclude<K, P>]?: never;
-  };
-}[K];
-
-export const ResourceEntry = {
-    getKey: function <K extends string, V>(entry: ResourceEntry<K, V>): K {
-        return Object.keys(entry)[0] as K;
-    }
-};
-
-export type ResourceManagerConfigurationOptions<
-    TSchema,
-    TNamespaces extends string,
-    TDefault extends TNamespaces,
-    TFallback extends TNamespaces,
-> = {
-    default: ResourceEntry<TDefault, TSchema>;
-    fallback?: ResourceEntry<TFallback, Partial<TSchema>>;
-    others?: Record<Exclude<TNamespaces, TDefault | TFallback>, Partial<TSchema>>;
-    onNamespaceChange?: (namespace: TNamespaces) => void;
-}
-
-export type ResourceManagerOptions<TNamespaces extends string> = {
-    onNamespaceChange?: (namespace: TNamespaces) => void;
-}
-
-/**
- * The Consumer API
- * Note the use of `readonly` for the getter property, and the generic 
- * TNamespaces union which eliminates magic strings.
- */
-export type ResourceManager<TSchema, TNamespaces extends string> = {
-    get: <TKey extends keyof TSchema>(key: TKey) => TSchema[TKey];
-    readonly currentNamespace: TNamespaces;
-    setNamespace: (namespace: TNamespaces) => void;
-};
-
-export namespace Infer {
-    /**
-     * Extracts the union of all valid namespaces from a configured resource manager.
-     */
-    export type Namespaces<T> = T extends ResourceManagerConfigurationOptions<
-        any, infer TNamespaces, any, any> ? TNamespaces : never;
-
-    /**
-     * Extracts the strict schema definition from the configuration.
-     */
-    export type Schema<T> = T extends ResourceManagerConfigurationOptions<
-        infer TSchema, any, any, any> ? TSchema : never;
-
-    export type Default<T> = T extends ResourceManagerConfigurationOptions<
-        any, any, infer TDefault, any> ? TDefault : never;
-
-    export type Fallback<T> = T extends ResourceManagerConfigurationOptions<
-        any, any, any, infer TFallback> ? TFallback : never;
-};
-
-function configureResourceManager<
-    TSchema,
-    TNamespaces extends string,
-    TDefault extends TNamespaces,
-    TFallback extends TNamespaces,
->(configurationOptions: ResourceManagerConfigurationOptions<TSchema, TNamespaces, TDefault, TFallback>) {
-    
-    let currentNamespace: TNamespaces = ResourceEntry.getKey(configurationOptions.default);
-    type OtherNamespaces = Exclude<TNamespaces, TDefault | TFallback>;
-
-    /**
-     * The Consuming Layer (Parameterless Factory)
-     */
-    return function useResourceManager(contextOptions?: ResourceManagerOptions<TNamespaces>): ResourceManager<TSchema, TNamespaces> {
-        return {
-            get: <TKey extends keyof TSchema>(key: TKey): TSchema[TKey] => {
-
-                const currentValue = configurationOptions.others 
-                    ? configurationOptions.others[currentNamespace as OtherNamespaces][key] 
-                    : undefined;
-                if (currentValue !== undefined) {
-                    return currentValue;
-                }
-
-                const fallbackValue = configurationOptions.fallback 
-                    ? configurationOptions.fallback[ResourceEntry.getKey(configurationOptions.fallback)][key] 
-                    : undefined;
-                if (fallbackValue !== undefined) {
-                    return fallbackValue;
-                }
-
-                return configurationOptions.default[ResourceEntry.getKey(configurationOptions.default)]![key];
-            },
-            
-            setNamespace: (namespace: TNamespaces) => {
-                if (currentNamespace === namespace) {
-                    return;
-                }
-                currentNamespace = namespace;
-                contextOptions?.onNamespaceChange?.(namespace);
-                configurationOptions.onNamespaceChange?.(namespace);
-            },
-            
-            // Implementing the getter
-            get currentNamespace() {
-                return currentNamespace;
-            },
-        };
-
+    return {
+        get value() { return _current; },
+        flip,
+        next: flip,
+        previous: flip,
     };
 }
 
-export const ResourceManager = {
-    configure: configureResourceManager,
+export const Toggle: ToggleModule = {
+    list: listFactory,
+    switch: switchFactory,
+};
+
+/**
+ * Asserts that a given condition is true. If the condition is false, throws an error.
+ * 
+ * @param condition - The boolean value or a function returning a boolean to evaluate.
+ * @param message - An optional custom error message or Error object to throw.
+ * @throws {Error} If the condition evaluates to false.
+ */
+export function assert(condition: boolean, message?: string | Error): asserts condition;
+export function assert(condition: () => boolean, message?: string | Error): void;
+export function assert(condition: boolean | (() => boolean), message?: string | Error): void {
+  const result = typeof condition === "function" ? condition() : condition;
+  
+  if (!result) {
+    let error: Error;
+    if (message instanceof Error) {
+      error = message;
+    } else if (typeof message === "string") {
+      error = new Error(message);
+    } else {
+      error = new Error("Assertion failed");
+    }
+    console.error(error);
+    throw error;
+  }
+}
+
+/** 
+ * Asserts that a given condition is false. If the condition is true, throws an error.
+ * 
+ * @param condition - The boolean value or a function returning a boolean to evaluate.
+ * @param message - An optional custom error message or Error object to throw.
+ * @throws {Error} If the condition evaluates to true.
+ */
+export function assertFalse(condition: boolean, message?: string | Error): asserts condition is false;
+export function assertFalse(condition: () => boolean, message?: string | Error): void;
+export function assertFalse(condition: boolean | (() => boolean), message?: string | Error): void {
+  const result = typeof condition === "function" ? condition() : condition;
+  assert(!result, message ?? "Assertion failed: expected false");
 }
 
 /**
- * The Configuration Builder
- * 1. Takes TSchema explicitly.
- * 2. Returns a function that infers the string literal keys from the object.
+ * A framework-agnostic namespace containing pure boolean validation functions.
+ * Useful for validating conditions without throwing errors.
  */
-function defineSchema<TSchema>() {
-    return function inferNamespaces<
-        TDefault extends string,
-        TFallback extends string = never,
-        TOthers extends string = never
-    >(config: {
-        default: ResourceEntry<TDefault, TSchema>;
-        fallback?: ResourceEntry<TFallback, Partial<TSchema>>;
-        others?: Record<TOthers, Partial<TSchema>>;
-    }): ResourceManagerConfigurationOptions<TSchema, TDefault | TFallback | TOthers, TDefault, TFallback> {
-        return config as any; 
+export namespace Check {
+    /** Checks if the subject is strictly null or undefined. */
+    export function isNull(subject: unknown): subject is null | undefined {
+        return subject === null || subject === undefined;
+    }
+
+    /** Checks if the subject is neither null nor undefined. Acts as a type predicate. */
+    export function isNotNull<T>(subject: T | null | undefined): subject is T {
+        return subject !== null && subject !== undefined;
+    }
+
+    /** Checks if the subject is null, undefined, or empty (length of 0). */
+    export function isNullOrEmpty<T extends string | Array<unknown>>(subject: T | null | undefined): boolean {
+        return isNull(subject) || subject.length === 0;
+    }
+
+    /** Checks if the subject is not null, not undefined, and not empty. Acts as a type predicate. */
+    export function isNotNullOrEmpty<T extends string | Array<unknown>>(subject: T | null | undefined): subject is T {
+        return !isNullOrEmpty(subject);
+    }
+
+    // TODO: Change 'null' theme for a 'exists' theme in the above methods
+    // export function exists<T>(value: T | null | undefined): value is T {
+    //     return value !== undefined && value !== null;
+    // }
+
+    /** Checks if the subject is strictly greater than the given minimum. */
+    export function isGreaterThan(subject: number, min: number): boolean {
+        return subject > min;
+    }
+
+    /** Checks if the subject is strictly smaller than the given maximum. */
+    export function isSmallerThan(subject: number, max: number): boolean {
+        return subject < max;
+    }
+
+    /** Checks if the subject is greater than or equal to the given minimum. */
+    export function isGreaterThanOrEquals(subject: number, min: number): boolean {
+        return subject >= min;
+    }
+
+    /** Checks if the subject is smaller than or equal to the given maximum. */
+    export function isSmallerThanOrEquals(subject: number, max: number): boolean {
+        return subject <= max;
+    }
+
+    /** 
+     * Checks if the subject is strictly between two limits (exclusive).
+     * Automatically determines which limit is the lower/upper bound.
+     */
+    export function isBetween(subject: number, limit1: number, limit2: number): boolean {
+        const lowerLimit = limit1 <= limit2 ? limit1 : limit2;
+        const upperLimit = limit1 >= limit2 ? limit1 : limit2;
+        return lowerLimit < subject && subject < upperLimit;
+    }
+
+    /** 
+     * Checks if the subject is between two limits, inclusive of both.
+     * Automatically determines which limit is the lower/upper bound.
+     */
+    export function isBetweenInclusive(subject: number, limit1: number, limit2: number): boolean {
+        const lowerLimit = limit1 <= limit2 ? limit1 : limit2;
+        const upperLimit = limit1 >= limit2 ? limit1 : limit2;
+        return lowerLimit <= subject && subject <= upperLimit;
+    }
+
+    /** 
+     * Checks if the subject equals another value. 
+     * Defaults to strict equality check (`===`), but allows a custom comparer.
+     */
+    export function equals<T>(subject: T, other: T, comparer?: EqualityComparer<T>): boolean {
+        if (comparer) {
+            return comparer(subject, other);
+        }
+        return subject === other;
+    }
+
+    /** 
+     * Checks if the subject does not equal another value. 
+     * Defaults to strict inequality check (`!==`), but allows a custom comparer.
+     */
+    export function notEquals<T>(subject: T, other: T, comparer?: EqualityComparer<T>): boolean {
+        return !equals(subject, other, comparer);
+    }
+
+    /** 
+     * Checks if the subject loosely equals another value using the '==' operator. 
+     */
+    export function looseEquals(subject: unknown, other: unknown): boolean {
+        // eslint-disable-next-line eqeqeq
+        return subject == other;
+    }
+
+    /** 
+     * Checks if the subject does not loosely equal another value using the '!=' operator. 
+     */
+    export function looseNotEquals(subject: unknown, other: unknown): boolean {
+        // eslint-disable-next-line eqeqeq
+        return subject != other;
     }
 }
 
-function defineResources<
-    TSchema,
-    TDefault extends string,
-    TFallback extends string = never,
-    TOthers extends string = never
->(config: {
-    default: ResourceEntry<TDefault, TSchema>;
-    fallback?: ResourceEntry<TFallback, Partial<TSchema>>;
-    others?: Record<TOthers, Partial<TSchema>>;
-}): ResourceManagerConfigurationOptions<TSchema, TDefault | TFallback | TOthers, TDefault, TFallback> {
-    return config as any; 
+/**
+ * A namespace combining boolean checks with assertions.
+ * Throws an error on validation failure, or returns the subject on success to enable chaining.
+ */
+export namespace Assert {
+    /** Asserts that the subject is null or undefined, returning it on success. */
+    export function isNull<T>(subject: T, message?: string | Error): null | undefined {
+        assert(Check.isNull(subject), message ?? "Expected subject to be null or undefined");
+        return subject as null | undefined;
+    }
+
+    /** Asserts that the subject is not null or undefined, returning it on success as a narrowed type. */
+    export function isNotNull<T>(subject: T | null | undefined, message?: string | Error): T {
+        assert(Check.isNotNull(subject), message ?? "Expected subject to not be null or undefined");
+        return subject;
+    }
+
+    /** Asserts that the subject is null, undefined, or empty, returning it on success. */
+    export function isNullOrEmpty<T extends string | Array<unknown>>(subject: T | null | undefined, message?: string | Error): T | null | undefined {
+        assert(Check.isNullOrEmpty(subject), message ?? "Expected subject to be null or empty");
+        return subject;
+    }
+
+    /** Asserts that the subject is not null, undefined, or empty, returning it on success as a narrowed type. */
+    export function isNotNullOrEmpty<T extends string | Array<unknown>>(subject: T | null | undefined, message?: string | Error): T {
+        assert(Check.isNotNullOrEmpty(subject), message ?? "Expected subject to not be null or empty");
+        return subject;
+    }
+
+    /** Asserts that the subject is strictly greater than the given minimum. */
+    export function isGreaterThan(subject: number, min: number, message?: string | Error): number {
+        assert(Check.isGreaterThan(subject, min), message ?? `Expected ${subject} to be greater than ${min}`);
+        return subject;
+    }
+
+    /** Asserts that the subject is strictly smaller than the given maximum. */
+    export function isSmallerThan(subject: number, max: number, message?: string | Error): number {
+        assert(Check.isSmallerThan(subject, max), message ?? `Expected ${subject} to be smaller than ${max}`);
+        return subject;
+    }
+
+    /** Asserts that the subject is greater than or equal to the given minimum. */
+    export function isGreaterThanOrEquals(subject: number, min: number, message?: string | Error): number {
+        assert(Check.isGreaterThanOrEquals(subject, min), message ?? `Expected ${subject} to be greater than or equal to ${min}`);
+        return subject;
+    }
+
+    /** Asserts that the subject is smaller than or equal to the given maximum. */
+    export function isSmallerThanOrEquals(subject: number, max: number, message?: string | Error): number {
+        assert(Check.isSmallerThanOrEquals(subject, max), message ?? `Expected ${subject} to be smaller than or equal to ${max}`);
+        return subject;
+    }
+
+    /** Asserts that the subject is strictly between two limits (exclusive). */
+    export function isBetween(subject: number, limit1: number, limit2: number, message?: string | Error): number {
+        assert(Check.isBetween(subject, limit1, limit2), message ?? `Expected ${subject} to be strictly between ${limit1} and ${limit2}`);
+        return subject;
+    }
+
+    /** Asserts that the subject is between two limits (inclusive). */
+    export function isBetweenInclusive(subject: number, limit1: number, limit2: number, message?: string | Error): number {
+        assert(Check.isBetweenInclusive(subject, limit1, limit2), message ?? `Expected ${subject} to be between ${limit1} and ${limit2}`);
+        return subject;
+    }
+
+    /** Asserts that the subject equals another value. */
+    export function equals<T>(subject: T, other: T, comparer?: EqualityComparer<T>, message?: string | Error): T {
+        assert(Check.equals(subject, other, comparer), message ?? `Expected ${subject} to equal ${other}`);
+        return subject;
+    }
+
+    /** Asserts that the subject does not equal another value. */
+    export function notEquals<T>(subject: T, other: T, comparer?: EqualityComparer<T>, message?: string | Error): T {
+        assert(Check.notEquals(subject, other, comparer), message ?? `Expected ${subject} to not equal ${other}`);
+        return subject;
+    }
+
+    /** Asserts that the subject loosely equals another value using the '==' operator. */
+    export function looseEquals<T>(subject: T, other: unknown, message?: string | Error): T {
+        assert(Check.looseEquals(subject, other), message ?? `Expected ${subject} to loosely equal ${other}`);
+        return subject;
+    }
+
+    /** Asserts that the subject does not loosely equal another value using the '!=' operator. */
+    export function looseNotEquals<T>(subject: T, other: unknown, message?: string | Error): T {
+        assert(Check.looseNotEquals(subject, other), message ?? `Expected ${subject} to not loosely equal ${other}`);
+        return subject;
+    }
 }
-
-export type Resources = never;
-
-export const Resources = {
-    define: defineResources,
-    defineSchema,
-}
-
-
-
-
 
 export type Listener<T> = (data: T) => void;
 export type Unsubscribe = () => void;
@@ -1665,246 +970,1531 @@ export const Observer = {
     create: createObserver,
 }
 
+export type Serializer<T> = (this: T) => Serializable;
 
+export namespace Serializer {
+    /**
+     * Sobrescreve o método padrão de transformação para JSON (`toJSON`), substituindo-o por um `serializer` customizado.
+     * @param value A instância do objeto que se deseja modificar (ex: uma instância de `Date`).
+     * @param serializer Função que acessa o objeto e retorna uma versão serializável. O acesso deve
+     * ser realizado via `this`.
+     * @returns A própria instância original do objeto mutada, permitindo o uso imediato da variável.
+     */
+    export function set<T>(value: T, serializer: Serializer<T>): T {
+        // Intercepta a chamada nativa do motor JavaScript (V8) para JSON.stringify
+        (value as any).toJSON = serializer;
+        return value;
+    }
+}
 
+export namespace Serialize {
+    /**
+     * Coleção de utilidades de serialização pré-construídas focadas em manipulação de Datas.
+     */
+    export const Date = {
+        /**
+         * Implementação de serialização que contorna a conversão automática do JavaScript 
+         * de fusos horários (GMT/Local para UTC) disparada nativamente pelo `JSON.stringify()`.
+         * 
+         * **Comportamento padrão:** Uma data `18:00:00 -03:00` (GMT-3) é convertida via `toISOString()`, resultando na string `"21:00:00.000Z"`.
+         * 
+         * **Via interceptador:** A mesma data `18:00:00 -03:00` será serializada estritamente como `"18:00:00"`, 
+         * preservando o horário local visualizado pelo usuário e ignorando o fuso horário (sem o sufixo `Z`).
+         * 
+         * @returns Uma string formatada similar ao padrão ISO 8601, mas configurada como um tempo local "Unspecified".
+         */
+        useTimeAsISO: function (this: Date): Serializable {
+            const pad = (n: number, length: number = 2) => n.toString().padStart(length, '0');
 
+            const year = this.getFullYear().toString();
+            const month = pad(this.getMonth() + 1);
+            const day = pad(this.getDate());
+            const hours = pad(this.getHours());
+            const minutes = pad(this.getMinutes());
+            const seconds = pad(this.getSeconds());
+
+            // Aplica o sufixo de milissegundos apenas se for maior que zero (padrão esperado por parsers C#)
+            const milliseconds = this.getMilliseconds() > 0 ? `.${pad(this.getMilliseconds(), 3)}` : "";
+
+            // Nota: O retorno omite propositalmente o 'Z' no final!
+            const result = `${year}-${month}-${day}T${hours}:${minutes}:${seconds}${milliseconds}`;
+
+            return result;
+        },
+    }
+}
+
+export class Exception extends Error
+{
+    public readonly code?: string;
+    public readonly innerError?: Error;
+
+    public constructor (message?: string, inner?: Error, code?: string)
+    {
+        super(message);
+        this.code = code;
+        this.innerError = inner;
+    }
+}
+
+export class CompositeException extends Exception
+{
+    public static readonly Code = "COMPOSITE";
+    public readonly innerErrors: Error[];
+
+    public constructor (message?: string, errors: Error[] = [])
+    {
+        super(message, errors.length > 0 ? errors[0] : undefined, CompositeException.Code);
+        this.innerErrors = errors;
+    }
+}
+
+/** 
+ * A discriminated union representing an operation that may or may not return a desired value.
+ * Useful for avoiding null or undefined checks sprinkled throughout the codebase.
+ */
+export type Maybe<T> = (Maybe.Some<T> | Maybe.None) & Maybe.Extensions<T>;
+
+export namespace Maybe
+{
+    /** Represents a state where a value is present. */
+    export type Some<T> = {
+        readonly isPresent: true;
+        readonly isEmpty: false;
+        readonly value: T;
+    };
+
+    export function Some<T>(value: T): Maybe<T>
+    {
+        const some: Some<T> = {
+            isPresent: true,
+            isEmpty: false,
+            value: value,
+        };
+        return new ExtensionsImpl(some) as Maybe<T>;
+    }
+
+    /** Represents a state where a value is absent. */
+    export type None = {
+        readonly isPresent: false;
+        readonly isEmpty: true;
+    };
+
+    export function None<T>(): Maybe<T>
+    {
+        return NONE;
+    }
+
+    export function either<T, R>(maybe: Maybe.Some<T> | Maybe.None, onSome: (value: T) => R, onEmpty: () => R): R
+    {
+        if (maybe.isPresent)
+        {
+            return onSome(maybe.value);
+        }
+        else
+        {
+            return onEmpty();
+        }
+    }
+
+    export interface Extensions<T>
+    {
+        /**
+         * Extracts a single value from the Maybe by applying one of two functions 
+         * based on whether it has a value or is empty.
+         */
+        either<R>(onSome: (value: T) => R, onEmpty: () => R): R;
+
+        /** Transforms the present value, bypassing empty states. */
+        map<T2>(mapper: (value: T) => T2): Maybe<T2>;
+
+        /** Asynchronously transforms the present value, bypassing empty states. */
+        mapAsync<T2>(mapper: (value: T) => Promise<T2>): Promise<Maybe<T2>>;
+
+        /** Transforms an empty Maybe into a present Maybe using the provided function, bypassing present states. */
+        mapEmpty<T2>(mapper: () => T2): Maybe<T | T2>;
+
+        /** Asynchronously transforms an empty Maybe into a present Maybe using the provided function, bypassing present states. */
+        mapEmptyAsync<T2>(mapper: () => Promise<T2>): Promise<Maybe<T | T2>>;
+
+        /** Chains another Maybe-returning operation, bypassing empty states. */
+        bind<T2>(mapper: (value: T) => Maybe<T2>): Maybe<T2>;
+
+        /** Asynchronously chains another Maybe-returning operation, bypassing empty states. */
+        bindAsync<T2>(mapper: (value: T) => Promise<Maybe<T2>>): Promise<Maybe<T2>>;
+
+        /** Chains a fallback Maybe-returning operation if the current Maybe is empty, bypassing present states. */
+        bindEmpty<T2>(mapper: () => Maybe<T2>): Maybe<T | T2>;
+
+        /** Asynchronously chains a fallback Maybe-returning operation if the current Maybe is empty, bypassing present states. */
+        bindEmptyAsync<T2>(mapper: () => Promise<Maybe<T2>>): Promise<Maybe<T | T2>>;
+
+        /**
+         * Merges this Maybe with another Maybe (or provider), picking the present instance.
+         * When both are present, keeps the original instance (`this`).
+         * When this Maybe is empty, returns the candidate Maybe.
+         */
+        merge<T2>(other: Maybe<T2> | ((prev: T) => Maybe<T2>)): Maybe<T | T2>;
+
+        /**
+         * Merges this Maybe with another Maybe (or provider), combining both values with `merger` when both are present.
+         * When this Maybe is empty, returns the candidate Maybe.
+         */
+        merge<T2, T3>(
+            other: Maybe<T2> | ((prev: T) => Maybe<T2>),
+            merger: (original: T, next: T2) => T3
+        ): Maybe<T | T2 | T3>;
+
+        /**
+         * Asynchronously merges this Maybe with another Maybe (or provider), picking the present instance.
+         * When both are present, keeps the original instance (`this`).
+         * When this Maybe is empty, returns the candidate Maybe.
+         */
+        mergeAsync<T2>(
+            other: Promise<Maybe<T2>> | ((prev: T) => Promise<Maybe<T2>>)
+        ): Promise<Maybe<T | T2>>;
+
+        /**
+         * Asynchronously merges this Maybe with another Maybe (or provider), combining both values with `merger` when both are present.
+         * When this Maybe is empty, returns the candidate Maybe.
+         */
+        mergeAsync<T2, T3>(
+            other: Promise<Maybe<T2>> | ((prev: T) => Promise<Maybe<T2>>),
+            merger: (original: T, next: T2) => T3 | Promise<T3>
+        ): Promise<Maybe<T | T2 | T3>>;
+
+        /**
+         * Merges this Maybe with another Maybe (or provider), picking the empty instance.
+         * When this Maybe is present and the candidate is empty, returns the empty candidate; otherwise keeps `this`.
+         */
+        mergeEmpty<T2>(other: Maybe<T2> | (() => Maybe<T2>)): Maybe<T | T2>;
+
+        /**
+         * Asynchronously merges this Maybe with another Maybe (or provider), picking the empty instance.
+         * When this Maybe is present and the candidate is empty, returns the empty candidate; otherwise keeps `this`.
+         */
+        mergeEmptyAsync<T2>(other: Promise<Maybe<T2>> | (() => Promise<Maybe<T2>>)): Promise<Maybe<T | T2>>;
+
+        /** Executes a side-effect on the present value and returns the same Maybe instance. */
+        peek(peeker: (value: T) => void): Maybe<T>;
+
+        /** Asynchronously executes a side-effect on the present value and returns the same Maybe instance. */
+        peekAsync(peeker: (value: T) => Promise<void>): Promise<Maybe<T>>;
+
+        /** Executes a side-effect when the Maybe is empty and returns the same Maybe instance. */
+        peekEmpty(peeker: () => void): Maybe<T>;
+
+        /** Asynchronously executes a side-effect when the Maybe is empty and returns the same Maybe instance. */
+        peekEmptyAsync(peeker: () => Promise<void>): Promise<Maybe<T>>;
+
+        /** Extracts the value, throwing an error if empty. Use with caution. */
+        unwrap(): T;
+
+        /** Extracts the value, or returns the provided fallback if empty. */
+        unwrapOr<Fallback>(fallbackProvider: () => Fallback): T | Fallback;
+
+        /** Extracts the value, or returns the provided fallback if empty. */
+        unwrapOr<Fallback>(fallback: Fallback): T | Fallback;
+
+        /** 
+         * Filters the Maybe. If it is empty, or if the predicate returns false for the value, 
+         * it returns Empty. Otherwise, returns the original Some.
+         */
+        filter(predicate: (value: T) => boolean): Maybe<T>;
+
+        /** Converts this Maybe into an Attempt, producing an undefined Failure if empty. */
+        toAttempt(): Attempt<T, void>;
+
+        /** Converts this Maybe into an Attempt, invoking the fallback provider if empty. */
+        toAttempt<F = Error>(fallbackProvider: () => F): Attempt<T, F>;
+
+        /** Converts this Maybe into an Attempt, using the provided fallback failure if empty. */
+        toAttempt<F = Error>(fallback: F): Attempt<T, F>;
+
+        /** Asynchronously converts this Maybe into an Attempt, awaiting the fallback provider if empty. */
+        toAttemptAsync<F = Error>(fallbackProvider: () => Promise<F>): Promise<Attempt<T, F>>;
+    }
+
+    class ExtensionsImpl<T> implements Extensions<T>
+    {
+        private readonly instance: Maybe.Some<T> | Maybe.None;
+
+        get isPresent(): boolean { return this.instance.isPresent; }
+        get isEmpty(): boolean { return this.instance.isEmpty; }
+        get value(): T | void { return (this.instance as any).value; }
+
+        constructor (maybe: Maybe.Some<T> | Maybe.None)
+        {
+            this.instance = maybe;
+        }
+
+        either<R>(onSome: (value: T) => R, onEmpty: () => R): R
+        {
+            return either(this.instance, onSome, onEmpty);
+        }
+
+        map<T2>(mapper: (value: T) => T2): Maybe<T2>
+        {
+            return either(this.instance, s => Some(mapper(s)), () => None<T2>());
+        }
+
+        async mapAsync<T2>(mapper: (value: T) => Promise<T2>): Promise<Maybe<T2>>
+        {
+            if (this.instance.isPresent)
+            {
+                return Some(await mapper(this.instance.value));
+            }
+            return None<T2>();
+        }
+
+        mapEmpty<T2>(mapper: () => T2): Maybe<T | T2>
+        {
+            return either(
+                this.instance,
+                () => this as unknown as Maybe<T | T2>,
+                () => Some<T | T2>(mapper())
+            );
+        }
+
+        async mapEmptyAsync<T2>(mapper: () => Promise<T2>): Promise<Maybe<T | T2>>
+        {
+            if (this.instance.isPresent)
+            {
+                return this as unknown as Maybe<T | T2>;
+            }
+            return Some<T | T2>(await mapper());
+        }
+
+        bind<T2>(mapper: (value: T) => Maybe<T2>): Maybe<T2>
+        {
+            return either(this.instance, s => mapper(s), () => None<T2>());
+        }
+
+        async bindAsync<T2>(mapper: (value: T) => Promise<Maybe<T2>>): Promise<Maybe<T2>>
+        {
+            if (this.instance.isPresent)
+            {
+                return await mapper(this.instance.value);
+            }
+            return None<T2>();
+        }
+
+        bindEmpty<T2>(mapper: () => Maybe<T2>): Maybe<T | T2>
+        {
+            return either(
+                this.instance,
+                () => this as unknown as Maybe<T | T2>,
+                () => mapper()
+            );
+        }
+
+        async bindEmptyAsync<T2>(mapper: () => Promise<Maybe<T2>>): Promise<Maybe<T | T2>>
+        {
+            if (this.instance.isPresent)
+            {
+                return this as unknown as Maybe<T | T2>;
+            }
+            return await mapper();
+        }
+
+        merge<T2>(other: Maybe<T2> | ((prev: T | undefined) => Maybe<T2>)): Maybe<T | T2>;
+        merge<T2, T3>(
+            other: Maybe<T2> | ((prev: T | undefined) => Maybe<T2>),
+            merger: (original: T, next: T2) => T3
+        ): Maybe<T | T2 | T3>;
+        merge<T2, T3>(
+            other: Maybe<T2> | ((prev: T | undefined) => Maybe<T2>),
+            merger?: (original: T, next: T2) => T3
+        ): Maybe<T | T2 | T3>
+        {
+            const candidate = typeof other === "function"
+                ? other(this.instance.isPresent ? this.instance.value : undefined)
+                : other;
+
+            if (this.instance.isEmpty)
+            {
+                return candidate;
+            }
+
+            if (candidate.isPresent && merger)
+            {
+                return Some(merger(this.instance.value, candidate.value));
+            }
+
+            return this as unknown as Maybe<T | T2 | T3>;
+        }
+
+        mergeAsync<T2>(
+            other: Promise<Maybe<T2>> | ((prev: T | undefined) => Promise<Maybe<T2>>)
+        ): Promise<Maybe<T | T2>>;
+        mergeAsync<T2, T3>(
+            other: Promise<Maybe<T2>> | ((prev: T | undefined) => Promise<Maybe<T2>>),
+            merger: (original: T, next: T2) => T3 | Promise<T3>
+        ): Promise<Maybe<T | T2 | T3>>;
+        async mergeAsync<T2, T3>(
+            other: Promise<Maybe<T2>> | ((prev: T | undefined) => Promise<Maybe<T2>>),
+            merger?: (original: T, next: T2) => T3 | Promise<T3>
+        ): Promise<Maybe<T | T2 | T3>>
+        {
+            const candidate = typeof other === "function"
+                ? await other(this.instance.isPresent ? this.instance.value : undefined)
+                : await other;
+
+            if (this.instance.isEmpty)
+            {
+                return candidate;
+            }
+
+            if (candidate.isPresent && merger)
+            {
+                return Some(await merger(this.instance.value, candidate.value));
+            }
+
+            return this as unknown as Maybe<T | T2 | T3>;
+        }
+
+        mergeEmpty<T2>(other: Maybe<T2> | (() => Maybe<T2>)): Maybe<T | T2>
+        {
+            const candidate = typeof other === "function" ? other() : other;
+
+            if (this.instance.isPresent)
+            {
+                return candidate.isEmpty
+                    ? (candidate as Maybe<T | T2>)
+                    : (this as unknown as Maybe<T | T2>);
+            }
+
+            return this as unknown as Maybe<T | T2>;
+        }
+
+        async mergeEmptyAsync<T2>(other: Promise<Maybe<T2>> | (() => Promise<Maybe<T2>>)): Promise<Maybe<T | T2>>
+        {
+            const candidate = typeof other === "function" ? await other() : await other;
+
+            if (this.instance.isPresent)
+            {
+                return candidate.isEmpty
+                    ? (candidate as Maybe<T | T2>)
+                    : (this as unknown as Maybe<T | T2>);
+            }
+
+            return this as unknown as Maybe<T | T2>;
+        }
+
+        peek(peeker: (value: T) => void): Maybe<T>
+        {
+            if (this.instance.isPresent)
+            {
+                peeker(this.instance.value);
+            }
+            return this as unknown as Maybe<T>;
+        }
+
+        async peekAsync(peeker: (value: T) => Promise<void>): Promise<Maybe<T>>
+        {
+            if (this.instance.isPresent)
+            {
+                await peeker(this.instance.value);
+            }
+            return this as unknown as Maybe<T>;
+        }
+
+        peekEmpty(peeker: () => void): Maybe<T>
+        {
+            if (this.instance.isEmpty)
+            {
+                peeker();
+            }
+            return this as unknown as Maybe<T>;
+        }
+
+        async peekEmptyAsync(peeker: () => Promise<void>): Promise<Maybe<T>>
+        {
+            if (this.instance.isEmpty)
+            {
+                await peeker();
+            }
+            return this as unknown as Maybe<T>;
+        }
+
+        unwrap(): T
+        {
+            return either(this.instance, s => s, () => { throw new Error("Cannot retrieve value of Maybe. It's empty"); });
+        }
+
+        unwrapOr<Fallback>(fallback: Fallback): T | Fallback;
+        unwrapOr<Fallback>(fallbackProvider: () => Fallback): T | Fallback;
+        unwrapOr<Fallback>(_fallback: unknown): T | Fallback
+        {
+            return either(this.instance, s => s, () => typeof _fallback === "function" ? (_fallback as any)() : _fallback as any);
+        }
+
+        filter(predicate: (value: T) => boolean): Maybe<T>
+        {
+            return either(this.instance, s => predicate(s) ? (this as unknown as Maybe<T>) : None<T>(), () => None<T>());
+        }
+
+        toAttempt(): Attempt<T, void>;
+        toAttempt<F = Error>(fallback: F): Attempt<T, F>;
+        toAttempt<F = Error>(fallbackProvider: () => F): Attempt<T, F>;
+        toAttempt<F = void>(_fallback?: unknown): Attempt<T, F>
+        {
+            return either(
+                this.instance,
+                s => Attempt.Success<T, F>(s),
+                () => Attempt.Failure<T, F>(typeof _fallback === "function" ? (_fallback as any)() : (_fallback as F))
+            );
+        }
+
+        async toAttemptAsync<F = Error>(fallbackProvider: () => Promise<F>): Promise<Attempt<T, F>>
+        {
+            if (this.instance.isPresent)
+            {
+                return Attempt.Success<T, F>(this.instance.value);
+            }
+            return Attempt.Failure<T, F>(await fallbackProvider());
+        }
+    }
+
+    const NONE: Maybe<any> = new ExtensionsImpl({
+        isEmpty: true,
+        isPresent: false,
+    } as None) as Maybe<any>;
+}
 
 /**
- * Tipo utilitário (branded type) que representa uma chave do local-storage.
- * Vincula uma string ao tipo do dado (`S`) que será armazenado, garantindo segurança de tipagem.
+ * A discriminated union representing an operation that can either succeed or fail.
+ * This pattern encourages explicit error handling and avoids throwing exceptions.
  */
-export type StorageKey<S extends Serializable> = string & { __type: S };
+export type Attempt<S = void, F = Error> = (Attempt.Success<S> | Attempt.Failure<F>) & Attempt.Extensions<S, F>;
 
-const defaultLocalStorageKeys = {
-    token: "token" as StorageKey<string>,
-}
+export namespace Attempt
+{
+    /**
+     * Computes the resulting failure type when merging two Attempts under default failure behavior.
+     */
+    export type MergedFailure<F1, F2> =
+        [F1, F2] extends [Error, Error]
+            ? CompositeException
+            : F1 | F2 | ([Extract<F1, Error>, Extract<F2, Error>] extends [never, any] | [any, never] ? never : CompositeException);
 
-export type DefaultLocalStorageKeys = typeof defaultLocalStorageKeys;
+    /**
+     * Represents a successful outcome of an operation.
+     */
+    export type Success<S = void> = {
+        readonly isSuccess: true;
+        readonly isFailure: false;
+        readonly value: S;
+    };
 
-export type LocalStorageOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = {
-    /** Prefixo adicionado automaticamente a todas as chaves no local-storage. */
-    keyPrefix?: string;
-    /** Dicionário de chaves adicionais que estendem as chaves padrão do serviço. */
-    keyExtensions?: TKeysExtension
-}
-
-export type LocalStorageConfigurationOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = LocalStorageOptions<TKeysExtension>;
-export type LocalStorageServiceOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = LocalStorageOptions<TKeysExtension>;
-
-export type LocalStorageService<TKeys extends Record<string, StorageKey<Serializable>>> = {
-    get: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
-    put: <S extends Serializable>(key: StorageKey<S> | string, value: S) => void;
-    remove: (key: StorageKey<Serializable> | string) => void;
-    /** Dicionário de chaves disponíveis (combinando as chaves padrão, aplicação e contexto). */
-    keys: DefaultLocalStorageKeys & TKeys;
-}
-
-// Level 1: Application (Definition)
-function configureLocalStorageService<TAppKeys extends Record<string, StorageKey<Serializable>> = {}>(
-    configurationOptions?: LocalStorageConfigurationOptions<TAppKeys>
-) {
-    if (typeof window === "undefined") {
-        throw new Error("Cannot use localStorage outside a browser");
+    export function Success<S = void, F = Error>(value: S): Attempt<S, F>
+    {
+        const success: Success<S> = {
+            isSuccess: true,
+            isFailure: false,
+            value: value,
+        };
+        return new ExtensionsImpl(success as Attempt<S, F>) as Attempt<S, F>;
     }
 
-    // Level 2: Context (Factory)
-    return function createService<TContextKeys extends Record<string, StorageKey<Serializable>> = {}>(
-        serviceOptions?: LocalStorageServiceOptions<TContextKeys>
-    ): LocalStorageService<TAppKeys & TContextKeys> {
+    /**
+     * Represents a failed outcome of an operation.
+     */
+    export type Failure<F = Error> = {
+        readonly isSuccess: false;
+        readonly isFailure: true;
+        readonly value: F;
+    };
 
-        const keys = {
-            ...defaultLocalStorageKeys,
-            ...(configurationOptions?.keyExtensions ?? {}),
-            ...(serviceOptions?.keyExtensions ?? {})
-        } as DefaultLocalStorageKeys & TAppKeys & TContextKeys;
+    export function Failure<S = void, F = Error>(value: F): Attempt<S, F>
+    {
+        const failure: Failure<F> = {
+            isSuccess: false,
+            isFailure: true,
+            value: value,
+        };
+        return new ExtensionsImpl(failure as Attempt<S, F>) as Attempt<S, F>;
+    }
 
-        const options = {
-            keyExtensions: keys,
-            keyPrefix: serviceOptions?.keyPrefix ?? configurationOptions?.keyPrefix ?? "",
+    export function either<S, F, R>(attempt: Success<S> | Failure<F>, onSuccess: (value: S) => R, onFailure: (failure: F) => R): R
+    {
+        if (attempt.isSuccess)
+        {
+            return onSuccess(attempt.value);
         }
-
-        // Level 3: Execution (Methods)
-        const get = <S extends Serializable>(key: StorageKey<S> | string): S | null => {
-            try {
-                const value = localStorage.getItem(options.keyPrefix + key);
-                return value ? JSON.parse(value) : null;
-            } catch {
-                return null;
-            }
-        };
-
-        const put = <S extends Serializable>(key: StorageKey<S> | string, value: S): void => {
-            localStorage.setItem(options.keyPrefix + key, JSON.stringify(value));
-        };
-        const remove = (key: StorageKey<Serializable> | string): void => {
-            localStorage.removeItem(options.keyPrefix + key);
-        };
-
-        return {
-            get,
-            put,
-            remove,
-            keys,
-        };
-    }
-}
-
-export const LocalStorageService = {
-    configure: configureLocalStorageService,
-}
-
-
-
-const TIMEOUT_LIMIT = 2147483647 as const;
-
-export type UserIdentity<TClaims extends Record<string, any>> = {
-    claims: TClaims;
-    token: string;
-    expiration?: Date;
-};
-
-export type TokenStorage = {
-    get: () => string | null;
-    put: (token: string) => void;
-    clear: () => void;
-}
-
-export type IdentityServiceOptions<TClaims extends Record<string, any>> = {
-    onUserChange?: (state: UserIdentity<TClaims> | null) => void;
-};
-
-export type IdentityServiceConfigurationOptions<TClaims extends Record<string, any>> = {
-    onUserChange?: (state: UserIdentity<TClaims> | null) => void;
-    onFailedParsing?: (error: any) => void;
-    parser?: (token: string) => TClaims;
-    hydrator?: (tokenBody: any) => TClaims;
-    storage: TokenStorage;
-    useStandardJwtExp?: boolean;
-}
-
-export type IdentityService<TClaims extends Record<string, any>> = {
-    user: UserIdentity<TClaims> | null;
-    setToken: (token: string, expiration?: Date) => void;
-    clearToken: () => void;
-};
-
-// Level 1: Application (Definition)
-function configureIdentityService<TClaims extends Record<string, any>>
-    (configurationOptions: IdentityServiceConfigurationOptions<TClaims>)
-    : (serviceOptions?: IdentityServiceOptions<TClaims>) => IdentityService<TClaims> {
-    
-    if (!configurationOptions.parser && !configurationOptions.hydrator) {
-        throw new Error("At least one of 'parser' or 'hydrator' must be defined");
-    }
-
-    let user: UserIdentity<TClaims> | null = null;
-    let timeoutId: number | null = null;
-
-    function parseClaims(jwtToken: string | null): TClaims | null {
-        if (jwtToken === null) return null;
-        
-        try {
-            if (configurationOptions.parser) {
-                return configurationOptions.parser(jwtToken);
-            }
-
-            // Base64 padding safety
-            let tokenBody = jwtToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-            const pad = tokenBody.length % 4;
-            if (pad) tokenBody += "=".repeat(4 - pad);
-
-            const bytes = Uint8Array.from(atob(tokenBody), (m) => m.codePointAt(0)!);
-            const jsonString = new TextDecoder().decode(bytes);
-            const jsonObj = jsonString ? JSON.parse(jsonString) : jsonString;
-
-            if (configurationOptions.hydrator) {
-                return configurationOptions.hydrator(jsonObj);
-            }
-            throw new Error("Invalid state. Either tokenParser or userHydrator must be defined");
-        } catch (error) {
-            if (configurationOptions.onFailedParsing) {
-                configurationOptions.onFailedParsing(error);
-            }
-            return null;
+        else
+        {
+            return onFailure(attempt.value);
         }
     }
-    
-    // Level 2: Context (Factory)
-    return function createService(serviceOptions?: IdentityServiceOptions<TClaims>): IdentityService<TClaims> {
 
-        function internalSetToken (token: string | null, expiration?: Date): void {
-            if (token === user?.token) {
-                return;
+    function defaultMergeFailures<SOut, F1, F2>(
+        originalAttempt: Attempt<SOut, any>,
+        f1: F1,
+        f2: F2
+    ): Attempt<SOut, MergedFailure<F1, F2>>
+    {
+        if (f1 instanceof Error && f2 instanceof Error)
+        {
+            const errors: Error[] = [
+                ...(f1 instanceof CompositeException ? f1.innerErrors : [f1]),
+                ...(f2 instanceof CompositeException ? f2.innerErrors : [f2]),
+            ];
+            return Failure(
+                new CompositeException("Multiple errors occurred while merging attempts.", errors)
+            ) as Attempt<SOut, MergedFailure<F1, F2>>;
+        }
+        return originalAttempt as Attempt<SOut, MergedFailure<F1, F2>>;
+    }
+
+    export interface Extensions<S, F>
+    {
+        /**
+         * Extracts a single value from the Attempt by applying one of two functions 
+         * based on whether it is a success or a failure.
+         */
+        either<R>(onSuccess: (value: S) => R, onFailure: (failure: F) => R): R;
+
+        /** 
+         * Transforms the successful value using the provided function, bypassing failures. 
+         */
+        map<S2>(mapper: (value: S) => S2): Attempt<S2, F>;
+
+        /**
+         * Asynchronously transforms the successful value using the provided function, bypassing failures.
+         */
+        mapAsync<S2>(mapper: (value: S) => Promise<S2>): Promise<Attempt<S2, F>>;
+
+        /**
+         * Transforms the failure value using the provided function, bypassing successes.
+         */
+        mapFailure<F2>(mapper: (failure: F) => F2): Attempt<S, F2>;
+
+        /**
+         * Asynchronously transforms the failure value using the provided function, bypassing successes.
+         */
+        mapFailureAsync<F2>(mapper: (failure: F) => Promise<F2>): Promise<Attempt<S, F2>>;
+
+        /** 
+         * Chains another Attempt-returning operation if the current Attempt is successful, bypassing failures. 
+         */
+        bind<S2, F2>(mapper: (value: S) => Attempt<S2, F2>): Attempt<S2, F | F2>;
+
+        /**
+         * Asynchronously chains another Attempt-returning operation if the current Attempt is successful, bypassing failures.
+         */
+        bindAsync<S2, F2>(mapper: (value: S) => Promise<Attempt<S2, F2>>): Promise<Attempt<S2, F | F2>>;
+
+        /**
+         * Chains another Attempt-returning operation if the current Attempt is a failure, bypassing successes.
+         */
+        bindFailure<S2, F2>(mapper: (value: F) => Attempt<S2, F2>): Attempt<S | S2, F2>;
+
+        /**
+         * Asynchronously chains another Attempt-returning operation if the current Attempt is a failure, bypassing successes.
+         */
+        bindFailureAsync<S2, F2>(mapper: (value: F) => Promise<Attempt<S2, F2>>): Promise<Attempt<S | S2, F2>>;
+
+        /**
+         * Merges this Attempt with another Attempt (or provider), picking the successful instance.
+         * When both are successful, keeps the original instance (`this`).
+         * When this Attempt is a failure and the candidate is a failure, combines `Error` instances into a `CompositeException` or keeps `this`.
+         */
+        merge<S2, F2>(
+            other: Attempt<S2, F2> | ((prev: S | undefined) => Attempt<S2, F2>)
+        ): Attempt<S | S2, MergedFailure<F, F2>>;
+
+        /**
+         * Merges this Attempt with another Attempt (or provider), combining both success values with `merger` when both are successful.
+         * When this Attempt is a failure, returns the candidate if successful, or merges the failures using default behavior.
+         */
+        merge<S2, F2, S3>(
+            other: Attempt<S2, F2> | ((prev: S | undefined) => Attempt<S2, F2>),
+            merger: (original: S, next: S2) => S3
+        ): Attempt<S | S2 | S3, MergedFailure<F, F2>>;
+
+        /**
+         * Asynchronously merges this Attempt with another Attempt (or provider), picking the successful instance.
+         * When both are successful, keeps the original instance (`this`).
+         * When both are failures, combines `Error` instances into a `CompositeException` or keeps `this`.
+         */
+        mergeAsync<S2, F2>(
+            other: Promise<Attempt<S2, F2>> | ((prev: S | undefined) => Promise<Attempt<S2, F2>>)
+        ): Promise<Attempt<S | S2, MergedFailure<F, F2>>>;
+
+        /**
+         * Asynchronously merges this Attempt with another Attempt (or provider), combining both success values with `merger` when both are successful.
+         * When this Attempt is a failure, returns the candidate if successful, or merges the failures using default behavior.
+         */
+        mergeAsync<S2, F2, S3>(
+            other: Promise<Attempt<S2, F2>> | ((prev: S | undefined) => Promise<Attempt<S2, F2>>),
+            merger: (original: S, next: S2) => S3 | Promise<S3>
+        ): Promise<Attempt<S | S2 | S3, MergedFailure<F, F2>>>;
+
+        /**
+         * Merges this Attempt with another Attempt (or provider), picking the failed instance.
+         * When both are failures, combines `Error` instances into a `CompositeException` or keeps `this`.
+         * When this Attempt is successful and the candidate is a failure, returns the candidate.
+         */
+        mergeFailure<S2, F2>(
+            other: Attempt<S2, F2> | ((prev: F | undefined) => Attempt<S2, F2>)
+        ): Attempt<S | S2, MergedFailure<F, F2>>;
+
+        /**
+         * Merges this Attempt with another Attempt (or provider), combining both failure values with `merger` when both are failures.
+         * When this Attempt is successful and the candidate is a failure, returns the candidate.
+         */
+        mergeFailure<S2, F2, F3>(
+            other: Attempt<S2, F2> | ((prev: F | undefined) => Attempt<S2, F2>),
+            merger: (original: F, next: F2) => F3
+        ): Attempt<S | S2, F | F2 | F3>;
+
+        /**
+         * Asynchronously merges this Attempt with another Attempt (or provider), picking the failed instance.
+         * When both are failures, combines `Error` instances into a `CompositeException` or keeps `this`.
+         * When this Attempt is successful and the candidate is a failure, returns the candidate.
+         */
+        mergeFailureAsync<S2, F2>(
+            other: Promise<Attempt<S2, F2>> | ((prev: F | undefined) => Promise<Attempt<S2, F2>>)
+        ): Promise<Attempt<S | S2, MergedFailure<F, F2>>>;
+
+        /**
+         * Asynchronously merges this Attempt with another Attempt (or provider), combining both failure values with `merger` when both are failures.
+         * When this Attempt is successful and the candidate is a failure, returns the candidate.
+         */
+        mergeFailureAsync<S2, F2, F3>(
+            other: Promise<Attempt<S2, F2>> | ((prev: F | undefined) => Promise<Attempt<S2, F2>>),
+            merger: (original: F, next: F2) => F3 | Promise<F3>
+        ): Promise<Attempt<S | S2, F | F2 | F3>>;
+
+        /** Executes a side-effect on the successful value and returns the same Attempt instance. */
+        peek(peeker: (value: S) => void): Attempt<S, F>;
+
+        /** Asynchronously executes a side-effect on the successful value and returns the same Attempt instance. */
+        peekAsync(peeker: (value: S) => Promise<void>): Promise<Attempt<S, F>>;
+
+        /** Executes a side-effect on the failure value and returns the same Attempt instance. */
+        peekFailure(peeker: (failure: F) => void): Attempt<S, F>;
+
+        /** Asynchronously executes a side-effect on the failure value and returns the same Attempt instance. */
+        peekFailureAsync(peeker: (failure: F) => Promise<void>): Promise<Attempt<S, F>>;
+
+        /** 
+         * Extracts the successful value, or throws the failure if it failed. 
+         * Use with caution. 
+         */
+        unwrap(): S;
+
+        /** 
+         * Extracts the successful value, or returns the provided fallback if it failed. 
+         */
+        unwrapOr<Fallback>(fallback: Fallback): S | Fallback;
+
+        /** 
+         * Extracts the successful value, or returns the provided fallback if it failed. 
+         */
+        unwrapOr<Fallback>(fallbackProvider: () => Fallback): S | Fallback;
+
+        /**
+         * Extracts the failure value, or throws an error if the Attempt succeeded.
+         * Use with caution.
+         */
+        unwrapFailure(): F;
+
+        /**
+         * Extracts the failure value, or returns the provided fallback if the Attempt succeeded.
+         */
+        unwrapFailureOr<Fallback>(fallback: Fallback): F | Fallback;
+
+        /**
+         * Extracts the failure value, or invokes the provided fallback provider if the Attempt succeeded.
+         */
+        unwrapFailureOr<Fallback>(fallbackProvider: () => Fallback): F | Fallback;
+
+        /**
+         * Converts this Attempt into a Maybe of its success value (`Some` if successful, `None` if failed).
+         */
+        toMaybe(): Maybe<S>;
+
+        /**
+         * Converts this Attempt into a Maybe of its failure value (`Some` if failed, `None` if successful).
+         */
+        toMaybeFailure(): Maybe<F>;
+    }
+
+    class ExtensionsImpl<S, F> implements Extensions<S, F>
+    {
+        private readonly instance: Success<S> | Failure<F>;
+
+        constructor (attempt: Success<S> | Failure<F>)
+        {
+            this.instance = attempt;
+        }
+
+        get isSuccess(): boolean { return this.instance.isSuccess; }
+        get isFailure(): boolean { return this.instance.isFailure; }
+        get value(): S | F { return this.instance.value; }
+
+        either<R>(onSuccess: (value: S) => R, onFailure: (failure: F) => R): R
+        {
+            return either(this.instance, onSuccess, onFailure);
+        }
+
+        unwrap(): S
+        {
+            return either(this.instance, s => s, f => { throw f; });
+        }
+
+        unwrapOr<Fallback>(fallback: Fallback): S | Fallback;
+        unwrapOr<Fallback>(fallbackProvider: () => Fallback): S | Fallback;
+        unwrapOr(_fallback: unknown)
+        {
+            return either(this.instance, s => s, () => typeof _fallback === "function" ? (_fallback as any)() : _fallback as any);
+        }
+
+        unwrapFailure(): F
+        {
+            return either(
+                this.instance,
+                () => { throw new Error("Cannot retrieve failure of Attempt. It's a success"); },
+                f => f
+            );
+        }
+
+        unwrapFailureOr<Fallback>(fallback: Fallback): F | Fallback;
+        unwrapFailureOr<Fallback>(fallbackProvider: () => Fallback): F | Fallback;
+        unwrapFailureOr<Fallback>(_fallback: unknown): F | Fallback
+        {
+            return either(
+                this.instance,
+                () => typeof _fallback === "function" ? (_fallback as any)() : (_fallback as Fallback),
+                f => f
+            );
+        }
+
+        map<S2>(mapper: (value: S) => S2): Attempt<S2, F>
+        {
+            return either(this.instance, s => Success(mapper(s)), f => Failure(f));
+        }
+
+        async mapAsync<S2>(mapper: (value: S) => Promise<S2>): Promise<Attempt<S2, F>>
+        {
+            if (this.instance.isSuccess)
+            {
+                return Success(await mapper(this.instance.value));
             }
-            const claims = parseClaims(token);
-            if (!token || !claims) {
-                user = null;
-                setExpiration(undefined);
-                configurationOptions.storage.clear();
+            return Failure(this.instance.value);
+        }
+
+        mapFailure<F2>(mapper: (failure: F) => F2): Attempt<S, F2>
+        {
+            return either(this.instance, s => Success(s), f => Failure(mapper(f)));
+        }
+
+        async mapFailureAsync<F2>(mapper: (failure: F) => Promise<F2>): Promise<Attempt<S, F2>>
+        {
+            if (this.instance.isFailure)
+            {
+                return Failure(await mapper(this.instance.value));
             }
-            else {
-                user = {token, claims};
-                let finalExpiration = expiration;
-                if (configurationOptions.useStandardJwtExp && !finalExpiration && typeof (claims as any).exp === 'number') {
-                    finalExpiration = new Date((claims as any).exp * 1000);
+            return Success(this.instance.value);
+        }
+
+        bind<S2, F2>(mapper: (value: S) => Attempt<S2, F2>): Attempt<S2, F | F2>
+        {
+            return either(this.instance, s => mapper(s), f => Failure<S2, F | F2>(f));
+        }
+
+        async bindAsync<S2, F2>(mapper: (value: S) => Promise<Attempt<S2, F2>>): Promise<Attempt<S2, F | F2>>
+        {
+            if (this.instance.isSuccess)
+            {
+                return await mapper(this.instance.value);
+            }
+            return Failure<S2, F | F2>(this.instance.value);
+        }
+
+        bindFailure<S2, F2>(mapper: (value: F) => Attempt<S2, F2>): Attempt<S | S2, F2>
+        {
+            return either(this.instance, s => Success<S | S2, F2>(s), f => mapper(f));
+        }
+
+        async bindFailureAsync<S2, F2>(mapper: (value: F) => Promise<Attempt<S2, F2>>): Promise<Attempt<S | S2, F2>>
+        {
+            if (this.instance.isFailure)
+            {
+                return await mapper(this.instance.value);
+            }
+            return Success<S | S2, F2>(this.instance.value);
+        }
+
+        merge<S2, F2>(
+            other: Attempt<S2, F2> | ((prev: S | undefined) => Attempt<S2, F2>)
+        ): Attempt<S | S2, MergedFailure<F, F2>>;
+        merge<S2, F2, S3>(
+            other: Attempt<S2, F2> | ((prev: S | undefined) => Attempt<S2, F2>),
+            merger: (original: S, next: S2) => S3
+        ): Attempt<S | S2 | S3, MergedFailure<F, F2>>;
+        merge<S2, F2, S3>(
+            other: Attempt<S2, F2> | ((prev: S | undefined) => Attempt<S2, F2>),
+            merger?: (original: S, next: S2) => S3
+        ): Attempt<S | S2 | S3, MergedFailure<F, F2>>
+        {
+            const candidate = typeof other === "function"
+                ? other(this.instance.isSuccess ? this.instance.value : undefined)
+                : other;
+
+            if (this.instance.isFailure)
+            {
+                if (candidate.isSuccess)
+                {
+                    return candidate as unknown as Attempt<S | S2 | S3, MergedFailure<F, F2>>;
                 }
-                setExpiration(finalExpiration);
-                configurationOptions.storage.put(token);
+                return defaultMergeFailures<S | S2 | S3, F, F2>(
+                    this as unknown as Attempt<S | S2 | S3, any>,
+                    this.instance.value,
+                    candidate.value
+                );
             }
-            if (serviceOptions?.onUserChange) {
-                serviceOptions.onUserChange(user);
+
+            if (candidate.isSuccess && merger)
+            {
+                return Success(merger(this.instance.value, candidate.value));
             }
-            if (configurationOptions.onUserChange) {
-                configurationOptions.onUserChange(user);
-            }
+
+            return this as unknown as Attempt<S | S2 | S3, MergedFailure<F, F2>>;
         }
-    
-        function setExpiration(expiration?: Date) {
-    
-            if (timeoutId) {
-                clearTimeout(timeoutId);
+
+        mergeAsync<S2, F2>(
+            other: Promise<Attempt<S2, F2>> | ((prev: S | undefined) => Promise<Attempt<S2, F2>>)
+        ): Promise<Attempt<S | S2, MergedFailure<F, F2>>>;
+        mergeAsync<S2, F2, S3>(
+            other: Promise<Attempt<S2, F2>> | ((prev: S | undefined) => Promise<Attempt<S2, F2>>),
+            merger: (original: S, next: S2) => S3 | Promise<S3>
+        ): Promise<Attempt<S | S2 | S3, MergedFailure<F, F2>>>;
+        async mergeAsync<S2, F2, S3>(
+            other: Promise<Attempt<S2, F2>> | ((prev: S | undefined) => Promise<Attempt<S2, F2>>),
+            merger?: (original: S, next: S2) => S3 | Promise<S3>
+        ): Promise<Attempt<S | S2 | S3, MergedFailure<F, F2>>>
+        {
+            const candidate = typeof other === "function"
+                ? await other(this.instance.isSuccess ? this.instance.value : undefined)
+                : await other;
+
+            if (this.instance.isFailure)
+            {
+                if (candidate.isSuccess)
+                {
+                    return candidate as unknown as Attempt<S | S2 | S3, MergedFailure<F, F2>>;
+                }
+                return defaultMergeFailures<S | S2 | S3, F, F2>(
+                    this as unknown as Attempt<S | S2 | S3, any>,
+                    this.instance.value,
+                    candidate.value
+                );
             }
-            if (!expiration) {
-                timeoutId = null;
-                return;
-            };
-    
-            const expirationMillis = expiration.getTime();
-            const now = Date.now();
-    
-            if (expirationMillis < now) {
-                internalSetToken(null);
-                return;
+
+            if (candidate.isSuccess && merger)
+            {
+                return Success(await merger(this.instance.value, candidate.value));
             }
-    
-            let timeout = expirationMillis - now;
-            
-            if (timeout > TIMEOUT_LIMIT) {
-                timeoutId = setTimeout(() => setExpiration(expiration), TIMEOUT_LIMIT);
-                return;
-            }
-            
-            if (user) {
-                user.expiration = new Date(now + timeout);
-            }
-    
-            timeoutId = setTimeout(() => internalSetToken(null), timeout);
+
+            return this as unknown as Attempt<S | S2 | S3, MergedFailure<F, F2>>;
         }
-        return {
-            get user(): UserIdentity<TClaims> | null {
-                return user;
-            },
-            setToken: internalSetToken,
-            clearToken: () => internalSetToken(null),
-        };
+
+        mergeFailure<S2, F2>(
+            other: Attempt<S2, F2> | ((prev: F | undefined) => Attempt<S2, F2>)
+        ): Attempt<S | S2, MergedFailure<F, F2>>;
+        mergeFailure<S2, F2, F3>(
+            other: Attempt<S2, F2> | ((prev: F | undefined) => Attempt<S2, F2>),
+            merger: (original: F, next: F2) => F3
+        ): Attempt<S | S2, F | F2 | F3>;
+        mergeFailure<S2, F2, F3>(
+            other: Attempt<S2, F2> | ((prev: F | undefined) => Attempt<S2, F2>),
+            merger?: (original: F, next: F2) => F3
+        ): Attempt<S | S2, any>
+        {
+            const candidate = typeof other === "function"
+                ? other(this.instance.isFailure ? this.instance.value : undefined)
+                : other;
+
+            if (this.instance.isSuccess)
+            {
+                if (candidate.isFailure)
+                {
+                    return candidate as unknown as Attempt<S | S2, any>;
+                }
+                return this as unknown as Attempt<S | S2, any>;
+            }
+
+            if (candidate.isFailure)
+            {
+                if (merger)
+                {
+                    return Failure(merger(this.instance.value, candidate.value));
+                }
+                return defaultMergeFailures<S | S2, F, F2>(
+                    this as unknown as Attempt<S | S2, any>,
+                    this.instance.value,
+                    candidate.value
+                );
+            }
+
+            return this as unknown as Attempt<S | S2, any>;
+        }
+
+        mergeFailureAsync<S2, F2>(
+            other: Promise<Attempt<S2, F2>> | ((prev: F | undefined) => Promise<Attempt<S2, F2>>)
+        ): Promise<Attempt<S | S2, MergedFailure<F, F2>>>;
+        mergeFailureAsync<S2, F2, F3>(
+            other: Promise<Attempt<S2, F2>> | ((prev: F | undefined) => Promise<Attempt<S2, F2>>),
+            merger: (original: F, next: F2) => F3 | Promise<F3>
+        ): Promise<Attempt<S | S2, F | F2 | F3>>;
+        async mergeFailureAsync<S2, F2, F3>(
+            other: Promise<Attempt<S2, F2>> | ((prev: F | undefined) => Promise<Attempt<S2, F2>>),
+            merger?: (original: F, next: F2) => F3 | Promise<F3>
+        ): Promise<Attempt<S | S2, any>>
+        {
+            const candidate = typeof other === "function"
+                ? await other(this.instance.isFailure ? this.instance.value : undefined)
+                : await other;
+
+            if (this.instance.isSuccess)
+            {
+                if (candidate.isFailure)
+                {
+                    return candidate as unknown as Attempt<S | S2, any>;
+                }
+                return this as unknown as Attempt<S | S2, any>;
+            }
+
+            if (candidate.isFailure)
+            {
+                if (merger)
+                {
+                    return Failure(await merger(this.instance.value, candidate.value));
+                }
+                return defaultMergeFailures<S | S2, F, F2>(
+                    this as unknown as Attempt<S | S2, any>,
+                    this.instance.value,
+                    candidate.value
+                );
+            }
+
+            return this as unknown as Attempt<S | S2, any>;
+        }
+
+        peek(peeker: (value: S) => void): Attempt<S, F>
+        {
+            if (this.instance.isSuccess)
+            {
+                peeker(this.instance.value);
+            }
+            return this as unknown as Attempt<S, F>;
+        }
+
+        async peekAsync(peeker: (value: S) => Promise<void>): Promise<Attempt<S, F>>
+        {
+            if (this.instance.isSuccess)
+            {
+                await peeker(this.instance.value);
+            }
+            return this as unknown as Attempt<S, F>;
+        }
+
+        peekFailure(peeker: (failure: F) => void): Attempt<S, F>
+        {
+            if (this.instance.isFailure)
+            {
+                peeker(this.instance.value);
+            }
+            return this as unknown as Attempt<S, F>;
+        }
+
+        async peekFailureAsync(peeker: (failure: F) => Promise<void>): Promise<Attempt<S, F>>
+        {
+            if (this.instance.isFailure)
+            {
+                await peeker(this.instance.value);
+            }
+            return this as unknown as Attempt<S, F>;
+        }
+
+        toMaybe(): Maybe<S>
+        {
+            return either(this.instance, s => Maybe.Some(s), () => Maybe.None<S>());
+        }
+
+        toMaybeFailure(): Maybe<F>
+        {
+            return either(this.instance, () => Maybe.None<F>(), f => Maybe.Some(f));
+        }
     }
 }
 
-export const IdentityService = {
-    configure: configureIdentityService,
+export namespace Results
+{
+    /** Creates a successful Attempt with a value. */
+    export function success<S = void, F = Error>(value: S): Attempt<S, F>;
+    /** Creates a successful Attempt without a value (void context). */
+    export function success<F = Error>(): Attempt<void, F>;
+
+    export function success(value?: any)
+    {
+        return Attempt.Success(value);
+    }
+
+    /** Creates a failed Attempt with an error value. */
+    export function failure<S = void, F = Error>(value: F): Attempt<S, F>;
+
+    /** Creates a failed Attempt without a specific error value. */
+    export function failure<S = void>(): Attempt<S, void>;
+
+    export function failure(value?: any)
+    {
+        return Attempt.Failure(value);
+    }
+
+    /** Creates a Maybe containing a value. */
+    export function some<T>(value: T): Maybe<T>;
+
+    export function some<T>(value: T): Maybe<T>
+    {
+        return Maybe.Some(value);
+    }
+
+    /** Creates an empty Maybe. */
+    export function empty<T>(): Maybe<T>;
+
+    export function empty<T>(): Maybe<T>
+    {
+        return Maybe.None();
+    }
+
+    /** Returns `Some` if the value is defined, `None` otherwise. */
+    export function perhaps<T>(value: T | null | undefined): Maybe<NonNullable<T>>
+    {
+        return value !== null && value !== undefined
+            ? some(value as NonNullable<typeof value>)
+            : empty();
+    }
 }
 
+export type Brand<TOriginal, TGeneric = unknown> = TOriginal &
+{
+    readonly __brand: unique symbol;
+    readonly __generic: TGeneric;
+};
 
+/**
+ * Flattens any record type into its corresponding fields/values recursively.
+ */
+export type Plain<T> = T extends Record<string, unknown> ? {
+    [K in keyof T]: Plain<T[K]>;
+} : T;
+
+/**
+ * Flattens any record type into its corresponding fields/values.
+ */
+export type Flat<T> = T extends Record<string, unknown> ? {
+    [K in keyof T]: T[K];
+} : T;
+
+export type Ref<T> = { value: T; };
+
+export type NestedKeyOf<TObject extends object> = {
+  [Key in keyof TObject & (string | number)]: TObject[Key] extends object
+    ? `${Key}` | `${Key}.${NestedKeyOf<TObject[Key]>}`
+    : `${Key}`;
+}[keyof TObject & (string | number)];
+
+// Infers the exact type at the end of the dot-notation path
+export type NestedValueOf<TObject, TPath extends string> = 
+  // Base case: If the path is a direct key (e.g., 'id' or 'profile')
+  TPath extends keyof TObject 
+    ? TObject[TPath] 
+    // Recursive case: If the path has a dot (e.g., 'profile.name')
+    : TPath extends `${infer Key}.${infer Rest}`
+      ? Key extends keyof TObject
+        ? NestedValueOf<TObject[Key], Rest>
+        : never
+      : never;
+
+export type Nest<TObject extends object> = TObject & {
+  [Path in NestedKeyOf<TObject>]: NestedValueOf<TObject, Path>;
+};
+
+const RAW_TARGET = Symbol('RAW_TARGET');
+
+function traverse(prop: string, target: any) {
+  const parts = prop.split('.');
+  let current = target;
+  const traversed: string[] = [];
+
+  for (let i = 0; i < parts.length; i++) {
+
+    if (current == null || current == undefined) {
+      const failedPath = traversed.join('.');
+      throw new TypeError(
+        `Nested-Proxy Error: Failed to resolve path '${prop}'. The property '${failedPath}' evaluated to ${String(current)}.`
+      );
+    }
+
+    traversed.push(parts[i]);
+    current = current[parts[i]];
+  }
+
+  return current;
+}
+
+export namespace Nest {
+  export function of<TObject extends object>(obj: TObject): Nest<TObject> {
+    return new Proxy(obj as any, {
+      get(target, prop) {
+        if (prop === RAW_TARGET) {
+          return target;
+        }
+        if (typeof prop === 'string' && prop.includes('.')) {
+          return traverse(prop, target);
+        }
+        return Reflect.get(target, prop);
+      }
+    });
+  }
+  export function unwrap<TObject extends object>(nestObj: Nest<TObject>): TObject {
+    return (nestObj as any)[RAW_TARGET];
+  }
+};
+
+export type Schema<T = any> = {
+  isValid: (value: unknown) => boolean;
+  validate: Schema.Validator<T>;
+}
+
+export namespace Schema {
+
+  export type Validator<T> = (value: unknown, path?: string) => Attempt<T, NonEmptyArray<Error>>;
+
+  export type Infer<S> = S extends Schema<infer T> ? T : never;
+
+  function toSchema<T>(validator: Validator<T>): Schema<T> {
+    return {
+      validate: validator,
+      isValid: (val) => validator(val).isSuccess,
+    }
+  }
+
+  export const string = () => toSchema(stringValidator);
+  const stringValidator: Validator<string> = (val, path = "") => typeof val === "string"
+    ? Results.success(val)
+    : Results.failure([new Error(`Expected string at '${path || "root"}', received ${typeof val}`)]);
+
+  export const number = () => toSchema(numberValidator);
+  const numberValidator: Validator<number> = (val, path = "") => typeof val === "number" && !Number.isNaN(val)
+    ? Results.success(val)
+    : Results.failure([new Error(`Expected valid number at '${path || "root"}', received ${typeof val}`)]);
+
+  export const boolean = () => toSchema(booleanValidator);
+  const booleanValidator: Validator<boolean> = (val, path = "") => typeof val === "boolean"
+    ? Results.success(val)
+    : Results.failure([new Error(`Expected boolean at '${path || "root"}', received ${typeof val}`)]);
+
+  export const unknown = () => toSchema(unknownValidator);
+  const unknownValidator: Validator<unknown> = (val) => Results.success(val);
+
+  export const literal = <T extends string | number | boolean>(expected: T) => toSchema(literalValidator(expected));
+  const literalValidator = <T extends string | number | boolean>(expected: T): Validator<T> => (val, path = "") => val === expected
+    ? Results.success(val as T)
+    : Results.failure([new Error(`Expected literal '${String(expected)}' at '${path || "root"}', received '${String(val)}'`)]);
+
+  export const optional = <T>(inner: Schema<T>) => toSchema(optionalValidator(inner));
+  const optionalValidator = <T>(inner: Schema<T>): Validator<T | undefined> => (val, path = "") => {
+    if (val === undefined) return Results.success(undefined);
+    return inner.validate(val, path);
+  };
+
+  export const nullable = <T>(inner: Schema<T>) => toSchema(nullableValidator(inner));
+  const nullableValidator = <T>(inner: Schema<T>): Validator<T | null> => (val, path = "") => {
+    if (val === null) return Results.success(null);
+    return inner.validate(val, path);
+  }
+
+  export const object = <T extends Record<string, Schema<unknown>>>(shape: T) => toSchema(objectValidator(shape));
+  const objectValidator = <T extends Record<string, Schema<unknown>>>(shape: T): Validator<{ [K in keyof T]: Infer<T[K]>; }> => (val, path = "") => {
+    if (typeof val !== "object" || val === null || Array.isArray(val)) {
+      return Results.failure([new Error(`Expected object at '${path || "root"}', received ${typeof val}`)]);
+    }
+    const record = val as Record<string, unknown>;
+    const result: Record<string, unknown> = {};
+
+    const failures: NonEmptyArray<Error> = [] as any;
+    for (const [key, propSchema] of Object.entries(shape)) {
+      const propPath = path ? `${path}.${key}` : key;
+      const check = propSchema.validate(record[key], propPath);
+      if (check.isFailure) {
+        failures.push(...check.value);
+      }
+      else {
+        result[key] = check.value;
+      }
+    }
+    if (failures.length > 0) {
+      return Results.failure(failures);
+    }
+    return Results.success(result as {
+      [K in keyof T]: Infer<T[K]>;
+    });
+  };
+
+  export const array = <T>(itemSchema: Schema<T>) => toSchema(arrayValidator(itemSchema));
+  const arrayValidator = <T>(itemSchema: Schema<T>): Validator<T[]> => (val, path = "") => {
+    if (!Array.isArray(val)) {
+      return Results.failure([new Error(`Expected array at '${path || "root"}', received ${typeof val}`)]);
+    }
+    const items: T[] = [];
+    const failures: NonEmptyArray<Error> = [] as any;
+    for (let i = 0; i < val.length; i++) {
+      const check = itemSchema.validate(val[i], `${path}[${i}]`);
+      if (check.isFailure) {
+        failures.push(...check.value);
+      }
+      else {
+        items.push(check.value);
+      }
+    }
+    if (failures.length > 0) {
+      return Results.failure(failures);
+    }
+    return Results.success(items);
+  };
+
+  export const either = <T extends readonly [Schema<unknown>, Schema<unknown>, ...Schema<unknown>[]]>(...schemas: T) => toSchema(eitherValidator(...schemas))
+  const eitherValidator = <T extends readonly [Schema<unknown>, Schema<unknown>, ...Schema<unknown>[]]>(
+    ...schemas: T
+  ): Validator<{ [K in keyof T]: Infer<T[K]> }[number]> => (val, path = "") => {
+    const errors: Error[] = [];
+    for (let i = 0; i < schemas.length; i++) {
+      const check = schemas[i].validate(val, path);
+      if (check.isSuccess) {
+        return check as any;
+      }
+      errors.push(...check.value);
+    }
+    const generalError = new Error(`Expected value at '${path || "root"}' to match one of the candidate schemas. Failures: [${errors.map((e) => e.message).join("; ")}]`);
+    return Results.failure([generalError, ...errors]);
+  };
+}
+
+export type Template = Template.Node;
+
+export namespace Template
+{
+  export type Primitive =
+    | "string"
+    | "number"
+    | "boolean"
+    | "null"
+    | "unknown";
+
+  export type LiteralValue = string | number | boolean;
+
+  export type Literal<T extends LiteralValue = LiteralValue> = {
+    readonly literal: T;
+  };
+
+  export type Optional<T extends Node = Node> = {
+    readonly optional: T;
+  };
+
+  export type Nullable<T extends Node = Node> = {
+    readonly nullable: T;
+  };
+
+  export type Either<T extends readonly [Node, Node, ...Node[]] = readonly [Node, Node, ...Node[]]> = {
+    readonly either: T;
+  };
+
+  export type Array<T extends Node = Node> = readonly [T];
+
+  export type Node =
+    | Primitive
+    | Literal<LiteralValue>
+    | Optional<any>
+    | Nullable<any>
+    | Either<any>
+    | Array<any>
+    | { readonly [key: string]: any; };
+
+  type InferOptional<T> = ({
+    [K in keyof T as T[K] extends Optional<any> ? never : K]: Infer<T[K]>;
+  } & {
+    [K in keyof T as T[K] extends Optional<any> ? K : never]?: Infer<T[K]>;
+  });
+
+  /**
+   * Infers the TypeScript static type from a Template AST.
+   * Object properties wrapped in OptionalTemplate automatically become optional keys (?:).
+   */
+  export type Infer<T> =
+    0 extends (1 & T) ? any :
+    T extends "string" ? string :
+    T extends "number" ? number :
+    T extends "boolean" ? boolean :
+    T extends "null" ? null :
+    T extends "unknown" ? unknown :
+    T extends Literal<infer L> ? L :
+    T extends Optional<infer Inner> ? Infer<Inner> | undefined :
+    T extends Nullable<infer Inner> ? Infer<Inner> | null :
+    T extends Either<infer Members> ? (Members extends readonly (infer M)[] ? Infer<M> : never) :
+    T extends readonly [infer Item extends Node] ? globalThis.Array<Infer<Item>> :
+    T extends Record<string, any> ? Plain<InferOptional<T>> : never;
+
+  export const string = (): "string" => "string";
+  export const number = (): "number" => "number";
+  export const boolean = (): "boolean" => "boolean";
+  export const nullLiteral = (): "null" => "null";
+  export const unknown = (): "unknown" => "unknown";
+
+  export const literal = <T extends LiteralValue>(val: T): Literal<T> => ({ literal: val });
+  export const optional = <T extends Node>(inner: T): Optional<T> => ({ optional: inner });
+  export const nullable = <T extends Node>(inner: T): Nullable<T> => ({ nullable: inner });
+  export const either = <T extends readonly [Node, Node, ...Node[]]>(...members: T): Either<T> => ({ either: members });
+  export const array = <T extends Node>(item: T): Array<T> => [item];
+  export const object = <T extends Record<string, Node>>(shape: T): T => shape;
+
+  export function serialize(template: Node): string
+  {
+    return JSON.stringify(template);
+  }
+
+  export function parse(raw: string): Attempt<Node>
+  {
+    try
+    {
+      const parsed = JSON.parse(raw);
+      const validation = validateNode(parsed);
+      return validation.isSuccess ? Results.success(parsed as Node) : Results.failure(validation.value);
+    } 
+    catch (err)
+    {
+      return Results.failure(err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+
+  function validateNode(node: unknown, path = "root"): Attempt<void>
+  {
+    if (typeof node === "string")
+    {
+      const primitives = ["string", "number", "boolean", "null", "unknown"];
+      if (primitives.includes(node)) return Results.success(undefined);
+      return Results.failure(new Error(`Invalid template primitive '${node}' at '${path}'`));
+    }
+
+    if (Array.isArray(node))
+    {
+      if (node.length !== 1)
+      {
+        return Results.failure(new Error(`Array template at '${path}' must contain exactly one element`));
+      }
+      return validateNode(node[0], `${path}[0]`);
+    }
+
+    if (typeof node === "object" && node !== null)
+    {
+      if ("optional" in node)
+      {
+        return validateNode((node as Optional).optional, `${path}.optional`);
+      }
+      if ("nullable" in node)
+      {
+        return validateNode((node as Nullable).nullable, `${path}.nullable`);
+      }
+      if ("either" in node)
+      {
+        const members = (node as Either).either;
+        if (!Array.isArray(members) || members.length < 2)
+        {
+          return Results.failure(new Error(`Either template at '${path}.either' must contain an array of at least 2 templates`));
+        }
+        for (let i = 0; i < members.length; i++)
+        {
+          const check = validateNode(members[i], `${path}.either[${i}]`);
+          if (check.isFailure) return check;
+        }
+        return Results.success(undefined);
+      }
+      if ("literal" in node)
+      {
+        const val = (node as Literal).literal;
+        if (typeof val === "string" || typeof val === "number" || typeof val === "boolean")
+        {
+          return Results.success(undefined);
+        }
+        return Results.failure(new Error(`Literal value at '${path}.literal' must be primitive`));
+      }
+
+      for (const [key, val] of Object.entries(node))
+      {
+        const check = validateNode(val, `${path}.${key}`);
+        if (check.isFailure) return check;
+      }
+      return Results.success(undefined);
+    }
+
+    return Results.failure(new Error(`Invalid template node at '${path}'`));
+  }
+
+  export function compile<T extends Node>(template: T): Schema<Infer<T>>
+  {
+    if (typeof template === "string")
+    {
+      switch (template)
+      {
+        case "string": return Schema.string() as any;
+        case "number": return Schema.number() as any;
+        case "boolean": return Schema.boolean() as any;
+        case "null": return Schema.literal(null as any) as any;
+        case "unknown": return Schema.unknown() as any;
+      }
+    }
+
+    if (Array.isArray(template))
+    {
+      const itemSchema = compile(template[0] as Node);
+      return Schema.array(itemSchema) as any;
+    }
+
+    if (typeof template === "object" && template !== null)
+    {
+      if ("optional" in template)
+      {
+        return Schema.optional(compile((template as Optional).optional)) as any;
+      }
+      if ("nullable" in template)
+      {
+        return Schema.nullable(compile((template as Nullable).nullable)) as any;
+      }
+      if ("either" in template)
+      {
+        const memberSchemas = (template as Either).either.map((m) => compile(m as Node));
+        return Schema.either(...(memberSchemas as [Schema<unknown>, Schema<unknown>, ...Schema<unknown>[]])) as any;
+      }
+      if ("literal" in template)
+      {
+        return Schema.literal((template as Literal).literal) as any;
+      }
+
+      const shapeSchemas: Record<string, Schema<unknown>> = {};
+      for (const [key, val] of Object.entries(template))
+      {
+        shapeSchemas[key] = compile(val as Node) as Schema<unknown>;
+      }
+      return Schema.object(shapeSchemas) as any;
+    }
+
+    throw new Error(`Unsupported template structure: ${JSON.stringify(template)}`);
+  }
+}
 
 // Base type to keep configurations DRY across all 3 levels
 
@@ -2109,258 +2699,3270 @@ export const HttpClient = {
     configure: configureHttpClient
 }
 
+const TIMEOUT_LIMIT = 2147483647 as const;
 
+export type UserIdentity<TClaims extends Record<string, any>> = {
+    claims: TClaims;
+    token: string;
+    expiration?: Date;
+};
 
-
-
-/**
- * A type that cannot have inner fields and are compared by value
- */
-export type PrimitiveType = number | string | undefined | null | bigint | boolean | symbol;
-
-/**
- * A type that can have inner fields and are compared by reference
- */
-export type NonPrimitiveType = object | { [key: string]: unknown } | unknown[] | Function;
-
-type EnumComplement<Type extends string, Base = unknown> = {
-    __type: Type,
-    __name: string,
-    __base?: Base;
+export type TokenStorage = {
+    get: () => string | null;
+    put: (token: string) => void;
+    clear: () => void;
 }
 
-type PrimitiveEnum<T extends PrimitiveType, Type extends string> = T & EnumComplement<Type, T>;
+export type IdentityServiceOptions<TClaims extends Record<string, any>> = {
+    onUserChange?: (state: UserIdentity<TClaims> | null) => void;
+};
 
-type NonPrimitiveEnum<T extends NonPrimitiveType, Type extends string> = T & EnumComplement<Type, T>;
-
-function npTransform<
-    T extends NonPrimitiveType,
-    Type extends string,
-    E extends NonPrimitiveEnum<T, Type>
->(value: T, name: string, key: Type): E {
-    const valor = value as unknown as E;
-    valor.__name = name;
-    valor.__type = key;
-    return valor;
+export type IdentityServiceConfigurationOptions<TClaims extends Record<string, any>> = {
+    onUserChange?: (state: UserIdentity<TClaims> | null) => void;
+    onFailedParsing?: (error: any) => void;
+    parser?: (token: string) => TClaims;
+    hydrator?: (tokenBody: any) => TClaims;
+    storage: TokenStorage;
+    useStandardJwtExp?: boolean;
 }
 
-function npDisplayFactory<
-    T extends NonPrimitiveType,
-    Type extends string,
-    E extends NonPrimitiveEnum<T, Type>
->(): (e: E) => string {
-    return function (e: E) {
-        return e.__name;
-    }
-}
+export type IdentityService<TClaims extends Record<string, any>> = {
+    user: UserIdentity<TClaims> | null;
+    setToken: (token: string, expiration?: Date) => void;
+    clearToken: () => void;
+};
 
-function npParseFactory<
-    T extends NonPrimitiveType,
-    Values extends Record<string, T>,
-    Type extends string,
-    E extends NonPrimitiveEnum<T, Type>
->(values: Values, key: Type, comparer: EqualityComparer<T>): (v: T) => E {
-    return function (value: T): E {
-        const entry = Object.entries(values).find(([k, v]) => comparer(value, v));
-        if (!entry) {
-            throw new Error("Cannot parse value");
-        }
-        return npTransform(value, entry[0], key);
-    }
-}
-
-function npSpreadFactory<
-    T extends NonPrimitiveType,
-    Values extends Record<string, T>,
-    Type extends string,
-    E extends NonPrimitiveEnum<T, Type>
->(values: Values, key: Type): { [K in keyof Values]: E } {
-    const obj: any = {};
-    Object.entries(values).forEach(([k, v]) => obj[k] = npTransform(v, k, key));
-    return obj;
-}
-
-function npValuesFactory<
-    T extends NonPrimitiveType,
-    Values extends Record<string, T>,
-    Type extends string,
-    E extends NonPrimitiveEnum<T, Type>
->(values: Values, key: Type): E[] {
-    return Object.entries(values).map(([k, v]) => npTransform(v, k, key));
-}
-
-function npDefine<
-    T extends NonPrimitiveType,
-    Values extends Record<string, T>,
-    Type extends string,
-    E extends NonPrimitiveEnum<T, Type>
->(values: Values, key: Type, comparer: EqualityComparer<T>, customDisplay?: (e: E) => string) {
-    const display = customDisplay ?? npDisplayFactory<T, Type, E>();
-    return {
-        ...npSpreadFactory<T, Values, Type, E>(values, key),
-        values: npValuesFactory<T, Values, Type, E>(values, key),
-        parse: npParseFactory<T, Values, Type, E>(values, key, comparer),
-        display: display,
-    };
-}
-
-
-
-function pCast<T>(value: any): T {
-    return value as unknown as T;
-}
-
-function pDisplayFactory<
-    T extends PrimitiveType,
-    Values extends Record<string, T>,
-    Type extends string,
-    E extends PrimitiveEnum<T, Type>
->(values: Values): (e: E) => string {
-    return function (e: E) {
-        return Object.entries(values).find(([k, v]) => pCast<T>(e) === v)![0];
-    }
-}
-
-function pParseFactory<
-    T extends PrimitiveType,
-    Values extends Record<string, T>,
-    Type extends string,
-    E extends PrimitiveEnum<T, Type>
->(values: Values): (v: T) => E {
-    return function (value: T): E {
-        const entry = Object.entries(values).find(([k, v]) => value === v);
-        if (!entry) {
-            throw new Error("Cannot parse value");
-        }
-        return pCast<E>(entry[1]);
-    }
-}
-
-function pSpreadFactory<
-    T extends PrimitiveType,
-    Values extends Record<string, T>,
-    Type extends string,
-    E extends PrimitiveEnum<T, Type>
->(values: Values): { [K in keyof Values]: T } {
-    const obj: any = {};
-    Object.entries(values).forEach(([k, v]) => obj[k] = pCast<E>(v));
-    return obj;
-}
-
-function pValuesFactory<
-    T extends PrimitiveType,
-    Values extends Record<string, T>,
-    Type extends string,
-    E extends PrimitiveEnum<T, Type>
->(values: Values): E[] {
-    return Object.values(values).map(pCast<E>);
-}
-
-function pDefine<
-    T extends PrimitiveType,
-    Values extends Record<string, T>,
-    Type extends string,
-    E extends PrimitiveEnum<T, Type>
->(values: Values, customDisplay?: (e: E) => string) {
-    const display = customDisplay ?? pDisplayFactory<T, Values, Type, E>(values);
-    return {
-        ...pSpreadFactory<T, Values, Type, E>(values),
-        values: pValuesFactory<T, Values, Type, E>(values),
-        parse: pParseFactory<T, Values, Type, E>(values),
-        display: display,
-    };
-}
-
-const PrimitiveEnum = { define: pDefine };
-
-const NonPrimitiveEnum = { define: npDefine };
-
-export namespace Enum {
-
-    export const Primitive = PrimitiveEnum;
-
-    export type Primitive<
-        T extends PrimitiveType,
-        Type extends string
-    > = PrimitiveEnum<T, Type>;
-
-    export const NonPrimitive = NonPrimitiveEnum;
+// Level 1: Application (Definition)
+function configureIdentityService<TClaims extends Record<string, any>>
+    (configurationOptions: IdentityServiceConfigurationOptions<TClaims>)
+    : (serviceOptions?: IdentityServiceOptions<TClaims>) => IdentityService<TClaims> {
     
-    export type NonPrimitive<
-        T extends NonPrimitiveType,
-        Type extends string,
-    > = NonPrimitiveEnum<T, Type>;
-
-    export type Complement<Type extends string> = EnumComplement<Type>;
-
-    export type Values<TEnum> = TEnum extends EnumComplement<any, infer Base>
-        ? Record<string, Base>
-        : never;
-}
-
-
-
-export type NestedKeyOf<TObject extends object> = {
-  [Key in keyof TObject & (string | number)]: TObject[Key] extends object
-    ? `${Key}` | `${Key}.${NestedKeyOf<TObject[Key]>}`
-    : `${Key}`;
-}[keyof TObject & (string | number)];
-
-// Infers the exact type at the end of the dot-notation path
-export type NestedValueOf<TObject, TPath extends string> = 
-  // Base case: If the path is a direct key (e.g., 'id' or 'profile')
-  TPath extends keyof TObject 
-    ? TObject[TPath] 
-    // Recursive case: If the path has a dot (e.g., 'profile.name')
-    : TPath extends `${infer Key}.${infer Rest}`
-      ? Key extends keyof TObject
-        ? NestedValueOf<TObject[Key], Rest>
-        : never
-      : never;
-
-export type Nest<TObject extends object> = TObject & {
-  [Path in NestedKeyOf<TObject>]: NestedValueOf<TObject, Path>;
-};
-
-// 1. Create a private Symbol that acts as our secret key
-const RAW_TARGET = Symbol('RAW_TARGET');
-
-function traverse(prop: string, target: any) {
-  const parts = prop.split('.');
-  let current = target;
-  const traversed: string[] = [];
-
-  for (let i = 0; i < parts.length; i++) {
-
-    if (current == null || current == undefined) {
-      const failedPath = traversed.join('.');
-      throw new TypeError(
-        `Nested-Proxy Error: Failed to resolve path '${prop}'. The property '${failedPath}' evaluated to ${String(current)}.`
-      );
+    if (!configurationOptions.parser && !configurationOptions.hydrator) {
+        throw new Error("At least one of 'parser' or 'hydrator' must be defined");
     }
 
-    traversed.push(parts[i]);
-    current = current[parts[i]];
-  }
+    let user: UserIdentity<TClaims> | null = null;
+    let timeoutId: number | null = null;
 
-  return current;
+    function parseClaims(jwtToken: string | null): TClaims | null {
+        if (jwtToken === null) return null;
+        
+        try {
+            if (configurationOptions.parser) {
+                return configurationOptions.parser(jwtToken);
+            }
+
+            // Base64 padding safety
+            let tokenBody = jwtToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+            const pad = tokenBody.length % 4;
+            if (pad) tokenBody += "=".repeat(4 - pad);
+
+            const bytes = Uint8Array.from(atob(tokenBody), (m) => m.codePointAt(0)!);
+            const jsonString = new TextDecoder().decode(bytes);
+            const jsonObj = jsonString ? JSON.parse(jsonString) : jsonString;
+
+            if (configurationOptions.hydrator) {
+                return configurationOptions.hydrator(jsonObj);
+            }
+            throw new Error("Invalid state. Either tokenParser or userHydrator must be defined");
+        } catch (error) {
+            if (configurationOptions.onFailedParsing) {
+                configurationOptions.onFailedParsing(error);
+            }
+            return null;
+        }
+    }
+    
+    // Level 2: Context (Factory)
+    return function createService(serviceOptions?: IdentityServiceOptions<TClaims>): IdentityService<TClaims> {
+
+        function internalSetToken (token: string | null, expiration?: Date): void {
+            if (token === user?.token) {
+                return;
+            }
+            const claims = parseClaims(token);
+            if (!token || !claims) {
+                user = null;
+                setExpiration(undefined);
+                configurationOptions.storage.clear();
+            }
+            else {
+                user = {token, claims};
+                let finalExpiration = expiration;
+                if (configurationOptions.useStandardJwtExp && !finalExpiration && typeof (claims as any).exp === 'number') {
+                    finalExpiration = new Date((claims as any).exp * 1000);
+                }
+                setExpiration(finalExpiration);
+                configurationOptions.storage.put(token);
+            }
+            if (serviceOptions?.onUserChange) {
+                serviceOptions.onUserChange(user);
+            }
+            if (configurationOptions.onUserChange) {
+                configurationOptions.onUserChange(user);
+            }
+        }
+    
+        function setExpiration(expiration?: Date) {
+    
+            if (timeoutId) {
+                clearTimeout(timeoutId);
+            }
+            if (!expiration) {
+                timeoutId = null;
+                return;
+            };
+    
+            const expirationMillis = expiration.getTime();
+            const now = Date.now();
+    
+            if (expirationMillis < now) {
+                internalSetToken(null);
+                return;
+            }
+    
+            let timeout = expirationMillis - now;
+            
+            if (timeout > TIMEOUT_LIMIT) {
+                timeoutId = setTimeout(() => setExpiration(expiration), TIMEOUT_LIMIT);
+                return;
+            }
+            
+            if (user) {
+                user.expiration = new Date(now + timeout);
+            }
+    
+            timeoutId = setTimeout(() => internalSetToken(null), timeout);
+        }
+        return {
+            get user(): UserIdentity<TClaims> | null {
+                return user;
+            },
+            setToken: internalSetToken,
+            clearToken: () => internalSetToken(null),
+        };
+    }
 }
 
-export const Nest = {
-  for<TObject extends object>(obj: TObject): Nest<TObject> {
-    return new Proxy(obj as any, {
-      get(target, prop) {
-        if (prop === RAW_TARGET) {
-          return target;
+export const IdentityService = {
+    configure: configureIdentityService,
+}
+
+/**
+ * Tipo utilitário (branded type) que representa uma chave do local-storage.
+ * Vincula uma string ao tipo do dado (`S`) que será armazenado, garantindo segurança de tipagem.
+ */
+export type StorageKey<S extends Serializable> = string & { __type: S };
+
+const defaultLocalStorageKeys = {
+    token: "token" as StorageKey<string>,
+}
+
+export type DefaultLocalStorageKeys = typeof defaultLocalStorageKeys;
+
+export type LocalStorageOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = {
+    /** Prefixo adicionado automaticamente a todas as chaves no local-storage. */
+    keyPrefix?: string;
+    /** Dicionário de chaves adicionais que estendem as chaves padrão do serviço. */
+    keyExtensions?: TKeysExtension
+}
+
+export type LocalStorageConfigurationOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = LocalStorageOptions<TKeysExtension>;
+export type LocalStorageServiceOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = LocalStorageOptions<TKeysExtension>;
+
+export type LocalStorageService<TKeys extends Record<string, StorageKey<Serializable>>> = {
+    get: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
+    put: <S extends Serializable>(key: StorageKey<S> | string, value: S) => void;
+    remove: (key: StorageKey<Serializable> | string) => void;
+    /** Dicionário de chaves disponíveis (combinando as chaves padrão, aplicação e contexto). */
+    keys: DefaultLocalStorageKeys & TKeys;
+}
+
+// Level 1: Application (Definition)
+function configureLocalStorageService<TAppKeys extends Record<string, StorageKey<Serializable>> = {}>(
+    configurationOptions?: LocalStorageConfigurationOptions<TAppKeys>
+) {
+    if (typeof window === "undefined") {
+        throw new Error("Cannot use localStorage outside a browser");
+    }
+
+    // Level 2: Context (Factory)
+    return function createService<TContextKeys extends Record<string, StorageKey<Serializable>> = {}>(
+        serviceOptions?: LocalStorageServiceOptions<TContextKeys>
+    ): LocalStorageService<TAppKeys & TContextKeys> {
+
+        const keys = {
+            ...defaultLocalStorageKeys,
+            ...(configurationOptions?.keyExtensions ?? {}),
+            ...(serviceOptions?.keyExtensions ?? {})
+        } as DefaultLocalStorageKeys & TAppKeys & TContextKeys;
+
+        const options = {
+            keyExtensions: keys,
+            keyPrefix: serviceOptions?.keyPrefix ?? configurationOptions?.keyPrefix ?? "",
         }
-        if (typeof prop === 'string' && prop.includes('.')) {
-          return traverse(prop, target);
-        }
-        return Reflect.get(target, prop);
-      }
-    });
-  },
-  unwrap<TObject extends object>(nestObj: Nest<TObject>): TObject {
-    return (nestObj as any)[RAW_TARGET];
-  }
+
+        // Level 3: Execution (Methods)
+        const get = <S extends Serializable>(key: StorageKey<S> | string): S | null => {
+            try {
+                const value = localStorage.getItem(options.keyPrefix + key);
+                return value ? JSON.parse(value) : null;
+            } catch {
+                return null;
+            }
+        };
+
+        const put = <S extends Serializable>(key: StorageKey<S> | string, value: S): void => {
+            localStorage.setItem(options.keyPrefix + key, JSON.stringify(value));
+        };
+        const remove = (key: StorageKey<Serializable> | string): void => {
+            localStorage.removeItem(options.keyPrefix + key);
+        };
+
+        return {
+            get,
+            put,
+            remove,
+            keys,
+        };
+    }
+}
+
+export const LocalStorageService = {
+    configure: configureLocalStorageService,
+}
+
+export type ResourceEntry<K extends string = string, V = unknown> = {
+  [P in K]: Record<P, V> & {
+    [Q in Exclude<K, P>]?: never;
+  };
+}[K];
+
+export const ResourceEntry = {
+    getKey: function <K extends string, V>(entry: ResourceEntry<K, V>): K {
+        return Object.keys(entry)[0] as K;
+    }
 };
+
+export type ResourceManagerConfigurationOptions<
+    TSchema,
+    TNamespaces extends string,
+    TDefault extends TNamespaces,
+    TFallback extends TNamespaces,
+> = {
+    default: ResourceEntry<TDefault, TSchema>;
+    fallback?: ResourceEntry<TFallback, Partial<TSchema>>;
+    others?: Record<Exclude<TNamespaces, TDefault | TFallback>, Partial<TSchema>>;
+    onNamespaceChange?: (namespace: TNamespaces) => void;
+}
+
+export type ResourceManagerOptions<TNamespaces extends string> = {
+    onNamespaceChange?: (namespace: TNamespaces) => void;
+}
+
+/**
+ * The Consumer API
+ * Note the use of `readonly` for the getter property, and the generic 
+ * TNamespaces union which eliminates magic strings.
+ */
+export type ResourceManager<TSchema, TNamespaces extends string> = {
+    get: <TKey extends keyof TSchema>(key: TKey) => TSchema[TKey];
+    readonly currentNamespace: TNamespaces;
+    setNamespace: (namespace: TNamespaces) => void;
+};
+
+export namespace Infer {
+    /**
+     * Extracts the union of all valid namespaces from a configured resource manager.
+     */
+    export type Namespaces<T> = T extends ResourceManagerConfigurationOptions<
+        any, infer TNamespaces, any, any> ? TNamespaces : never;
+
+    /**
+     * Extracts the strict schema definition from the configuration.
+     */
+    export type Schema<T> = T extends ResourceManagerConfigurationOptions<
+        infer TSchema, any, any, any> ? TSchema : never;
+
+    export type Default<T> = T extends ResourceManagerConfigurationOptions<
+        any, any, infer TDefault, any> ? TDefault : never;
+
+    export type Fallback<T> = T extends ResourceManagerConfigurationOptions<
+        any, any, any, infer TFallback> ? TFallback : never;
+};
+
+function configureResourceManager<
+    TSchema,
+    TNamespaces extends string,
+    TDefault extends TNamespaces,
+    TFallback extends TNamespaces,
+>(configurationOptions: ResourceManagerConfigurationOptions<TSchema, TNamespaces, TDefault, TFallback>) {
+    
+    let currentNamespace: TNamespaces = ResourceEntry.getKey(configurationOptions.default);
+    type OtherNamespaces = Exclude<TNamespaces, TDefault | TFallback>;
+
+    /**
+     * The Consuming Layer (Parameterless Factory)
+     */
+    return function useResourceManager(contextOptions?: ResourceManagerOptions<TNamespaces>): ResourceManager<TSchema, TNamespaces> {
+        return {
+            get: <TKey extends keyof TSchema>(key: TKey): TSchema[TKey] => {
+
+                const currentValue = configurationOptions.others 
+                    ? configurationOptions.others[currentNamespace as OtherNamespaces][key] 
+                    : undefined;
+                if (currentValue !== undefined) {
+                    return currentValue;
+                }
+
+                const fallbackValue = configurationOptions.fallback 
+                    ? configurationOptions.fallback[ResourceEntry.getKey(configurationOptions.fallback)][key] 
+                    : undefined;
+                if (fallbackValue !== undefined) {
+                    return fallbackValue;
+                }
+
+                return configurationOptions.default[ResourceEntry.getKey(configurationOptions.default)]![key];
+            },
+            
+            setNamespace: (namespace: TNamespaces) => {
+                if (currentNamespace === namespace) {
+                    return;
+                }
+                currentNamespace = namespace;
+                contextOptions?.onNamespaceChange?.(namespace);
+                configurationOptions.onNamespaceChange?.(namespace);
+            },
+            
+            // Implementing the getter
+            get currentNamespace() {
+                return currentNamespace;
+            },
+        };
+
+    };
+}
+
+export const ResourceManager = {
+    configure: configureResourceManager,
+}
+
+/**
+ * The Configuration Builder
+ * 1. Takes TSchema explicitly.
+ * 2. Returns a function that infers the string literal keys from the object.
+ */
+function defineSchema<TSchema>() {
+    return function inferNamespaces<
+        TDefault extends string,
+        TFallback extends string = never,
+        TOthers extends string = never
+    >(config: {
+        default: ResourceEntry<TDefault, TSchema>;
+        fallback?: ResourceEntry<TFallback, Partial<TSchema>>;
+        others?: Record<TOthers, Partial<TSchema>>;
+    }): ResourceManagerConfigurationOptions<TSchema, TDefault | TFallback | TOthers, TDefault, TFallback> {
+        return config as any; 
+    }
+}
+
+function defineResources<
+    TSchema,
+    TDefault extends string,
+    TFallback extends string = never,
+    TOthers extends string = never
+>(config: {
+    default: ResourceEntry<TDefault, TSchema>;
+    fallback?: ResourceEntry<TFallback, Partial<TSchema>>;
+    others?: Record<TOthers, Partial<TSchema>>;
+}): ResourceManagerConfigurationOptions<TSchema, TDefault | TFallback | TOthers, TDefault, TFallback> {
+    return config as any; 
+}
+
+export type Resources = never;
+
+export const Resources = {
+    define: defineResources,
+    defineSchema,
+}
+
+/**
+ * Sources the value only at the first request, caching it for subsequent ones.
+ * @template TSettings The type of the settings object.
+ */
+export type SettingsSnapshot<TSettings> = {
+    /**
+     * The fetched settings.
+     */
+    readonly value: TSettings;
+}
+
+/**
+ * Sources the value only at the first request asynchronously, caching it for subsequent ones.
+ * @template TSettings The type of the settings object.
+ */
+export type AsyncSettingsSnapshot<TSettings> = {
+    /**
+     * The promised fetched settings.
+     */
+    readonly value: Promise<TSettings>;
+}
+
+/**
+ * Sources the value at every request, guaranteeing a fresh one every time.
+ * @template TSettings The type of the settings object.
+ */
+export type SettingsProvider<TSettings> = {
+    /**
+     * The freshly fetched settings.
+     */
+    readonly value: TSettings;
+    /**
+     * Allows retrieving values with a custom name indexer.
+     * @param name - The specific name or section to retrieve.
+     */
+    readonly getValue: (name: string) => TSettings;
+}
+
+/**
+ * Sources the value at every request asynchronously, guaranteeing a fresh one every time.
+ * @template TSettings The type of the settings object.
+ */
+export type AsyncSettingsProvider<TSettings> = {
+    /**
+     * The freshly fetched settings.
+     */
+    readonly value: Promise<TSettings>;
+    /**
+     * Allows retrieving values with a custom name indexer asynchronously.
+     * @param name - The specific name or section to retrieve.
+     */
+    readonly getValue: (name: string) => Promise<TSettings>;
+}
+
+/**
+ * Attaches a string discriminator to the settings type and allows identifying it 
+ * strongly from within the manager.
+ * @template TSettings The type of the settings object bound to this key.
+ */
+export type SettingsKey<TSettings> = string & { __type: TSettings };
+
+export namespace SettingsKey {
+    /**
+     * Creates a strongly-typed settings key.
+     * @param value - The unique string identifier for the setting.
+     * @returns A strongly-typed SettingsKey.
+     */
+    export function of<TSettings>(value: string): SettingsKey<TSettings> {
+        return value as SettingsKey<TSettings>;
+    }
+}
+
+/**
+ * Responsible for fetching the settings synchronously.
+ * 
+ * Allows specifying a simple validator that's expected to throw on errors.
+ * @template TSettings The type of the settings object.
+ */
+export type SettingsSource<TSettings> = {
+    /**
+     * Loads the settings synchronously.
+     * @param name - An optional name or section identifier.
+     */
+    load: (name?: string) => TSettings;
+    /**
+     * Validates the loaded settings. Should throw an error if invalid.
+     */
+    validator?: (settings: TSettings) => void;
+}
+
+/**
+ * Responsible for fetching the settings asynchronously.
+ * Allows specifying a simple validator that's expected to throw on errors.
+ * @template TSettings The type of the settings object.
+ */
+export type AsyncSettingsSource<TSettings> = {
+    /**
+     * Loads the settings asynchronously.
+     * @param name - An optional name or section identifier.
+     */
+    load: (name?: string) => Promise<TSettings>;
+    /**
+     * Validates the loaded settings. Should throw an error if invalid.
+     */
+    validator?: (settings: TSettings) => void;
+}
+
+/**
+ * Strongly typed provider and snapshot source for synchronous settings.
+ * @template TSettings The type of the settings object.
+ */
+export type SettingsConsumer<TSettings> = {
+    /** Gets the cached value or sources it if none was already requested. */
+    readonly value: TSettings;
+    /** Gets a factory for fresh settings on every call. */
+    provider: () => SettingsProvider<TSettings>;
+    /** Gets a factory for cached settings. */
+    snapshot: () => SettingsSnapshot<TSettings>;
+}
+
+/**
+ * Strongly typed provider and snapshot source for asynchronous settings.
+ * @template TSettings The type of the settings object.
+ */
+export type AsyncSettingsConsumer<TSettings> = {
+    /** Gets the cached value or asynchornously sources it if none was already requested. */
+    readonly value: Promise<TSettings>;
+    /** Gets a factory for fresh asynchronous settings on every call. */
+    provider: () => AsyncSettingsProvider<TSettings>;
+    /** Gets a factory for cached asynchronous settings. */
+    snapshot: () => AsyncSettingsSnapshot<TSettings>;
+}
+
+/**
+ * The singleton manager responsible for registering and resolving settings.
+ */
+export type SettingsManager = {
+    /** Registers a synchronous settings source. */
+    register: <TSettings>(key: SettingsKey<TSettings> | string, source: SettingsSource<TSettings>) => SettingsConsumer<TSettings>;
+    /** Registers an asynchronous settings source. */
+    asyncRegister: <TSettings>(key: SettingsKey<TSettings> | string, source: AsyncSettingsSource<TSettings>) => AsyncSettingsConsumer<TSettings>;
+    /** Forces the load and caching of a specific setting, bypassing lazy evaluation. */
+    forceLoad: <TSettings>(key: SettingsKey<TSettings> | string) => Promise<TSettings>;
+    /** Retrieves a cached synchronous setting value. Throws if not loaded. */
+    value: <TSettings>(key: SettingsKey<TSettings> | string) => TSettings;
+    /** Retrieves a cached asynchronous setting value, or triggers the load if not cached. */
+    asyncValue: <TSettings>(key: SettingsKey<TSettings> | string) => Promise<TSettings>;
+    /** Retrieves a synchronous provider for the given key. */
+    provider: <TSettings>(key: SettingsKey<TSettings> | string) => SettingsProvider<TSettings>;
+    /** Retrieves an asynchronous provider for the given key. */
+    asyncProvider: <TSettings>(key: SettingsKey<TSettings> | string) => AsyncSettingsProvider<TSettings>;
+    /** Retrieves a synchronous snapshot for the given key. */
+    snapshot: <TSettings>(key: SettingsKey<TSettings> | string) => SettingsSnapshot<TSettings>;
+    /** Retrieves an asynchronous snapshot for the given key. */
+    asyncSnapshot: <TSettings>(key: SettingsKey<TSettings> | string) => AsyncSettingsSnapshot<TSettings>;
+}
+
+type SettingsCache<TSettings> = {
+    value: TSettings, 
+    loaded: boolean, 
+    promise: Promise<TSettings> | undefined,
+}
+
+export const SettingsManager = {
+    /**
+     * Creates a new instance of the SettingsManager.
+     * @returns A fully initialized SettingsManager.
+     */
+    create(): SettingsManager {
+
+        const _syncSources: Record<SettingsKey<any> | string, SettingsSource<any>> = {};
+        const _asyncSources: Record<SettingsKey<any> | string, AsyncSettingsSource<any>> = {};
+        const _cache: Record<SettingsKey<any> | string, SettingsCache<any>> = {};
+
+        function value<TSettings>(key: SettingsKey<TSettings> | string): TSettings {
+
+            const cache = _cache[key];
+            if (cache === undefined) {
+                throw new Error(`No settings was registered for key '${key}'`);
+            }
+            if (cache.loaded) return cache.value;
+            
+            const source = _syncSources[key];
+            if (source === undefined) {
+                throw new Error(`No synchronous source was configured for settings with key '${key}'`);
+            }
+
+            const value = source.load();
+            if (source.validator !== undefined) {
+                source.validator(value);
+            }
+            cache.value = value;
+            cache.loaded = true;
+
+            return cache.value;
+        }
+
+        async function asyncValue<TSettings>(key: SettingsKey<TSettings> | string): Promise<TSettings> {
+
+            const cache = _cache[key];
+            if (cache === undefined) {
+                throw new Error(`No settings was registered for key '${key}'`);
+            }
+            if (cache.loaded) return Promise.resolve(cache.value);
+
+            const source = _asyncSources[key];
+            if (source === undefined) {
+                throw new Error(`No asynchronous source was configured for settings with key '${key}'`);
+            }
+
+            if (cache.promise !== undefined) return cache.promise;
+
+            cache.promise = source.load();
+            const value = await cache.promise;
+            if (source.validator !== undefined) {
+                source.validator(value);
+            }
+            cache.value = value;
+            cache.loaded = true;
+
+            return cache.value;
+        }
+
+        function provider<TSettings>(key: SettingsKey<TSettings> | string): SettingsProvider<TSettings> {
+            const _source = _syncSources[key];
+            if (_source === undefined) {
+                throw new Error(`No synchronous source was configured for settings with key '${key}'`);
+            }
+            function valueGetter(name?: string): TSettings {
+                const value = _source.load(name);
+                if (_source.validator !== undefined) {
+                    _source.validator(value);
+                }
+                return value;
+            }
+            return {
+                get value() {
+                    return valueGetter();
+                },
+                getValue(name: string) {
+                    return valueGetter(name);
+                }
+            }
+        }
+
+        function snapshot<TSettings>(key: SettingsKey<TSettings> | string): SettingsSnapshot<TSettings> {
+            const _source = _syncSources[key];
+            if (_source === undefined) {
+                throw new Error(`No synchronous source was configured for settings with key '${key}'`);
+            }
+
+            let _loaded: boolean = false;
+            let _value: TSettings = undefined!;
+
+            return {
+                get value() {
+
+                    if (_loaded) return _value;
+
+                    _value = _source.load();
+                    if (_source.validator !== undefined) {
+                        _source.validator(_value);
+                    }
+
+                    _loaded = true;
+                    return _value;
+                }
+            }
+        }
+
+        function register<TSettings>(key: SettingsKey<TSettings> | string, source: SettingsSource<TSettings>): SettingsConsumer<TSettings> {
+            if (_syncSources[key] !== undefined || _asyncSources[key] !== undefined) {
+                console.warn(`Settings for key '${key}' is being overwritten.`);
+            }
+            _syncSources[key] = source;
+            _cache[key] = { value: undefined, loaded: false, promise: undefined };
+            return {
+                get value() {
+                    return value<TSettings>(key);
+                },
+                provider: () => provider<TSettings>(key),
+                snapshot: () => snapshot<TSettings>(key),
+            }
+        }
+
+        function asyncProvider<TSettings>(key: SettingsKey<TSettings> | string): AsyncSettingsProvider<TSettings> {
+            const _source = _asyncSources[key];
+            if (_source === undefined) {
+                throw new Error(`No asynchronous source was configured for settings with key '${key}'`);
+            }
+            async function valueGetter(name?: string): Promise<TSettings> {
+                const value = await _source.load(name);
+                if (_source.validator !== undefined) {
+                    _source.validator(value);
+                }
+                return value;
+            }
+            return {
+                get value() {
+                    return valueGetter();
+                },
+                getValue(name: string) {
+                    return valueGetter(name);
+                }
+            }
+        }
+        function asyncSnapshot<TSettings>(key: SettingsKey<TSettings> | string): AsyncSettingsSnapshot<TSettings> {
+            const _source = _asyncSources[key];
+            if (_source === undefined) {
+                throw new Error(`No asynchronous source was configured for settings with key '${key}'`);
+            }
+
+            let _promise: Promise<TSettings> = undefined!;
+            let _loaded: boolean = false;
+            let _value: TSettings = undefined!;
+
+            async function valueGetter(): Promise<TSettings> {
+                _value = await _source.load();
+                if (_source.validator !== undefined) {
+                    _source.validator(_value);
+                }
+                _loaded = true;
+                return _value;
+            }
+
+            return {
+                get value() {
+                    if (_loaded) return Promise.resolve(_value);
+                    if (_promise !== undefined) return _promise;
+                    _promise = valueGetter();
+                    return _promise;
+                }
+            }
+        }
+
+        function asyncRegister<TSettings>(key: SettingsKey<TSettings> | string, source: AsyncSettingsSource<TSettings>): AsyncSettingsConsumer<TSettings> {
+            _asyncSources[key] = source;
+            _cache[key] = { value: undefined, loaded: false, promise: undefined };
+            if (_asyncSources[key]) {
+                console.warn(`Settings for key '${key}' is being overwritten.`);
+            }
+            return {
+                get value () {
+                    return asyncValue<TSettings>(key);
+                },
+                provider: () => asyncProvider<TSettings>(key),
+                snapshot: () => asyncSnapshot<TSettings>(key),
+            }
+        }
+
+        async function forceLoad<TSettings>(key: SettingsKey<TSettings> | string): Promise<TSettings> {
+
+            const cache = _cache[key];
+            if (cache === undefined) {
+                throw new Error(`No settings was registered for key '${key}'`);
+            }
+
+            const syncSource = _syncSources[key];
+            if (syncSource !== undefined) {
+                const value = syncSource.load();
+                if (syncSource.validator !== undefined) {
+                    syncSource.validator(value);
+                }
+                cache.value = value;
+                cache.loaded = true;
+                return cache.value;
+            }
+
+            const asyncSource = _asyncSources[key];
+            if (asyncSource !== undefined) {
+                cache.promise = cache.promise ?? asyncSource.load();
+                const value = await cache.promise;
+                if (asyncSource.validator !== undefined) {
+                    asyncSource.validator(value);
+                }
+                cache.value = value;
+                cache.loaded = true;
+                return cache.value;
+            }
+            
+            throw new Error(`No source was configured for settings with key '${key}'`);
+        }
+
+        return {
+            register,
+            asyncRegister,
+            value,
+            asyncValue,
+            provider,
+            asyncProvider,
+            snapshot,
+            asyncSnapshot,
+            forceLoad,
+        }
+    }
+}
+
+/**
+ * Options for configuring a static fetcher source.
+ * @template TSettings The type of the expected settings object.
+ */
+export type StaticFetchSourceOptions<TSettings> = {
+    /** The path or URL to the static JSON configuration file. */
+    filePath: string;
+    /** An optional validation function that throws if the loaded configuration is invalid. */
+    validator?: (settings: TSettings) => void;
+}
+
+/**
+ * An asynchronous source designed to fetch static configuration via the Fetch API.
+ * @template TSettings The type of the settings object.
+ */
+export type StaticFetchSource<TSettings> = AsyncSettingsSource<TSettings>;
+
+export const StaticFetchSource = {
+    /**
+     * Creates a new StaticFetchSource.  
+     * @param options - Configuration options for the fetch source.
+     * @returns An initialized asynchronous settings source.
+     */
+    create<TSettings>(options: StaticFetchSourceOptions<TSettings>): StaticFetchSource<TSettings> {
+
+        const _options = options;
+        let _fixedFilePath: string | null = null;
+
+        async function load(): Promise<TSettings> {
+            try {
+                const response = await fetch(_fixedFilePath ?? _options.filePath, {
+                    cache: 'no-store' // Prevents the browser from serving a stale config
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const settings = await response.json();
+                if (!settings) {
+                    throw new Error("Initialization Error: Response returned with an empty body.");
+                }
+                if (!_fixedFilePath) {
+                    _fixedFilePath = new URL(_options.filePath, window.location.origin).href;
+                }
+                return settings;
+            } catch (error) {
+                console.error('Failed to load configuration at: ', _fixedFilePath ?? _options.filePath);
+                throw error;
+            }
+        }
+
+        return {
+            load,
+            validator: _options.validator,
+        }
+    }
+}
+
+/**
+ * Represents the severity level of a log message.
+ */
+export type LogLevel = "trace" | "debug" | "info" | "warning" | "error" | "fatal";
+
+/**
+ * Provides constants and utility functions for interacting with log levels.
+ */
+export namespace LogLevel {
+
+    export const Trace = "trace" as const;
+    export const Debug = "debug" as const;
+    export const Info = "info" as const;
+    export const Warning = "warning" as const;
+    export const Error = "error" as const;
+    export const Fatal = "fatal" as const;
+
+    /**
+     * Converts a LogLevel to a compact, 3-character display string (e.g. "INF", "ERR").
+     * @param level - The log level to display.
+     * @returns The compact string representation of the log level.
+     */
+    export function display(level: LogLevel) {
+        switch (level) {
+            case Trace:   return "TRC";
+            case Debug:   return "DBG";
+            case Info:    return "INF";
+            case Warning: return "WAR";
+            case Error:   return "ERR";
+            case Fatal:   return "FTL";
+            default:
+                const _exhaustiveCheck: never = level;
+                return _exhaustiveCheck;
+        }
+    }
+
+    /**
+     * Gets the numeric weight of a LogLevel for comparison purposes.
+     * Higher numbers represent higher severities.
+     * @param level - The log level.
+     * @returns A numeric weight corresponding to the severity.
+     */
+    export function value(level: LogLevel): number {
+        switch (level) {
+            case LogLevel.Trace:   return 0;
+            case LogLevel.Debug:   return 1;
+            case LogLevel.Info:    return 2;
+            case LogLevel.Warning: return 3;
+            case LogLevel.Error:   return 4;
+            case LogLevel.Fatal:   return 5;
+            default:
+                const _exhaustiveCheck: never = level;
+                return _exhaustiveCheck;
+        }
+    }
+
+    /**
+     * Compares two LogLevels based on their numeric weight.
+     * @param left - The first LogLevel to compare.
+     * @param right - The second LogLevel to compare.
+     * @returns A positive number if `left` is more severe, a negative number if `right` is more severe, or 0 if they are equal.
+     */
+    export function compare(left: LogLevel, right: LogLevel): number {
+        return value(left) - value(right);
+    }
+}
+
+/**
+ * Represents a structured message state payload passed to StateLoggers.
+ */
+export type LogMessage = {
+    /** The raw message template string containing placeholders. */
+    message: string;
+    /** The arguments provided to hydrate the message template, if any. */
+    arguments?: Record<string, unknown> | unknown[];
+};
+
+/**
+ * A callback function responsible for taking a payload state and optionally 
+ * an Error, and formatting it into a final readable string.
+ */
+export type MessageFormatter<State> = (state: State, error: Error | null) => string;
+
+/**
+ * Contains standard built-in message formatters.
+ */
+export namespace MessageFormatter {
+
+    /**
+     * A formatter inspired by the semantics of `Microsoft.Extensions.Logging`.
+     * It correctly resolves positional arrays (left-to-right replacement) and 
+     * named objects (by key lookup, stripping .NET alignment/formatting options).
+     * Supports double-brace escaping (e.g. `{{` outputs `{`).
+     * 
+     * @param state - The LogMessage containing the template and arguments.
+     * @param error - An optional error to append to the end of the message.
+     * @returns The fully interpolated log string.
+     */
+    export function Default(state: LogMessage, error: Error | null): string {
+        const parameters = state.arguments;
+        let arrayIndex = 0;
+
+        // Match {{ for escaped {, }} for escaped }, and {key} for parameters.
+        const tokenRegex = /{{|}}|{([^}]+)}/g;
+
+        const message = state.message.replace(tokenRegex, (match, key) => {
+            if (match === '{{') return '{';
+            if (match === '}}') return '}';
+
+            let value: any;
+
+            if (Array.isArray(parameters)) {
+                // Positional behavior (Array input)
+                if (arrayIndex >= parameters.length) {
+                    return match; // Fallback to original token if out of bounds
+                }
+                value = parameters[arrayIndex++];
+            } else if (parameters && typeof parameters === 'object') {
+                // Named behavior (Object input)
+                const name = key.split(/[:,]/)[0].trim();
+                value = (parameters as Record<string, any>)[name];
+            } else {
+                return match;
+            }
+
+            if (value === undefined) {
+                return match;
+            }
+
+            if (value === null) {
+                return "null";
+            }
+
+            return typeof value === 'object' ? JSON.stringify(value) : String(value);
+        });
+
+        return error ? `${message}\n${error.stack ?? error.message}` : message;
+    }
+
+    /**
+     * A generic fallback formatter that simply JSON.stringifies objects.
+     * 
+     * @param state - The arbitrary state object.
+     * @param error - An optional error. If provided, the state is ignored and the error is printed.
+     * @returns A simple serialized string representation.
+     */
+    export function Generic<State>(state: State, error: Error | null): string {
+        if (error) {
+            return JSON.stringify(error);
+        }
+        return typeof state === 'object' ? JSON.stringify(state) : String(state);
+    }
+}
+
+/**
+ * Defines a suite of ergonomic extension methods for logging string messages, 
+ * inspired by `Microsoft.Extensions.Logging`. Implementations of this interface 
+ * transparently map these calls down to the underlying `StateLogger`.
+ */
+export type MessageLogger = {
+    /**
+     * Logs a formatted message.
+     * @param level - The severity level.
+     * @param message - The message template containing placeholders (e.g., `{UserName}`).
+     * @param args - A named object mapping properties to the placeholders.
+     */
+    log(level: LogLevel, message: string, args?: Record<string, any>): void;
+    
+    /**
+     * Logs a formatted message.
+     * @param level - The severity level.
+     * @param message - The message template containing placeholders (e.g., `{0}` or `{UserName}`).
+     * @param args - Positional arguments resolved left-to-right.
+     */
+    log(level: LogLevel, message: string, ...args: any[]): void;
+
+    /** Logs a trace-level message. */
+    logTrace(message: string, args?: Record<string, any>): void;
+    /** Logs a trace-level message. */
+    logTrace(message: string, ...args: any[]): void;
+
+    /** Logs a debug-level message. */
+    logDebug(message: string, args?: Record<string, any>): void;
+    /** Logs a debug-level message. */
+    logDebug(message: string, ...args: any[]): void;
+
+    /** Logs an info-level message. */
+    logInfo(message: string, args?: Record<string, any>): void;
+    /** Logs an info-level message. */
+    logInfo(message: string, ...args: any[]): void;
+
+    /** Logs a warning-level message. */
+    logWarning(message: string, args?: Record<string, any>): void;
+    /** Logs a warning-level message. */
+    logWarning(message: string, ...args: any[]): void;
+
+    /** Logs an error-level message. */
+    logError(message: string, args?: Record<string, any>): void;
+    /** Logs an error-level message. */
+    logError(message: string, ...args: any[]): void;
+    /** Logs an error-level message alongside an Exception/Error instance. */
+    logError(error: Error, message: string, args?: Record<string, any>): void;
+    /** Logs an error-level message alongside an Exception/Error instance. */
+    logError(error: Error, message: string, ...args: any[]): void;
+
+    /** Logs a fatal-level message. */
+    logFatal(message: string, args?: Record<string, any>): void;
+    /** Logs a fatal-level message. */
+    logFatal(message: string, ...args: any[]): void;
+    /** Logs a fatal-level message alongside an Exception/Error instance. */
+    logFatal(error: Error, message: string, args?: Record<string, any>): void;
+    /** Logs a fatal-level message alongside an Exception/Error instance. */
+    logFatal(error: Error, message: string, ...args: any[]): void;
+}
+
+/**
+ * Namespace containing utility types for StateLogger.
+ */
+export namespace StateLogger {
+    /**
+     * A callback function to end the scope initialized by a logger.
+     */
+    export type EndScope = () => void;
+}
+
+/**
+ * Defines the core contract that custom logging providers must implement.
+ * This interface works directly with raw state and formatters rather than plain strings.
+ * @template Category - A literal type indicating the component or module category.
+ */
+export type StateLogger<Category extends string> = {
+    /** The category name associated with this logger. */
+    readonly category: Category;
+    
+    /**
+     * Begins a logical operation scope.
+     * @param state - The state associated with the scope.
+     * @returns A callback to end the scope.
+     */
+    beginScope<State>(state: State): StateLogger.EndScope;
+
+    /**
+     * Logs a raw state object using the provided LogLevel and MessageFormatter.
+     * @param logLevel - The severity of the log entry.
+     * @param state - The state data or payload to log.
+     * @param error - An optional error associated with this log.
+     * @param formatter - The formatting function to resolve the state into a string.
+     */
+    log<State>(logLevel: LogLevel, state: State, error: Error | null, formatter: MessageFormatter<State>): void;
+
+    /**
+     * Checks if a given log level is enabled for this logger.
+     * @param logLevel - The log level to check.
+     * @returns `true` if enabled, otherwise `false`.
+     */
+    isEnabled(logLevel: LogLevel): boolean;
+}
+
+/**
+ * The unified Logger interface exposed to application consumers.
+ * It combines the core StateLogger implementation with the ergonomic extension methods 
+ * from MessageLogger (e.g., `logInfo`, `logError`).
+ * @template Category - A literal type indicating the component or module category.
+ */
+export type Logger<Category extends string> = StateLogger<Category> & MessageLogger;
+
+/**
+ * A factory function type responsible for instantiating a StateLogger for a specific category.
+ * Used internally by the LoggerFactory to construct loggers.
+ */
+export type LoggerProvider = <Category extends string>(categoryName: Category) => StateLogger<Category>;
+
+/**
+ * An aggregate logger that delegates logging operations to multiple underlying StateLoggers.
+ * This is primarily used by the LoggerFactory to broadcast log calls to all registered providers.
+ * 
+ * @template Category - A literal type indicating the component or module category.
+ */
+export class GroupLogger<Category extends string> implements StateLogger<Category> {
+
+    /**
+     * Initializes a new instance of GroupLogger.
+     * @param category - The logging category associated with these loggers.
+     * @param loggers - An array of configured StateLoggers to proxy calls to.
+     */
+    public constructor (
+        public readonly category: Category,
+        public readonly loggers: StateLogger<Category>[]
+    ) { }
+
+    /**
+     * Begins a logical operation scope across all registered loggers.
+     * @param state - The scope context.
+     * @returns A composite callback that ends the scope on all internal loggers.
+     */
+    beginScope<State>(state: State): StateLogger.EndScope {
+        const scopes = this.loggers.map(l => l.beginScope(state));
+        return () => scopes.forEach(endScope => endScope());
+    }
+
+    /**
+     * Dispatches the log payload to every internal logger that has the given log level enabled.
+     * @param logLevel - The severity of the log entry.
+     * @param state - The state data or payload to log.
+     * @param error - An optional error associated with this log.
+     * @param formatter - The formatting function to resolve the state into a string.
+     */
+    log<State>(logLevel: LogLevel, state: State, error: Error | null, formatter: MessageFormatter<State>): void {
+        for (const logger of this.loggers) {
+            if (logger.isEnabled(logLevel)) {
+                logger.log(logLevel, state, error, formatter);
+            }
+        }
+    }
+
+    /**
+     * Checks if the given log level is enabled for at least one registered logger.
+     * @param logLevel - The log level to check.
+     * @returns `true` if any internal logger has this level enabled, otherwise `false`.
+     */
+    isEnabled(logLevel: LogLevel): boolean {
+        return this.loggers.some(l => l.isEnabled(logLevel));
+    }
+
+}
+
+/**
+ * A wrapper class that elevates any `StateLogger` to the full `Logger` interface.
+ * It provides the translation logic necessary to convert ergonomic message extension 
+ * method calls (e.g. `logInfo`, `logError`) into structured `LogMessage` payloads 
+ * delivered to the underlying core state provider.
+ * 
+ * @template Category - A literal type indicating the component or module category.
+ */
+export class ExtendedLogger<Category extends string> implements Logger<Category> {
+
+    /**
+     * Initializes a new instance of ExtendedLogger.
+     * @param core - The underlying `StateLogger` instance responsible for the actual output.
+     */
+    public constructor (private readonly core: StateLogger<Category>) { }
+
+    /** Gets the underlying logger's category. */
+    get category(): Category { return this.core.category; }
+
+    /** Proxies the scope creation to the underlying logger. */
+    beginScope<State>(state: State): StateLogger.EndScope { return this.core.beginScope(state); }
+
+    /** Proxies the level-check to the underlying logger. */
+    isEnabled(logLevel: LogLevel): boolean { return this.core.isEnabled(logLevel); }
+
+    /** Core logging method handling both explicit state structures and standard message strings. */
+    log<State>(logLevel: LogLevel, state: State, error: Error | null, formatter: MessageFormatter<State>): void;
+    /** Logs a formatted message. */
+    log(level: LogLevel, message: string, args?: Record<string, any>): void;
+    /** Logs a formatted message. */
+    log(level: LogLevel, message: string, ...args: any[]): void;
+    log(level: LogLevel, stateOrMessage: unknown, ...args: unknown[]): void {
+        if (typeof stateOrMessage === 'string') {
+            this.logMessage(level, { message: stateOrMessage, arguments: this.parseArgs(args) }, null);
+        } else {
+            const error = args[0] instanceof Error ? args[0] : null;
+            const formatter = args[1] ? args[1] as MessageFormatter<unknown> : MessageFormatter.Generic;
+            this.core.log(level, stateOrMessage as any, error, formatter);
+        }
+    }
+
+    /** Helper to funnel plain string-messages into a LogMessage state struct handled by the core logger. */
+    private logMessage(level: LogLevel, message: LogMessage, error: Error | null) {
+        if (this.core.isEnabled(level)) {
+            const endScope = this.core.beginScope(message);
+            this.core.log(level, message, error, MessageFormatter.Default);
+            endScope();
+        }
+    }
+
+    /** Extracts standard arguments from the generic Rest parameter list for MessageFormatter interpolation. */
+    private parseArgs(args: unknown[]): Record<string, unknown> | unknown[] | undefined {
+        if (args.length === 0) return undefined;
+        if (args.length === 1 && typeof args[0] === 'object' && args[0] !== null && !Array.isArray(args[0])) {
+            return args[0] as Record<string, unknown>;
+        }
+        return args;
+    }
+
+    /** Logs a trace-level message. */
+    logTrace(message: string, args?: Record<string, any>): void;
+    /** Logs a trace-level message. */
+    logTrace(message: string, ...args: any[]): void;
+    logTrace(message: string, ...args: unknown[]): void {
+        this.logMessage("trace", { message, arguments: this.parseArgs(args) }, null);
+    }
+
+    /** Logs a debug-level message. */
+    logDebug(message: string, args?: Record<string, any>): void;
+    /** Logs a debug-level message. */
+    logDebug(message: string, ...args: any[]): void;
+    logDebug(message: string, ...args: unknown[]): void {
+        this.logMessage("debug", { message, arguments: this.parseArgs(args) }, null);
+    }
+
+    /** Logs an info-level message. */
+    logInfo(message: string, args?: Record<string, any>): void;
+    /** Logs an info-level message. */
+    logInfo(message: string, ...args: any[]): void;
+    logInfo(message: string, ...args: unknown[]): void {
+        this.logMessage("info", { message, arguments: this.parseArgs(args) }, null);
+    }
+
+    /** Logs a warning-level message. */
+    logWarning(message: string, args?: Record<string, any>): void;
+    /** Logs a warning-level message. */
+    logWarning(message: string, ...args: any[]): void;
+    logWarning(message: string, ...args: unknown[]): void {
+        this.logMessage("warning", { message, arguments: this.parseArgs(args) }, null);
+    }
+
+    /** Logs an error-level message. */
+    logError(message: string, args?: Record<string, any>): void;
+    /** Logs an error-level message. */
+    logError(message: string, ...args: any[]): void;
+    /** Logs an error-level message alongside an Exception/Error instance. */
+    logError(error: Error, message: string, args?: Record<string, any>): void;
+    /** Logs an error-level message alongside an Exception/Error instance. */
+    logError(error: Error, message: string, ...args: any[]): void;
+    logError(...args: unknown[]): void {
+        if (args[0] instanceof Error) {
+            const [error, message, ...rest] = args as [Error, string, ...unknown[]];
+            this.logMessage("error", { message, arguments: this.parseArgs(rest) }, error);
+        } else {
+            const [message, ...rest] = args as [string, ...unknown[]];
+            this.logMessage("error", { message, arguments: this.parseArgs(rest) }, null);
+        }
+    }
+
+    /** Logs a fatal-level message. */
+    logFatal(message: string, args?: Record<string, any>): void;
+    /** Logs a fatal-level message. */
+    logFatal(message: string, ...args: any[]): void;
+    /** Logs a fatal-level message alongside an Exception/Error instance. */
+    logFatal(error: Error, message: string, args?: Record<string, any>): void;
+    /** Logs a fatal-level message alongside an Exception/Error instance. */
+    logFatal(error: Error, message: string, ...args: any[]): void;
+    logFatal(...args: unknown[]): void {
+        if (args[0] instanceof Error) {
+            const [error, message, ...rest] = args as [Error, string, ...unknown[]];
+            this.logMessage("fatal", { message, arguments: this.parseArgs(rest) }, error);
+        } else {
+            const [message, ...rest] = args as [string, ...unknown[]];
+            this.logMessage("fatal", { message, arguments: this.parseArgs(rest) }, null);
+        }
+    }
+}
+
+/**
+ * A silent, empty implementation of the `Logger` interface.
+ * It is used as the default placeholder for the global `Log` facade to safely 
+ * prevent null-reference errors prior to proper application initialization.
+ * 
+ * @template Category - A literal type indicating the component or module category.
+ */
+export class NoOpLogger<Category extends string> implements Logger<Category> {
+    
+    /**
+     * Initializes a new instance of NoOpLogger.
+     * @param category - The logging category (typically ignored since this logs nothing).
+     */
+    public constructor (public readonly category: Category) { }
+
+    /**
+     * Returns an empty, do-nothing scope closure.
+     */
+    beginScope<State>(_state: State): StateLogger.EndScope { return () => { }; }
+
+    /**
+     * Always returns false to instantly reject any logging attempt.
+     */
+    isEnabled(_logLevel: LogLevel): boolean { return false; }
+
+    log<State>(logLevel: LogLevel, state: State, error: Error | null, formatter: MessageFormatter<State>): void;
+    log(level: LogLevel, message: string, args?: Record<string, any>): void;
+    log(level: LogLevel, message: string, ...args: any[]): void;
+    log(_level: LogLevel, _stateOrMessage: unknown, ..._args: unknown[]): void { }
+
+    logTrace(_message: string, ..._args: unknown[]): void { }
+    logDebug(_message: string, ..._args: unknown[]): void { }
+    logInfo(_message: string, ..._args: unknown[]): void { }
+    logWarning(_message: string, ..._args: unknown[]): void { }
+    logError(..._args: unknown[]): void { }
+    logFatal(..._args: unknown[]): void { }
+}
+
+/**
+ * Defines a factory capable of producing a unified `Logger` given a category name 
+ * and a list of underlying logger providers.
+ */
+export type LoggerFactory = <Category extends string>(categoryName: Category, providers: NonEmptyArray<LoggerProvider>) => Logger<Category>;
+
+/**
+ * Provides the default implementation for the LoggerFactory.
+ */
+export namespace LoggerFactory {
+    /**
+     * The default LoggerFactory logic. It groups the resulting provider instances 
+     * and automatically wraps them in an ExtendedLogger, thereby adding the full 
+     * MessageLogger capability set to any core StateLogger.
+     * 
+     * @param categoryName - The name of the category to associate with the created loggers.
+     * @param providers - An array of one or more LoggerProviders to initialize.
+     * @returns A unified `Logger` instance.
+     */
+    export const Default: LoggerFactory = <Category extends string>(categoryName: Category, providers: NonEmptyArray<LoggerProvider>): Logger<Category> => {
+        const loggers = providers.map(provider => provider(categoryName));
+        const groupLogger = new GroupLogger(categoryName, loggers);
+        return new ExtendedLogger(groupLogger);
+    };
+}
+
+/**
+ * A basic implementation of StateLogger that outputs formatted logs 
+ * directly to the system console (`console.info`, `console.error`, etc.).
+ * @template Category - A literal type indicating the component or module category.
+ */
+export class ConsoleLogger<Category extends string> implements StateLogger<Category> {
+
+    /**
+     * Initializes a new instance of ConsoleLogger.
+     * @param category - The logging category (typically a class or module name).
+     * @param minLevel - The threshold level below which logs are ignored.
+     */
+    public constructor(
+        public readonly category: Category,
+        private readonly minLevel: LogLevel = LogLevel.Trace
+    ) {}
+
+    /**
+     * Begins a logical operation scope. (No-op in this simple console implementation).
+     * @param _state - The scope context.
+     * @returns A callback to end the scope.
+     */
+    beginScope<State>(_state: State): StateLogger.EndScope {
+        return () => {};
+    }
+
+    /**
+     * Evaluates whether a given level meets the configured minimum threshold.
+     * @param logLevel - The level to check.
+     * @returns `true` if it meets or exceeds the threshold.
+     */
+    isEnabled(logLevel: LogLevel): boolean {
+        return LogLevel.compare(logLevel, this.minLevel) >= 0;
+    }
+
+    /**
+     * Helper to format the current time as `HH:mm:ss.SSS`.
+     * @returns The exact current timestamp.
+     */
+    private getTimestamp(): string {
+        const now = new Date();
+        const hh = now.getHours().toString().padStart(2, '0');
+        const mm = now.getMinutes().toString().padStart(2, '0');
+        const ss = now.getSeconds().toString().padStart(2, '0');
+        const ms = now.getMilliseconds().toString().padStart(3, '0');
+        return `${hh}:${mm}:${ss}.${ms}`;
+    }
+
+    /**
+     * Logs the state to the console using the standard environment log streams.
+     * @param logLevel - Severity level of the log.
+     * @param state - The payload to be formatted.
+     * @param error - Optional error.
+     * @param formatter - Formatter function to resolve the state into a printable string.
+     */
+    log<State>(logLevel: LogLevel, state: State, error: Error | null, formatter: MessageFormatter<State>): void {
+        if (!this.isEnabled(logLevel)) {
+            return;
+        }
+
+        const message = formatter(state, error);
+        
+        // Includes the timestamp in the prefix
+        const prefix = `[${this.getTimestamp()}][${LogLevel.display(logLevel)}][${this.category}]`;
+
+        switch (logLevel) {
+            case LogLevel.Trace:
+            case LogLevel.Debug:
+                console.debug(`${prefix} ${message}`);
+                break;
+            case LogLevel.Info:
+                console.info(`${prefix} ${message}`);
+                break;
+            case LogLevel.Warning:
+                console.warn(`${prefix} ${message}`);
+                break;
+            case LogLevel.Error:
+            case LogLevel.Fatal:
+                console.error(`${prefix} ${message}`);
+                break;
+        }
+    }
+}
+
+/**
+ * A central namespace containing built-in LoggerProvider factories.
+ */
+export namespace LogTo {
+    /**
+     * Creates a standard LoggerProvider that outputs logs to the browser or Node console.
+     * @param minLevel - The minimum severity level required for a message to be logged (defaults to `trace`).
+     * @returns A factory function that constructs `ConsoleLogger` instances per category.
+     */
+    export function Console(minLevel: LogLevel = LogLevel.Trace): LoggerProvider {
+        return <Category extends string>(categoryName: Category) => new ConsoleLogger(categoryName, minLevel);
+    }
+}
+
+/**
+ * A static global facade for the logging system.
+ * By default, this is initialized to a `NoOpLogger` meaning no output is generated. 
+ * Assign a fully configured `Logger` from `LoggerFactory.Default` to `Log.logger` 
+ * to wire the entire application to your providers.
+ */
+export namespace Log {
+
+    /** 
+     * The global logger instance used by all static methods in this namespace. 
+     */
+    export let logger: Logger<any> = new NoOpLogger("Global");
+
+    /** Logs a formatted message using an explicit log level. */
+    export function message(level: LogLevel, message: string, args?: Record<string, any>): void;
+    /** Logs a formatted message using an explicit log level. */
+    export function message(level: LogLevel, message: string, ...args: any[]): void;
+    export function message(level: LogLevel, message: string, ...args: unknown[]): void {
+        (logger.log as any)(level, message, ...args);
+    }
+
+    /** Logs a trace-level message. */
+    export function trace(message: string, args?: Record<string, any>): void;
+    /** Logs a trace-level message. */
+    export function trace(message: string, ...args: any[]): void;
+    export function trace(message: string, ...args: unknown[]): void {
+        (logger.logTrace as any)(message, ...args);
+    }
+
+    /** Logs a debug-level message. */
+    export function debug(message: string, args?: Record<string, any>): void;
+    /** Logs a debug-level message. */
+    export function debug(message: string, ...args: any[]): void;
+    export function debug(message: string, ...args: unknown[]): void {
+        (logger.logDebug as any)(message, ...args);
+    }
+
+    /** Logs an info-level message. */
+    export function info(message: string, args?: Record<string, any>): void;
+    /** Logs an info-level message. */
+    export function info(message: string, ...args: any[]): void;
+    export function info(message: string, ...args: unknown[]): void {
+        (logger.logInfo as any)(message, ...args);
+    }
+
+    /** Logs a warning-level message. */
+    export function warning(message: string, args?: Record<string, any>): void;
+    /** Logs a warning-level message. */
+    export function warning(message: string, ...args: any[]): void;
+    export function warning(message: string, ...args: unknown[]): void {
+        (logger.logWarning as any)(message, ...args);
+    }
+
+    /** Logs an error-level message. */
+    export function error(message: string, args?: Record<string, any>): void;
+    /** Logs an error-level message. */
+    export function error(message: string, ...args: any[]): void;
+    /** Logs an error-level message alongside an Exception/Error instance. */
+    export function error(error: Error, message: string, args?: Record<string, any>): void;
+    /** Logs an error-level message alongside an Exception/Error instance. */
+    export function error(error: Error, message: string, ...args: any[]): void;
+    export function error(...args: unknown[]): void {
+        (logger.logError as any)(...args);
+    }
+
+    /** Logs a fatal-level message. */
+    export function fatal(message: string, args?: Record<string, any>): void;
+    /** Logs a fatal-level message. */
+    export function fatal(message: string, ...args: any[]): void;
+    /** Logs a fatal-level message alongside an Exception/Error instance. */
+    export function fatal(error: Error, message: string, args?: Record<string, any>): void;
+    /** Logs a fatal-level message alongside an Exception/Error instance. */
+    export function fatal(error: Error, message: string, ...args: any[]): void;
+    export function fatal(...args: unknown[]): void {
+        (logger.logFatal as any)(...args);
+    }
+}
+
+/**
+ * Represents a unique string discriminator key used to differentiate multiple implementations
+ * of the same `ServiceType` token in keyed registrations.
+ */
+export type ServiceKey = string;
+
+/**
+ * Defines the lifecycle policy governing how a service is created, cached, and shared within the DI container.
+ * 
+ * - `'singleton'`: Instantiated once per root container. Shared globally across all scopes and singletons.
+ * - `'scoped'`: Instantiated once per `ServiceScope`. Shared locally within the active scope, and invalid to resolve from the root container.
+ * - `'transient'`: Instantiated upon every resolution request. Never cached.
+ */
+export type ServiceLifetime = 'singleton' | 'transient' | 'scoped';
+
+/**
+ * A branded symbol uniquely representing a service contract, preserving compile-time type information.
+ *
+ * @template T The expected type of the resolved service.
+ */
+export type ServiceType<T> = symbol & { readonly __type: T };
+
+export namespace ServiceType {
+    
+    const _metadata: Map<ServiceType<unknown>, Metadata> = new Map();
+
+    /**
+     * Configuration options when declaring a `ServiceType` token.
+     */
+    export type Options = {
+        /** Human-readable display name for diagnostics and logging. */
+        name?: string;
+        /** Detailed description of the service's purpose. */
+        description?: string;
+        /** Architectural module or package that defines this service. */
+        module?: string;
+    };
+    
+    /**
+     * Immutable metadata associated with a `ServiceType` token.
+     */
+    export type Metadata = {
+        readonly typeId: symbol;
+        readonly name?: string;
+        readonly description?: string;
+        readonly module?: string;
+    };
+
+    /**
+     * Creates a strongly-typed `ServiceType` token branded to `TService` and registers its metadata.
+     *
+     * @template TService The contract type resolved by this token.
+     * @param id Unique symbol identifying this service.
+     * @param options Optional metadata (name, description, module, etc.).
+     * @returns The branded `ServiceType<TService>` token.
+     */
+    export function of<TService>(options?: Options): ServiceType<TService> {
+        const type = Symbol(options?.name) as ServiceType<TService>;
+        _metadata.set(type, {
+            typeId: type,
+            name: options?.name,
+            description: options?.description,
+            module: options?.module,
+        });
+        return type;
+    }
+
+    /**
+     * Retrieves the metadata attached to a `ServiceType` token.
+     *
+     * @template TService The service contract type.
+     * @param type The `ServiceType` token to query.
+     * @returns The associated `Metadata` object, or `null` if unconfigured.
+     */
+    export function metadata<TService>(type: ServiceType<TService>): Metadata | null {
+        return _metadata.get(type) ?? null;
+    }
+
+    /**
+     * Returns a readonly map containing all registered `ServiceType` tokens and their metadata.
+     *
+     * @returns Readonly map of tokens to metadata.
+     */
+    export function getAllMetadata(): ReadonlyMap<ServiceType<unknown>, Metadata> {
+        return _metadata;
+    }
+}
+
+/**
+ * Factory function responsible for instantiating a non-keyed service.
+ *
+ * @template T The service interface or class type being produced.
+ * @param sp The active `ServiceProvider` instance used to resolve dependencies.
+ * @returns The instantiated service instance.
+ */
+export type ServiceFactory<T> = (sp: ServiceProvider) => T;
+
+/**
+ * Factory function responsible for instantiating a keyed service.
+ *
+ * @template T The service interface or class type being produced.
+ * @param sp The active `ServiceProvider` instance used to resolve dependencies.
+ * @param key The discriminator key passed during resolution or registration.
+ * @returns The instantiated service instance.
+ */
+export type KeyedServiceFactory<T> = (sp: ServiceProvider, key: ServiceKey) => T;
+
+/**
+ * Represents the configuration and registration blueprint of a service within the container.
+ * 
+ * @template T The service contract type.
+ */
+export type ServiceDescriptor<T> = {
+    /** The token uniquely identifying the service type. */
+    type: ServiceType<T>;
+    /** Optional discriminator key for keyed services, or null for non-keyed default services. */
+    key: ServiceKey | null;
+    /** Cached instance for singletons, or null if uninstantiated / non-singleton. */
+    instance: T | null;
+    /** Lifetime policy governing instantiation and caching. */
+    lifetime: ServiceLifetime;
+    /** Factory responsible for creating instances of the service. */
+    factory: ServiceFactory<T> | KeyedServiceFactory<T>;
+};
+
+export namespace ServiceDescriptor {
+
+    /**
+     * Creates a service descriptor with an explicit lifetime and factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param lifetime The service lifetime ('singleton', 'scoped', or 'transient').
+     * @param factory The factory function to construct the service.
+     * @returns A configured `ServiceDescriptor`.
+     */
+    export function create<TService>(
+        type: ServiceType<TService>,
+        lifetime: ServiceLifetime,
+        factory: ServiceFactory<TService>,
+    ): ServiceDescriptor<TService> {
+        return {
+            type: type,
+            key: null,
+            lifetime: lifetime,
+            factory: factory,
+            instance: null,
+        };
+    }
+
+    /**
+     * Creates a singleton service descriptor with a pre-constructed instance.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param instance The singleton service instance.
+     * @returns A singleton `ServiceDescriptor`.
+     */
+    export function singleton<TService>(
+        type: ServiceType<TService>,
+        instance: TService,
+    ): ServiceDescriptor<TService>;
+
+    /**
+     * Creates a singleton service descriptor with a factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param factory The factory function to construct the singleton.
+     * @returns A singleton `ServiceDescriptor`.
+     */
+    export function singleton<TService>(
+        type: ServiceType<TService>,
+        factory: ServiceFactory<TService>,
+    ): ServiceDescriptor<TService>;
+
+    export function singleton<TService>(
+        type: ServiceType<TService>,
+        instanceOrFactory: TService | ServiceFactory<TService>,
+    ): ServiceDescriptor<TService> {
+        const [factory, instance] = typeof instanceOrFactory === "function"
+            ? [instanceOrFactory, null]
+            : [() => instanceOrFactory, instanceOrFactory];
+        return {
+            type: type,
+            key: null,
+            lifetime: "singleton",
+            factory: factory as ServiceFactory<TService>,
+            instance: instance,
+        };
+    }
+
+    /**
+     * Creates a scoped service descriptor with a factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param factory The factory function to construct the scoped service.
+     * @returns A scoped `ServiceDescriptor`.
+     */
+    export function scoped<TService>(
+        type: ServiceType<TService>,
+        factory: ServiceFactory<TService>,
+    ): ServiceDescriptor<TService> {
+        return {
+            type: type,
+            key: null,
+            lifetime: "scoped",
+            factory: factory,
+            instance: null,
+        };
+    }
+
+    /**
+     * Creates a transient service descriptor with a factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param factory The factory function to construct the transient service.
+     * @returns A transient `ServiceDescriptor`.
+     */
+    export function transient<TService>(
+        type: ServiceType<TService>,
+        factory: ServiceFactory<TService>,
+    ): ServiceDescriptor<TService> {
+        return {
+            type: type,
+            key: null,
+            lifetime: "transient",
+            factory: factory,
+            instance: null,
+        };
+    }
+
+    /**
+     * Creates a keyed service descriptor with an explicit lifetime and keyed factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key identifying this implementation.
+     * @param lifetime The service lifetime ('singleton', 'scoped', or 'transient').
+     * @param factory The factory function to construct the keyed service.
+     * @returns A keyed `ServiceDescriptor`.
+     */
+    export function createKeyed<TService>(
+        type: ServiceType<TService>,
+        key: ServiceKey,
+        lifetime: ServiceLifetime,
+        factory: KeyedServiceFactory<TService>,
+    ): ServiceDescriptor<TService> {
+        return {
+            type: type,
+            key: key,
+            lifetime: lifetime,
+            factory: factory,
+            instance: null,
+        };
+    }
+
+    /**
+     * Creates a keyed singleton service descriptor with a pre-constructed instance.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key identifying this implementation.
+     * @param instance The singleton service instance.
+     * @returns A keyed singleton `ServiceDescriptor`.
+     */
+    export function keyedSingleton<TService>(
+        type: ServiceType<TService>,
+        key: ServiceKey,
+        instance: TService,
+    ): ServiceDescriptor<TService>;
+
+    /**
+     * Creates a keyed singleton service descriptor with a keyed factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key identifying this implementation.
+     * @param factory The factory function to construct the keyed singleton.
+     * @returns A keyed singleton `ServiceDescriptor`.
+     */
+    export function keyedSingleton<TService>(
+        type: ServiceType<TService>,
+        key: ServiceKey,
+        factory: KeyedServiceFactory<TService>,
+    ): ServiceDescriptor<TService>;
+
+    export function keyedSingleton<TService>(
+        type: ServiceType<TService>,
+        key: ServiceKey,
+        instanceOrFactory: TService | KeyedServiceFactory<TService>,
+    ): ServiceDescriptor<TService> {
+        const [factory, instance] = typeof instanceOrFactory === "function"
+            ? [instanceOrFactory, null]
+            : [() => instanceOrFactory, instanceOrFactory];
+        return {
+            type: type,
+            key: key,
+            lifetime: "singleton",
+            factory: factory as KeyedServiceFactory<TService>,
+            instance: instance,
+        };
+    }
+
+    /**
+     * Creates a keyed scoped service descriptor with a keyed factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key identifying this implementation.
+     * @param factory The factory function to construct the keyed scoped service.
+     * @returns A keyed scoped `ServiceDescriptor`.
+     */
+    export function keyedScoped<TService>(
+        type: ServiceType<TService>,
+        key: ServiceKey,
+        factory: KeyedServiceFactory<TService>,
+    ): ServiceDescriptor<TService> {
+        return {
+            type: type,
+            key: key,
+            lifetime: "scoped",
+            factory: factory,
+            instance: null,
+        };
+    }
+
+    /**
+     * Creates a keyed transient service descriptor with a keyed factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key identifying this implementation.
+     * @param factory The factory function to construct the keyed transient service.
+     * @returns A keyed transient `ServiceDescriptor`.
+     */
+    export function keyedTransient<TService>(
+        type: ServiceType<TService>,
+        key: ServiceKey,
+        factory: KeyedServiceFactory<TService>,
+    ): ServiceDescriptor<TService> {
+        return {
+            type: type,
+            key: key,
+            lifetime: "transient",
+            factory: factory,
+            instance: null,
+        };
+    }
+}
+
+/**
+ * Represents an isolated lifetime boundary for scoped services.
+ * 
+ * Implements both synchronous `Disposable` and asynchronous `AsyncDisposable` contracts.
+ * Disposing the scope tears down all instantiated scoped services in reverse resolution order.
+ */
+export type ServiceScope = Disposable & AsyncDisposable & {
+    /**
+     * The scoped `ServiceProvider` instance whose resolutions are isolated to this scope.
+     */
+    readonly provider: ServiceProvider;
+};
+
+export namespace ServiceScope {
+    /**
+     * Built-in token representing the active `ServiceScope`.
+     * Resolves to `null` if queried directly from the root container.
+     */
+    export const Type = ServiceType.of<ServiceScope>({ 
+        name: "ServiceScope", 
+        description: "Current lifetime scope for scoped dependencies", 
+        module: "DependencyInjection" 
+    });
+}
+
+/**
+ * Factory service responsible for spawning new lifetime scopes.
+ * Typically resolved via `ServiceType.ServiceScopeFactory`.
+ */
+export type ServiceScopeFactory = {
+    /**
+     * Creates a new `ServiceScope`.
+     * Scoped services resolved through the returned scope's provider are isolated to this scope.
+     *
+     * @returns A fresh `ServiceScope` instance.
+     */
+    createScope: () => ServiceScope;
+};
+
+export namespace ServiceScopeFactory {
+    /**
+     * Built-in token representing the `ServiceScopeFactory`.
+     */
+    export const Type = ServiceType.of<ServiceScopeFactory>({ 
+        name: "ServiceScopeFactory", 
+        description: "Factory used to create new ServiceScopes", 
+        module: "DependencyInjection" 
+    });
+}
+
+/**
+ * The core service resolution interface responsible for locating and instantiating dependencies.
+ */
+export type ServiceProvider = {
+
+    /**
+     * Resolves all registered implementations of a given service type.
+     * Returns an empty array if no implementations are registered.
+     *
+     * @template T The service contract type.
+     * @param type The service type token.
+     * @returns An array containing all resolved service instances in order of registration.
+     */
+    getAll<T>(type: ServiceType<T>): T[];
+
+    /**
+     * Attempts to resolve a keyed service.
+     *
+     * @template T The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key.
+     * @returns The resolved service instance, or `null` if not registered.
+     */
+    findKeyed<T>(type: ServiceType<T>, key: ServiceKey): T | null;
+
+    /**
+     * Resolves a required keyed service. Throws if not registered.
+     *
+     * @template T The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key.
+     * @returns The resolved service instance.
+     * @throws {Error} If the keyed service is not registered.
+     */
+    getKeyed<T>(type: ServiceType<T>, key: ServiceKey): T;
+
+    /**
+     * Returns a `KeyedServiceProvider` view where all resolutions default to using the specified key.
+     *
+     * @param key The discriminator key to bind to the view.
+     * @returns A keyed service provider view.
+     */
+    withKey(key: ServiceKey): KeyedServiceProvider;
+
+    /**
+     * Attempts to resolve a service. Returns `null` if not registered.
+     *
+     * @template T The service contract type.
+     * @param type The service type token.
+     * @returns The resolved service instance, or `null`.
+     */
+    find<T>(type: ServiceType<T>): T | null;
+
+    /**
+     * Attempts to resolve 2 services simultaneously as a positional tuple.
+     *
+     * @returns A tuple of resolved instances, where missing services are `null`.
+     */
+    find<T1, T2>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>)
+        : [T1 | null, T2 | null];
+
+    /** Attempts to resolve 3 services simultaneously as a positional tuple. */
+    find<T1, T2, T3>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>)
+        : [T1 | null, T2 | null, T3 | null];
+
+    /** Attempts to resolve 4 services simultaneously as a positional tuple. */
+    find<T1, T2, T3, T4>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>)
+        : [T1 | null, T2 | null, T3 | null, T4 | null];
+
+    /** Attempts to resolve 5 services simultaneously as a positional tuple. */
+    find<T1, T2, T3, T4, T5>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>,
+        type5: ServiceType<T5>)
+        : [T1 | null, T2 | null, T3 | null, T4 | null, T5 | null];
+
+    /** Attempts to resolve 6 services simultaneously as a positional tuple. */
+    find<T1, T2, T3, T4, T5, T6>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>,
+        type5: ServiceType<T5>,
+        type6: ServiceType<T6>)
+        : [T1 | null, T2 | null, T3 | null, T4 | null, T5 | null, T6 | null];
+
+    /** Attempts to resolve 7 services simultaneously as a positional tuple. */
+    find<T1, T2, T3, T4, T5, T6, T7>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>,
+        type5: ServiceType<T5>,
+        type6: ServiceType<T6>,
+        type7: ServiceType<T7>)
+        : [T1 | null, T2 | null, T3 | null, T4 | null, T5 | null, T6 | null, T7 | null];
+
+    /** Attempts to resolve 8 services simultaneously as a positional tuple. */
+    find<T1, T2, T3, T4, T5, T6, T7, T8>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>,
+        type5: ServiceType<T5>,
+        type6: ServiceType<T6>,
+        type7: ServiceType<T7>,
+        type8: ServiceType<T8>)
+        : [T1 | null, T2 | null, T3 | null, T4 | null, T5 | null, T6 | null, T7 | null, T8 | null];
+
+    /** Attempts to resolve 9 services simultaneously as a positional tuple. */
+    find<T1, T2, T3, T4, T5, T6, T7, T8, T9>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>,
+        type5: ServiceType<T5>,
+        type6: ServiceType<T6>,
+        type7: ServiceType<T7>,
+        type8: ServiceType<T8>,
+        type9: ServiceType<T9>)
+        : [T1 | null, T2 | null, T3 | null, T4 | null, T5 | null, T6 | null, T7 | null, T8 | null, T9 | null];
+    
+    /**
+     * Resolves a required service. Throws if not registered.
+     *
+     * @template T The service contract type.
+     * @param type The service type token.
+     * @returns The resolved service instance.
+     * @throws {Error} If the service is not registered.
+     */
+    get<T>(type: ServiceType<T>): T;
+
+    /**
+     * Resolves 2 required services simultaneously as a positional tuple.
+     *
+     * @returns A strongly-typed tuple containing both resolved services.
+     * @throws {Error} If any of the services are not registered.
+     */
+    get<T1, T2>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>)
+        : [T1, T2];
+
+    /** Resolves 3 required services simultaneously as a positional tuple. */
+    get<T1, T2, T3>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>)
+        : [T1, T2, T3];
+
+    /** Resolves 4 required services simultaneously as a positional tuple. */
+    get<T1, T2, T3, T4>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>)
+        : [T1, T2, T3, T4];
+
+    /** Resolves 5 required services simultaneously as a positional tuple. */
+    get<T1, T2, T3, T4, T5>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>,
+        type5: ServiceType<T5>)
+        : [T1, T2, T3, T4, T5];
+
+    /** Resolves 6 required services simultaneously as a positional tuple. */
+    get<T1, T2, T3, T4, T5, T6>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>,
+        type5: ServiceType<T5>,
+        type6: ServiceType<T6>)
+        : [T1, T2, T3, T4, T5, T6];
+
+    /** Resolves 7 required services simultaneously as a positional tuple. */
+    get<T1, T2, T3, T4, T5, T6, T7>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>,
+        type5: ServiceType<T5>,
+        type6: ServiceType<T6>,
+        type7: ServiceType<T7>)
+        : [T1, T2, T3, T4, T5, T6, T7];
+
+    /** Resolves 8 required services simultaneously as a positional tuple. */
+    get<T1, T2, T3, T4, T5, T6, T7, T8>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>,
+        type5: ServiceType<T5>,
+        type6: ServiceType<T6>,
+        type7: ServiceType<T7>,
+        type8: ServiceType<T8>)
+        : [T1, T2, T3, T4, T5, T6, T7, T8];
+
+    /** Resolves 9 required services simultaneously as a positional tuple. */
+    get<T1, T2, T3, T4, T5, T6, T7, T8, T9>(
+        type1: ServiceType<T1>,
+        type2: ServiceType<T2>,
+        type3: ServiceType<T3>,
+        type4: ServiceType<T4>,
+        type5: ServiceType<T5>,
+        type6: ServiceType<T6>,
+        type7: ServiceType<T7>,
+        type8: ServiceType<T8>,
+        type9: ServiceType<T9>)
+        : [T1, T2, T3, T4, T5, T6, T7, T8, T9];
+};
+
+/**
+ * A `ServiceProvider` view bound to a specific `ServiceKey`.
+ * Calls to `find` and `get` resolve implementations registered with this key.
+ */
+export type KeyedServiceProvider = {
+
+    /** Resolves all registered implementations matching this key. */
+    getAll<T>(type: ServiceType<T>): T[];
+
+    /** Attempts to resolve a service with the bound key. Returns `null` if not found. */
+    find<T>(type: ServiceType<T>): T | null;
+    find<T1, T2>(type1: ServiceType<T1>, type2: ServiceType<T2>): [T1 | null, T2 | null];
+    find<T1, T2, T3>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>): [T1 | null, T2 | null, T3 | null];
+    find<T1, T2, T3, T4>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>): [T1 | null, T2 | null, T3 | null, T4 | null];
+    find<T1, T2, T3, T4, T5>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>, type5: ServiceType<T5>): [T1 | null, T2 | null, T3 | null, T4 | null, T5 | null];
+    find<T1, T2, T3, T4, T5, T6>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>, type5: ServiceType<T5>, type6: ServiceType<T6>): [T1 | null, T2 | null, T3 | null, T4 | null, T5 | null, T6 | null];
+    find<T1, T2, T3, T4, T5, T6, T7>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>, type5: ServiceType<T5>, type6: ServiceType<T6>, type7: ServiceType<T7>): [T1 | null, T2 | null, T3 | null, T4 | null, T5 | null, T6 | null, T7 | null];
+    find<T1, T2, T3, T4, T5, T6, T7, T8>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>, type5: ServiceType<T5>, type6: ServiceType<T6>, type7: ServiceType<T7>, type8: ServiceType<T8>): [T1 | null, T2 | null, T3 | null, T4 | null, T5 | null, T6 | null, T7 | null, T8 | null];
+    find<T1, T2, T3, T4, T5, T6, T7, T8, T9>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>, type5: ServiceType<T5>, type6: ServiceType<T6>, type7: ServiceType<T7>, type8: ServiceType<T8>, type9: ServiceType<T9>): [T1 | null, T2 | null, T3 | null, T4 | null, T5 | null, T6 | null, T7 | null, T8 | null, T9 | null];
+    
+    /** Resolves a required service with the bound key. Throws if not found. */
+    get<T>(type: ServiceType<T>): T;
+    get<T1, T2>(type1: ServiceType<T1>, type2: ServiceType<T2>): [T1, T2];
+    get<T1, T2, T3>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>): [T1, T2, T3];
+    get<T1, T2, T3, T4>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>): [T1, T2, T3, T4];
+    get<T1, T2, T3, T4, T5>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>, type5: ServiceType<T5>): [T1, T2, T3, T4, T5];
+    get<T1, T2, T3, T4, T5, T6>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>, type5: ServiceType<T5>, type6: ServiceType<T6>): [T1, T2, T3, T4, T5, T6];
+    get<T1, T2, T3, T4, T5, T6, T7>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>, type5: ServiceType<T5>, type6: ServiceType<T6>, type7: ServiceType<T7>): [T1, T2, T3, T4, T5, T6, T7];
+    get<T1, T2, T3, T4, T5, T6, T7, T8>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>, type5: ServiceType<T5>, type6: ServiceType<T6>, type7: ServiceType<T7>, type8: ServiceType<T8>): [T1, T2, T3, T4, T5, T6, T7, T8];
+    get<T1, T2, T3, T4, T5, T6, T7, T8, T9>(type1: ServiceType<T1>, type2: ServiceType<T2>, type3: ServiceType<T3>, type4: ServiceType<T4>, type5: ServiceType<T5>, type6: ServiceType<T6>, type7: ServiceType<T7>, type8: ServiceType<T8>, type9: ServiceType<T9>): [T1, T2, T3, T4, T5, T6, T7, T8, T9];
+};
+
+function formatService(type: ServiceType<any>, key?: ServiceKey | null): string {
+    const meta = ServiceType.metadata(type);
+    const name = meta?.name ?? type.description ?? "UnknownService";
+    const mod = meta?.module ? ` in [${meta.module}]` : "";
+    const keyStr = key ? ` (keyed: '${key}')` : "";
+    return `'${name}'${keyStr}${mod}`;
+}
+
+function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvider {
+
+    function createScope(isRoot: boolean): ServiceScope {
+
+        const _descriptors = descriptors;
+        const _resolutionStack = new Set<string>();
+        const _scopedCache = new Map<ServiceDescriptor<unknown>, unknown>();
+        const _scopedInstances: unknown[] = [];
+
+        let scopeInstance: ServiceScope;
+
+        const _serviceScopeFactoryInstance: ServiceScopeFactory = {
+            createScope: () => createScope(false),
+        };
+
+        function findDescriptor<T>(typeId: symbol, key?: ServiceKey | null): ServiceDescriptor<T> | null {
+            if (key !== undefined && key !== null) {
+                for (let i = _descriptors.length - 1; i >= 0; i--) {
+                    const d = _descriptors[i];
+                    if (d.type === typeId && d.key === key) {
+                        return d as ServiceDescriptor<T>;
+                    }
+                }
+                return null;
+            }
+
+            let fallbackKeyed: ServiceDescriptor<T> | null = null;
+            for (let i = _descriptors.length - 1; i >= 0; i--) {
+                const d = _descriptors[i];
+                if (d.type === typeId) {
+                    if (d.key === null) {
+                        return d as ServiceDescriptor<T>;
+                    }
+                    if (fallbackKeyed === null) {
+                        fallbackKeyed = d as ServiceDescriptor<T>;
+                    }
+                }
+            }
+
+            return fallbackKeyed;
+        }
+
+        function findAllDescriptors<T>(typeId: symbol, key?: ServiceKey | null): ServiceDescriptor<T>[] {
+            const matches: ServiceDescriptor<T>[] = [];
+            for (let i = 0; i < _descriptors.length; i++) {
+                const d = _descriptors[i];
+                if (key !== undefined && key !== null) {
+                    if (d.type === typeId && d.key === key) {
+                        matches.push(d as ServiceDescriptor<T>);
+                    }
+                } else {
+                    if (d.type === typeId) {
+                        matches.push(d as ServiceDescriptor<T>);
+                    }
+                }
+            }
+            return matches;
+        }
+
+        function instantiateDescriptor<T>(descriptor: ServiceDescriptor<T>, currentProvider: ServiceProvider): T {
+            const resolutionKey = descriptor.key !== null 
+                ? `${String(descriptor.type)}#${descriptor.key}` 
+                : String(descriptor.type);
+
+            if (_resolutionStack.has(resolutionKey)) {
+                const chain = Array.from(_resolutionStack).join(' -> ');
+                throw new Error(`Circular dependency detected: ${chain} -> ${resolutionKey}`);
+            }
+
+            function instantiate(trackInScoped: boolean): T {
+                _resolutionStack.add(resolutionKey);
+
+                let created: T;
+                if (descriptor.key === null) {
+                    created = (descriptor.factory as ServiceFactory<T>)(currentProvider);
+                } else {
+                    created = (descriptor.factory as KeyedServiceFactory<T>)(currentProvider, descriptor.key);
+                }
+
+                _resolutionStack.delete(resolutionKey);
+
+                if (trackInScoped) {
+                    _scopedInstances.push(created);
+                }
+
+                return created;
+            }
+
+            if (descriptor.lifetime === "singleton") {
+                if (descriptor.instance !== null) return descriptor.instance;
+                descriptor.instance = instantiate(false);
+                return descriptor.instance;
+            }
+
+            if (descriptor.lifetime === "scoped") {
+                if (isRoot) {
+                    throw new Error(`Cannot resolve scoped service ${formatService(descriptor.type, descriptor.key)} from the root ServiceProvider.`);
+                }
+                if (_scopedCache.has(descriptor as any)) {
+                    return _scopedCache.get(descriptor as any) as T;
+                }
+                const created = instantiate(true);
+                _scopedCache.set(descriptor as any, created);
+                return created;
+            }
+
+            return instantiate(false);
+        }
+
+        function getService<T>(typeId: symbol, currentProvider: ServiceProvider, key?: ServiceKey | null): T | null {
+            if (typeId === ServiceScopeFactory.Type) {
+                return _serviceScopeFactoryInstance as unknown as T;
+            }
+            if (typeId === ServiceScope.Type) {
+                return isRoot ? null : (scopeInstance as unknown as T);
+            }
+            if (typeId === ServiceProvider.Type) {
+                return currentProvider as unknown as T;
+            }
+
+            const descriptor = findDescriptor<T>(typeId, key);
+            if (!descriptor) return null;
+
+            return instantiateDescriptor(descriptor, currentProvider);
+        }
+
+        function getAllServices<T>(typeId: symbol, currentProvider: ServiceProvider, key?: ServiceKey | null): T[] {
+            const matchedDescriptors = findAllDescriptors<T>(typeId, key);
+            return matchedDescriptors.map(d => instantiateDescriptor(d, currentProvider));
+        }
+
+        function createProviderView(fixedKey: ServiceKey | null): ServiceProvider {
+
+            const view: ServiceProvider = {
+
+                find: ((...types: ServiceType<any>[]): any => {
+                    if (types.length === 1) {
+                        return getService(types[0], view, fixedKey);
+                    }
+                    return types.map(t => getService(t, view, fixedKey));
+                }) as any,
+
+                findKeyed: <T>(type: ServiceType<T>, key: ServiceKey): T | null => {
+                    return getService<T>(type, view, key);
+                },
+
+                get: ((...types: ServiceType<any>[]): any => {
+                    const resolveSingle = (t: ServiceType<any>, key: ServiceKey | null) => {
+                        const service = getService(t, view, key);
+                        if (!service) {
+                            throw new Error(`Service ${formatService(t, key)} not registered.`);
+                        }
+                        return service;
+                    };
+
+                    if (types.length === 1) {
+                        return resolveSingle(types[0], fixedKey);
+                    }
+                    return types.map(t => resolveSingle(t, fixedKey));
+                }) as any,
+
+                getKeyed: <T>(type: ServiceType<T>, key: ServiceKey): T => {
+                    const service = getService<T>(type, view, key);
+                    if (!service) {
+                        throw new Error(`Service ${formatService(type, key)} not registered.`);
+                    }
+                    return service;
+                },
+
+                getAll: <T>(type: ServiceType<T>): T[] => {
+                    return getAllServices(type, view, fixedKey);
+                },
+
+                withKey: (key: ServiceKey): KeyedServiceProvider => {
+                    return createProviderView(key);
+                },
+            };
+
+            return view;
+        }
+
+        const provider = createProviderView(null);
+
+        const dispose = () => {
+            for (let i = _scopedInstances.length - 1; i >= 0; i--) {
+                const instance = _scopedInstances[i] as Partial<Disposable>;
+                if (typeof instance?.dispose === 'function') {
+                    instance.dispose();
+                }
+            }
+        };
+
+        const disposeAsync = async () => {
+            for (let i = _scopedInstances.length - 1; i >= 0; i--) {
+                const instance = _scopedInstances[i] as Partial<AsyncDisposable & Disposable>;
+                if (typeof instance?.disposeAsync === 'function') {
+                    await instance.disposeAsync();
+                } else if (typeof instance?.dispose === 'function') {
+                    instance.dispose();
+                }
+            }
+        };
+
+        scopeInstance = { provider, dispose, disposeAsync };
+        return scopeInstance;
+    }
+
+    return createScope(true).provider;
+}
+
+export namespace ServiceProvider {
+    /**
+     * Compiles an array of service descriptors into a root `ServiceProvider`.
+     *
+     * @param descriptors The configured service descriptors.
+     * @returns The root `ServiceProvider` instance.
+     */
+    export const create = createProvider;
+
+    /**
+     * Built-in token representing the active `ServiceProvider`.
+     */
+    export const Type = ServiceType.of<ServiceProvider>({ 
+        name: "ServiceProvider", 
+        description: "The active dependency injection container", 
+        module: "DependencyInjection" 
+    });
+};
+
+/**
+ * Fluent builder used to configure and register service descriptors before compiling a `ServiceProvider`.
+ */
+export type ServiceCollection = {
+
+    /** The list of registered service descriptors configured so far. */
+    descriptors: ServiceDescriptor<unknown>[];
+
+    /**
+     * Compiles the collection of service descriptors into a root `ServiceProvider`.
+     *
+     * @returns A new root `ServiceProvider`.
+     */
+    build: () => ServiceProvider;
+
+    /**
+     * Appends an existing `ServiceDescriptor` to the collection.
+     *
+     * @template TService The service contract type.
+     * @param descriptor The descriptor to register.
+     * @returns The collection builder instance for chaining.
+     */
+    add<TService>(descriptor: ServiceDescriptor<TService>): ServiceCollection;
+
+    /**
+     * Registers a service with an explicit lifetime policy and factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param lifetime The lifetime policy ('singleton', 'scoped', or 'transient').
+     * @param factory The factory function to construct the service.
+     * @returns The collection builder instance for chaining.
+     */
+    add<TService>(type: ServiceType<TService>, lifetime: ServiceLifetime, factory: ServiceFactory<TService>): ServiceCollection;
+
+    /**
+     * Registers a singleton service with a pre-constructed instance.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param instance The singleton instance.
+     * @returns The collection builder instance for chaining.
+     */
+    addSingleton<TService>(type: ServiceType<TService>, instance: TService): ServiceCollection;
+
+    /**
+     * Registers a singleton service with a factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param factory The factory function to construct the singleton.
+     * @returns The collection builder instance for chaining.
+     */
+    addSingleton<TService>(type: ServiceType<TService>, factory: ServiceFactory<TService>): ServiceCollection;
+
+    /**
+     * Registers a scoped service with a factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param factory The factory function to construct the scoped service.
+     * @returns The collection builder instance for chaining.
+     */
+    addScoped<TService>(type: ServiceType<TService>, factory: ServiceFactory<TService>): ServiceCollection;
+
+    /**
+     * Registers a transient service with a factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param factory The factory function to construct the transient service.
+     * @returns The collection builder instance for chaining.
+     */
+    addTransient<TService>(type: ServiceType<TService>, factory: ServiceFactory<TService>): ServiceCollection;
+
+    /**
+     * Registers a keyed service with an explicit lifetime policy and keyed factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key identifying this implementation.
+     * @param lifetime The lifetime policy ('singleton', 'scoped', or 'transient').
+     * @param factory The factory function to construct the keyed service.
+     * @returns The collection builder instance for chaining.
+     */
+    addKeyed<TService>(type: ServiceType<TService>, key: ServiceKey, lifetime: ServiceLifetime, factory: KeyedServiceFactory<TService>): ServiceCollection;
+
+    /**
+     * Registers a keyed singleton service with a pre-constructed instance.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key identifying this implementation.
+     * @param instance The singleton instance.
+     * @returns The collection builder instance for chaining.
+     */
+    addKeyedSingleton<TService>(type: ServiceType<TService>, key: ServiceKey, instance: TService): ServiceCollection;
+
+    /**
+     * Registers a keyed singleton service with a keyed factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key identifying this implementation.
+     * @param factory The factory function to construct the keyed singleton.
+     * @returns The collection builder instance for chaining.
+     */
+    addKeyedSingleton<TService>(type: ServiceType<TService>, key: ServiceKey, factory: KeyedServiceFactory<TService>): ServiceCollection;
+
+    /**
+     * Registers a keyed scoped service with a keyed factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key identifying this implementation.
+     * @param factory The factory function to construct the keyed scoped service.
+     * @returns The collection builder instance for chaining.
+     */
+    addKeyedScoped<TService>(type: ServiceType<TService>, key: ServiceKey, factory: KeyedServiceFactory<TService>): ServiceCollection;
+
+    /**
+     * Registers a keyed transient service with a keyed factory function.
+     *
+     * @template TService The service contract type.
+     * @param type The service type token.
+     * @param key The discriminator key identifying this implementation.
+     * @param factory The factory function to construct the keyed transient service.
+     * @returns The collection builder instance for chaining.
+     */
+    addKeyedTransient<TService>(type: ServiceType<TService>, key: ServiceKey, factory: KeyedServiceFactory<TService>): ServiceCollection;
+};
+
+function createCollection(): ServiceCollection {
+
+    const _descriptors: ServiceDescriptor<unknown>[] = [];
+
+    function addInternal(descriptorOrType: any, lifetime: any, factory: any) {
+        if (typeof descriptorOrType === "symbol") {
+            _descriptors.push(ServiceDescriptor.create(descriptorOrType as ServiceType<unknown>, lifetime, factory));
+        }
+        else {
+            _descriptors.push(descriptorOrType);
+        }
+        return builder;
+    };
+
+    const builder: ServiceCollection = {
+        descriptors: _descriptors,
+
+        add: addInternal as any,
+
+        addSingleton(type, instanceOrFactory) {
+            _descriptors.push(ServiceDescriptor.singleton(type, instanceOrFactory));
+            return this;
+        },
+
+        addScoped(type, factory) {
+            _descriptors.push(ServiceDescriptor.scoped(type, factory));
+            return this;
+        },
+
+        addTransient(type, factory) {
+            _descriptors.push(ServiceDescriptor.transient(type, factory));
+            return this;
+        },
+
+        addKeyed(type, key, lifetime, factory) {
+            _descriptors.push(ServiceDescriptor.createKeyed(type, key, lifetime, factory));
+            return this;
+        },
+
+        addKeyedSingleton(type, key, instanceOrFactory) {
+            _descriptors.push(ServiceDescriptor.keyedSingleton(type, key, instanceOrFactory));
+            return this;
+        },
+
+        addKeyedScoped(type, key, factory) {
+            _descriptors.push(ServiceDescriptor.keyedScoped(type, key, factory));
+            return this;
+        },
+
+        addKeyedTransient(type, key, factory) {
+            _descriptors.push(ServiceDescriptor.keyedTransient(type, key, factory));
+            return this;
+        },
+
+        build: () => ServiceProvider.create(_descriptors),
+    };
+
+    return builder as ServiceCollection;
+}
+
+export namespace ServiceCollection {
+    /**
+     * Creates a new, empty `ServiceCollection` to begin configuring service registrations.
+     *
+     * @returns An empty `ServiceCollection` instance.
+     */
+    export const create = createCollection;
+}
+
+export type Validation<T> = (entry: T, context?: Validation.Context) => Validation.Result;
+
+export namespace Validation {
+
+    export type ErrorLike = string | ErrorDefinition | Error;
+
+    export type ErrorDefinition = {
+        message: string;
+        property?: string;
+        code?: string;
+        attempted?: any;
+        state?: any;
+        severity?: Severity;
+    }
+
+    export type Error = {
+        /** The error message */
+        readonly message: string;
+        /** The name of the property */
+        readonly property?: string;
+        /** The property value that caused the failure */
+        readonly attempted?: unknown;
+        /** Custom state associated with the failure */
+        readonly state?: unknown;
+        /** Custom severity level associated with the failure */
+        readonly severity: Severity;
+        /** The code that uniquely identifies the error type */
+        readonly code?: string;
+    }
+
+    export type Result = {
+        readonly errors: Error[];
+        readonly isValid: boolean;
+    }
+
+    export type Severity = "error" | "warning" | "info";
+
+    export type MessageFormatter = (error: Error) => string | void;
+    export type ErrorInterceptor = (error: Error) => Error | void;
+    export type ResultInterceptor = (error: Result) => Result | void;
+
+    export type Unsubscriber = () => void;
+
+    /**
+     * The pipeline should always be 'message formatter' -> 'error interceptor' -> 'result interceptor'
+     */
+    export type Context = {
+
+        failure(error: ErrorLike, ...errors: ErrorLike[]): Result;
+        failure(errors: ErrorLike[]): Result;
+
+        /** User defined state to allow identifying and managing multiple contexts */
+        readonly state: unknown;
+
+        readonly addFormatter: (formatter: MessageFormatter) => Unsubscriber;
+        readonly addErrorInterceptor: (interceptor: ErrorInterceptor) => Unsubscriber;
+        readonly addResultInterceptor: (interceptor: ResultInterceptor) => Unsubscriber;
+
+        readonly messageFor: (error: Error) => string;
+        readonly errorFor: (error: Error) => Error;
+        readonly resultFor: (error: Result) => Result;
+
+        readonly success: () => Result;
+        readonly error: (def: ErrorDefinition | string) => Error
+    }
+
+    export type GlobalContext = Validation.Context & {
+        createContext: (state: unknown) => Validation.Context;
+    };
+}
+
+const createContext = (state: unknown): Validation.Context => {
+
+    const _formatters: Set<Validation.MessageFormatter> = new Set();
+    const _errorInterceptors: Set<Validation.ErrorInterceptor> = new Set();
+    const _resultInterceptors: Set<Validation.ResultInterceptor> = new Set();
+
+    function addFormatter(formatter: Validation.MessageFormatter): Validation.Unsubscriber {
+        _formatters.add(formatter);
+        return () => _formatters.delete(formatter);
+    }
+    function addErrorInterceptor(interceptor: Validation.ErrorInterceptor): Validation.Unsubscriber {
+        _errorInterceptors.add(interceptor);
+        return () => _errorInterceptors.delete(interceptor);
+    }
+    function addResultInterceptor(interceptor: Validation.ResultInterceptor): Validation.Unsubscriber {
+        _resultInterceptors.add(interceptor);
+        return () => _resultInterceptors.delete(interceptor);
+    }
+
+    function messageFor(error: Validation.Error): string {
+        for (const formatter of _formatters) {
+            const msg = formatter(error);
+            if (msg !== undefined && msg !== null) {
+                return msg;
+            }
+        }
+        return error.message;
+    }
+    function errorFor(error: Validation.Error): Validation.Error {
+        for (const interceptor of _errorInterceptors) {
+            const intercepted = interceptor(error);
+            if (intercepted !== undefined && intercepted !== null) {
+                return intercepted;
+            }
+        }
+        return error;
+    }
+    function resultFor(result: Validation.Result): Validation.Result {
+        for (const interceptor of _resultInterceptors) {
+            const intercepted = interceptor(result);
+            if (intercepted !== undefined && intercepted !== null) {
+                return intercepted;
+            }
+        }
+        return result;
+    }
+
+    function createResult(errors: Validation.Error[]): Validation.Result {
+        return resultFor({
+            errors,
+            get isValid() { return errors.length === 0; }
+        });
+    }
+
+    function createFailure(error: Validation.ErrorLike | Validation.ErrorLike[], ...errors: Validation.ErrorLike[]): Validation.Result {
+
+        const allErrors: Validation.ErrorLike[] = [];
+
+        if (Array.isArray(error)) {
+            // TODO: Verify this constraint
+            if (error.length === 0) {
+                throw new Error("Cannot create a failed validation result without errors");
+            }
+            allErrors.push(...error);
+        }
+        else {
+            allErrors.push(error);
+        }
+
+        allErrors.push(...errors);
+
+        return createResult(allErrors.map(createError));
+    }
+
+    function createSuccess(): Validation.Result {
+        return createResult([]);
+    };
+
+    function createError(def: Validation.ErrorLike): Validation.Error {
+        const base: Validation.ErrorDefinition = {
+            message: "",
+            severity: "error",
+        };
+        if (typeof def === 'string') {
+            base.message = def;
+        }
+        else {
+            base.message = def.message;
+            base.property = def.property;
+            base.attempted = def.attempted;
+            base.state = def.state;
+            base.code = def.code;
+            base.severity = def.severity ?? base.severity;
+        }
+        base.message = messageFor(base as Validation.Error);
+        return errorFor(base as Validation.Error);
+    };
+
+    return {
+
+        state,
+
+        addFormatter,
+        addErrorInterceptor,
+        addResultInterceptor,
+
+        messageFor,
+        errorFor,
+        resultFor,
+
+        failure: createFailure,
+        success: createSuccess,
+        error: createError,
+
+    };
+}
+
+/** 
+ * A global `Validation.Context`.
+ * Used as fallback when no other is specified at the Validation<T> level.
+ * Exposes a `createContext` method to create custom ones with a unique state as identifier.
+ */
+export const Validation: Validation.GlobalContext = {
+    ...createContext(undefined),
+    createContext,
+} as const;
+
+export function all<T>(...validators: Validation<T>[]): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const errors: Validation.Error[] = [];
+
+        for (const validate of validators) {
+            const result = validate(entry, ctx);
+            if (!result.isValid) {
+                errors.push(...result.errors);
+            }
+        }
+
+        if (errors.length > 0) {
+            return ctx.failure(errors);
+        }
+        return ctx.success();
+    };
+}
+
+const EMAIL_REGEX = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/i;
+export const EMAIL_VALIDATION_ERROR_CODE = "VALIDATION_EMAIL";
+
+export function email(): Validation<string> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        if (EMAIL_REGEX.test(entry)) {
+            return ctx.success();
+        }
+
+        return ctx.failure({
+            message: "", // TODO: Create a default message
+            attempted: entry,
+            code: EMAIL_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+export function field<T extends object, K extends keyof T>(field: K, validator: Validation<T[K]>): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const propertyValue = entry[field];
+        const result = validator(propertyValue, ctx);
+
+        if (result.isValid) {
+            return result;
+        }
+
+        // Map errors to build the path chain (e.g., "parent.child.grandchild")
+        const mappedErrors = result.errors.map(err => ({
+            ...err,
+            property: err.property ? `${String(field)}.${err.property}` : String(field),
+            attempted: err.attempted !== undefined ? err.attempted : propertyValue,
+        }));
+
+        return ctx.failure(mappedErrors);
+    };
+}
+
+type ErrorPredicate = (value: Validation.Error, index?: number, array?: Validation.Error[]) => boolean;
+
+export function filter<T>(predicate: ErrorPredicate, ...validators: Validation<T>[]): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const errors: Validation.Error[] = [];
+
+        for (const validate of validators) {
+            const result = validate(entry, ctx);
+            if (!result.isValid) {
+                const filteredErrors = result.errors.filter(predicate);
+                errors.push(...filteredErrors);
+            }
+        }
+
+        if (errors.length > 0) {
+            return ctx.failure(errors);
+        }
+        return ctx.success();
+    };
+}
+
+export const first = <T>(...validations: Validation<T>[]): Validation<T> => (entry, entryContext) => {
+
+    const ctx = entryContext ?? Validation;
+
+    if (entry === null || entry === undefined) {
+        return ctx.success();
+    }
+
+    for (const validate of validations) {
+        const result = validate(entry, ctx);
+        if (!result.isValid) {
+            return ctx.failure(result.errors[0]);
+        }
+    }
+
+    return ctx.success();
+};
+
+export function forEach<T>(validator: Validation<T>): Validation<T[]> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined || !Array.isArray(entry)) {
+            return ctx.success();
+        }
+
+        const errors: Validation.ErrorLike[] = [];
+
+        entry.forEach((item, index) => {
+            const result = validator(item, ctx);
+
+            if (!result.isValid) {
+
+                // Map the errors to inject the array index into the property path
+                const mappedErrors = result.errors.map(err => ({
+                    ...err,
+                    property: err.property ? `[${index}].${err.property}` : `[${index}]`,
+                    attempted: err.attempted !== undefined ? err.attempted : item,
+                }));
+
+                errors.push(...mappedErrors);
+            }
+        });
+
+        if (errors.length > 0) {
+            return ctx.failure(errors);
+        }
+        return ctx.success();
+    };
+}
+
+type InRangeDefinition = {
+    min?: number,
+    max?: number,
+}
+
+export const IN_RANGE_VALIDATION_ERROR_CODE = "VALIDATION_IN_RANGE";
+
+export function inRange({ min, max }: InRangeDefinition): Validation<number> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined || Number.isNaN(entry)) {
+            return ctx.success();
+        }
+
+        const tooSmall = min !== undefined && entry < min;
+        const tooLarge = max !== undefined && entry > max;
+
+        if (!tooSmall && !tooLarge) {
+            return ctx.success();
+        }
+
+        let defaultMsg = "Valor fora do limite permitido.";
+        if (min !== undefined && max !== undefined) {
+            defaultMsg = `O valor deve estar entre ${min} e ${max}.`;
+        } else if (min !== undefined) {
+            defaultMsg = `O valor deve ser no mínimo ${min}.`;
+        } else if (max !== undefined) {
+            defaultMsg = `O valor deve ser no máximo ${max}.`;
+        }
+
+        return ctx.failure({
+            message: defaultMsg, // TODO: default message
+            attempted: entry,
+            code: IN_RANGE_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}$/;
+const IPV6_REGEX = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(([0-9a-fA-F]{1,4}:){1,7}:)|(([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4})|(([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2})|(([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3})|(([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4})|(([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5})|([0-9a-fA-F]{1,4}:)((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
+
+export const IP_ADDRESS_VALIDATION_ERROR_CODE = "VALIDATION_IP_ADDRESS"
+
+export function ipAddress(): Validation<string> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        if (IPV4_REGEX.test(entry) || IPV6_REGEX.test(entry)) {
+            return ctx.success();
+        }
+
+        return ctx.failure({
+            message: "", // TODO: default message
+            attempted: entry,
+            code: IP_ADDRESS_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+type LengthDefinition = {
+    min?: number,
+    max?: number,
+}
+
+export const LENGTH_VALIDATION_ERROR_CODE = "VALIDATION_LENGTH";
+
+export function length<T extends string | unknown[] | undefined | null>({ min, max }: LengthDefinition): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const len = entry.length;
+        const tooShort = min !== undefined && len < min;
+        const tooLong = max !== undefined && len > max;
+
+        if (!tooShort && !tooLong) {
+            return ctx.success();
+        }
+
+        // Construct a sensible default message based on provided arguments
+        let defaultMsg = "Tamanho inválido.";
+        if (min !== undefined && max !== undefined) {
+            defaultMsg = `O tamanho deve estar entre ${min} e ${max}.`;
+        } else if (min !== undefined) {
+            defaultMsg = `O tamanho mínimo é ${min}.`;
+        } else if (max !== undefined) {
+            defaultMsg = `O tamanho máximo é ${max}.`;
+        }
+
+        return ctx.failure({
+            message: defaultMsg,
+            attempted: entry,
+            code: LENGTH_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+export const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
+
+export function noneOf<T>(forbiddenValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const isForbidden = comparer
+            ? forbiddenValues.some(t => comparer(entry, t))
+            : forbiddenValues.includes(entry);
+
+        if (!isForbidden) {
+            return ctx.success();
+        }
+
+        const defaultMsg = `O valor não pode ser um dos seguintes: ${forbiddenValues.join(", ")}.`;
+
+        return ctx.failure({
+            message: defaultMsg,
+            attempted: entry,
+            code: NONE_OF_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+export const NOT_EMTPY_VALIDATION_ERROR_CODE = "VALIDATION_NOT_EMPTY";
+
+export function notEmpty<T extends string | unknown[]>(): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        let isEmpty = false;
+
+        if (typeof entry === "string") {
+            isEmpty = entry.trim() === "";
+        } else if (Array.isArray(entry)) {
+            isEmpty = entry.length === 0;
+        }
+
+        if (!isEmpty) {
+            return ctx.success();
+        }
+
+        return ctx.failure({
+            message: "", // TODO: default message
+            attempted: entry,
+            code: NOT_EMTPY_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+export const ONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_ONE_OF";
+
+export function oneOf<T>(allowedValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const isAllowed = comparer
+            ? allowedValues.some(t => comparer(entry, t))
+            : allowedValues.includes(entry);
+
+        if (isAllowed) {
+            return ctx.success();
+        }
+
+        const defaultMsg = `O valor deve ser um dos seguintes: ${allowedValues.join(", ")}.`;
+
+        return ctx.failure({
+            message: defaultMsg,
+            attempted: entry,
+            code: ONE_OF_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+export const REQUIRED_VALIDATION_ERROR_CODE = "VALIDATION_REQUIRED";
+
+export const required = <T>(): Validation<T> => (entry, entryContext) => {
+
+    const ctx = entryContext ?? Validation;
+
+    if (entry !== null && entry !== undefined) {
+        return ctx.success();
+    }
+    
+    return ctx.failure({
+        message: "", // TODO: default message
+        attempted: entry,
+        code: REQUIRED_VALIDATION_ERROR_CODE,
+    });
+};
+
+export function select<T, V>(
+    accessor: (entry: T) => V, 
+    validator: Validation<V>,
+    /** Optional pathing as the 'property' identifier */
+    pathName?: string
+): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const selectedValue = accessor(entry);
+        const result = validator(selectedValue, ctx);
+
+        if (result.isValid) {
+            return result;
+        }
+
+        // Map errors using the provided pathName
+        const errors = result.errors.map(err => ({
+            ...err,
+            property: pathName ? err.property ? `${pathName}.${err.property}` : pathName : undefined,
+            attempted: err.attempted !== undefined ? err.attempted : selectedValue,
+        }));
+
+        return ctx.failure(errors);
+    };
+}
+
+type ValidatorComplement = {
+    readonly CODE: string;
+}
+
+function withCode<T extends Function>(
+    validator: T, 
+    code: string
+): T & ValidatorComplement {
+    return Object.defineProperty(validator, 'CODE', {
+        value: code,
+        writable: false,
+        enumerable: true
+    }) as T & ValidatorComplement;
+}
+
+export type Validate = never;
+
+export const Validate = {
+    email: withCode(email, EMAIL_VALIDATION_ERROR_CODE),
+    inRange: withCode(inRange, IN_RANGE_VALIDATION_ERROR_CODE),
+    ipAddress: withCode(ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE),
+    length: withCode(length, LENGTH_VALIDATION_ERROR_CODE),
+    noneOf: withCode(noneOf, NONE_OF_VALIDATION_ERROR_CODE),
+    notEmpty: withCode(notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE),
+    oneOf: withCode(oneOf, ONE_OF_VALIDATION_ERROR_CODE),
+    required: withCode(required, REQUIRED_VALIDATION_ERROR_CODE),
+
+    all,
+    filter,
+    first,
+    forEach,
+    field,
+    select,
+} as const;

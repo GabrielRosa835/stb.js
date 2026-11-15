@@ -1,0 +1,53 @@
+import { Bundler, type BundleDefinition, type BundleResult } from "./Bundler";
+import { aspectsBundle } from "./aspects";
+import { loggingBundle } from "./logging";
+import { resultsBundle } from "./results";
+import { servicesBundle } from "./services";
+import { validationBundle } from "./validation";
+
+export const stbBundle: BundleDefinition = {
+    name: "stb",
+    dependencies: [],
+    files: [
+        // 1. Foundational & Lightweight Submodules
+        "lib/common/EqualityComparer.ts",
+        "lib/common/NonEmptyArray.ts",
+        "lib/common/Serializable.ts",
+        "lib/disposing/Disposable.ts",
+        "lib/disposing/AsyncDisposable.ts",
+        "lib/disposing/Dispose.ts",
+        "lib/enum/Enums.ts",
+        "lib/time/Time.ts",
+        "lib/toggle/Toggle.ts",
+        "lib/assertions/asserts.ts",
+        "lib/assertions/Check.ts",
+        "lib/assertions/Assert.ts",
+        "lib/observer/Observer.ts",
+        "lib/serialization/Serialize.ts",
+
+        // 2. Results & Aspects Submodules
+        ...resultsBundle.files,
+        ...aspectsBundle.files,
+
+        // 3. Infrastructure & Service Submodules
+        "lib/http/HttpClient.ts",
+        "lib/identity/IdentityService.ts",
+        "lib/localStorage/LocalStorageService.ts",
+        "lib/resources/ResourceManager.ts",
+        "lib/settings/SettingsManager.ts",
+        "lib/settings/StaticFetchSource.ts",
+
+        // 4. Logging, Services (DI), & Validation Submodules
+        ...loggingBundle.files,
+        ...servicesBundle.files,
+        ...validationBundle.files,
+    ],
+};
+
+export function buildStb(outDir?: string): BundleResult {
+    return Bundler.build(outDir ? { ...stbBundle, outDir } : stbBundle);
+}
+
+if (import.meta.main) {
+    buildStb();
+}

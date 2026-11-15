@@ -150,7 +150,7 @@ export class Time {
      * @param milliseconds Quantidade de milissegundos (padrão: 0).
      * @returns Uma nova instância de `Time`.
      */
-    static from(hours: number, minutes: number = 0, seconds: number = 0, milliseconds: number = 0): Time {
+    static create(hours: number, minutes: number = 0, seconds: number = 0, milliseconds: number = 0): Time {
         const total = (hours * HOURS_TO_MILLIS) +
             (minutes * MINS_TO_MILLIS) +
             (seconds * SECS_TO_MILLIS) +
@@ -173,7 +173,7 @@ export class Time {
      * @returns Uma nova instância de `Time`
      */
     static of(date: Date): Time {
-        return Time.from(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+        return Time.create(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
     }
 
     /**
@@ -203,7 +203,7 @@ export class Time {
             milliseconds = Math.round(parseFloat(`0.${secondsParts[1]}`) * 1000);
         }
 
-        return Time.from(hours, minutes, seconds, milliseconds);
+        return Time.create(hours, minutes, seconds, milliseconds);
     }
 
     /**
@@ -214,8 +214,8 @@ export class Time {
      * @returns Lista de instâncias de `Time`
      */
     static sequence(step: Time, min?: Time, max?: Time): Time[] {
-        const start = min ?? Time.from(0, 0);
-        const end = max ?? Time.from(23, 59, 59);
+        const start = min ?? Time.create(0, 0);
+        const end = max ?? Time.create(23, 59, 59);
         const tempValues: Time[] = [];
         let current: Time = Time.clone(start);
         while (current.compareTo(end) !== 1) {
