@@ -13,6 +13,7 @@ export * from "./results";
 export * from "./serialization";
 export * from "./services";
 export * from "./settings";
+export * from "./string-builder";
 export * from "./time";
 export * from "./toggle";
 export * from "./validation";

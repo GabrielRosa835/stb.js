@@ -24,6 +24,14 @@ export const stbBundle: BundleDefinition = {
         "lib/assertions/Assert.ts",
         "lib/observer/Observer.ts",
         "lib/serialization/Serialize.ts",
+        "lib/string-builder/StringBuilderBufferType.ts",
+        "lib/string-builder/StringBuilderOptions.ts",
+        "lib/string-builder/DefaultStringBuffer.ts",
+        "lib/string-builder/ArrayStringBuffer.ts",
+        "lib/string-builder/Uint8StringBuffer.ts",
+        "lib/string-builder/Uint16StringBuffer.ts",
+        "lib/string-builder/StringBuffer.ts",
+        "lib/string-builder/StringBuilder.ts",
 
         // 2. Results & Aspects Submodules
         ...resultsBundle.files,

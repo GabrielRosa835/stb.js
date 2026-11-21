@@ -387,7 +387,7 @@ export class Time {
      * @param milliseconds Quantidade de milissegundos (padrão: 0).
      * @returns Uma nova instância de `Time`.
      */
-    static from(hours: number, minutes: number = 0, seconds: number = 0, milliseconds: number = 0): Time {
+    static create(hours: number, minutes: number = 0, seconds: number = 0, milliseconds: number = 0): Time {
         const total = (hours * HOURS_TO_MILLIS) +
             (minutes * MINS_TO_MILLIS) +
             (seconds * SECS_TO_MILLIS) +
@@ -410,7 +410,7 @@ export class Time {
      * @returns Uma nova instância de `Time`
      */
     static of(date: Date): Time {
-        return Time.from(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+        return Time.create(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
     }
 
     /**
@@ -440,7 +440,7 @@ export class Time {
             milliseconds = Math.round(parseFloat(`0.${secondsParts[1]}`) * 1000);
         }
 
-        return Time.from(hours, minutes, seconds, milliseconds);
+        return Time.create(hours, minutes, seconds, milliseconds);
     }
 
     /**
@@ -451,8 +451,8 @@ export class Time {
      * @returns Lista de instâncias de `Time`
      */
     static sequence(step: Time, min?: Time, max?: Time): Time[] {
-        const start = min ?? Time.from(0, 0);
-        const end = max ?? Time.from(23, 59, 59);
+        const start = min ?? Time.create(0, 0);
+        const end = max ?? Time.create(23, 59, 59);
         const tempValues: Time[] = [];
         let current: Time = Time.clone(start);
         while (current.compareTo(end) !== 1) {
@@ -1022,6 +1022,716 @@ export namespace Serialize {
             return result;
         },
     }
+}
+
+/**
+ * Supported backing storage strategies for {@link StringBuilder}.
+ *
+ * - `"default"`: Single `string` with `+=` concatenation (fastest for small-to-medium builds via engine ConsStrings/ropes).
+ * - `"array"`: `string[]` buffer joined once on `toString()` (ideal for very large builds with many appends).
+ * - `"uint8"`: Growable `Uint8Array` storing UTF-8 bytes via `TextEncoder`/`TextDecoder`.
+ * - `"uint16"`: Growable `Uint16Array` storing UTF-16 code units with in-place `copyWithin` edits.
+ */
+
+export type StringBuilderBufferType = "default" | "array" | "uint8" | "uint16";
+
+/**
+ * Configuration options for constructing a {@link StringBuilder}.
+ */
+
+export type StringBuilderOptions = {
+    /**
+     * Initial buffer capacity (in bytes for `"uint8"`, UTF-16 code units for `"uint16"`).
+     * Ignored when `implementation` is `"default"` or `"array"`. Defaults to `1024`.
+     */
+    initialCapacity?: number;
+    /** Underlying storage strategy. Defaults to `"default"`. */
+    bufferType?: StringBuilderBufferType;
+    /** Line terminator appended by `appendLine()`. Defaults to `"\n"`. */
+    newLine?: string;
+};
+
+export type DefaultStringBuffer = StringBuffer;
+
+export function DefaultStringBuffer(): DefaultStringBuffer
+{
+    let _inner: string = "";
+
+    function append(value: string): void
+    {
+        if (value.length > 0)
+        {
+            _inner += value;
+        }
+    }
+
+    function insert(index: number, value: string): void
+    {
+        _inner = _inner.slice(0, index) + value + _inner.slice(index);
+    };
+
+    function remove(startIndex: number, length: number): void
+    {
+        _inner = _inner.slice(0, startIndex) + _inner.slice(startIndex + length);
+    };
+
+    function clear(): void
+    {
+        _inner = "";
+    };
+
+    function charAt(index: number): string
+    {
+        return _inner.charAt(index);
+    }
+
+    function toString(startIndex?: number, length?: number): string
+    {
+        return StringBuffer.sliceRange(_inner, startIndex, length);
+    }
+
+    return {
+        get length() { return _inner.length; },
+        get capacity() { return _inner.length; },
+        append,
+        charAt,
+        clear,
+        toString,
+        insert,
+        remove
+    };
+}
+
+export type ArrayStringBuffer = StringBuffer;
+
+export function ArrayStringBuffer(): ArrayStringBuffer
+{
+    const _buffer: string[] = [];
+    let _length: number = 0;
+
+    function append(value: string): void
+    {
+        if (value.length > 0)
+        {
+            _buffer.push(value);
+            _length += value.length;
+        }
+    }
+
+    function clear(): void
+    {
+        _buffer.length = 0;
+        _length = 0;
+    }
+
+    function charAt(index: number): string
+    {
+        if (index < 0 || index >= _length)
+        {
+            return "";
+        }
+        let offset = 0;
+        for (let i = 0; i < _buffer.length; i++)
+        {
+            const chunk = _buffer[i];
+            if (index < offset + chunk.length)
+            {
+                return chunk.charAt(index - offset);
+            }
+            offset += chunk.length;
+        }
+        return "";
+    }
+
+    function toString(startIndex?: number, length?: number): string
+    {
+        const joined = _buffer.join("");
+        return StringBuffer.sliceRange(joined, startIndex, length);
+    }
+
+    return {
+        get length() { return _length; },
+        get capacity() { return _length; },
+        append,
+        clear,
+        charAt,
+        toString,
+    };
+}
+
+const sharedTextEncoder = new TextEncoder();
+const sharedTextDecoder = new TextDecoder();
+
+export type Uint8StringBuffer = StringBuffer;
+
+export function Uint8StringBuffer(initialCapacity: number): Uint8StringBuffer
+{
+    let _buffer = new Uint8Array(initialCapacity);
+    let _bytePosition: number = 0;
+    let _length: number = 0;
+
+    function ensureCapacity(requiredBytes: number): void
+    {
+        if (requiredBytes <= _buffer.length)
+        {
+            return;
+        }
+        const nextCapacity = Math.max(_buffer.length * 2, requiredBytes);
+        const nextBuffer = new Uint8Array(nextCapacity);
+        nextBuffer.set(_buffer.subarray(0, _bytePosition));
+        _buffer = nextBuffer;
+    }
+
+    function append(value: string): void
+    {
+        if (value.length === 0)
+        {
+            return;
+        }
+        // Any UTF-16 code unit encodes to at most 3 UTF-8 bytes (surrogate pairs: 2 units -> 4 bytes <= 6).
+        ensureCapacity(_bytePosition + value.length * 3);
+        const { written } = sharedTextEncoder.encodeInto(value, _buffer.subarray(_bytePosition));
+        _bytePosition += written;
+        _length += value.length;
+    }
+
+    function clear(): void
+    {
+        _bytePosition = 0;
+        _length = 0;
+    }
+
+    function charAt(index: number): string
+    {
+        if (index < 0 || index >= _length)
+        {
+            return "";
+        }
+        return toString().charAt(index);
+    }
+
+    function toString(startIndex?: number, length?: number): string
+    {
+        if (_bytePosition === 0)
+        {
+            return "";
+        }
+        const decoded = sharedTextDecoder.decode(_buffer.subarray(0, _bytePosition));
+        return StringBuffer.sliceRange(decoded, startIndex, length);
+    }
+
+    return {
+        get length() { return _length; },
+        get capacity() { return _buffer.length; },
+        append,
+        clear,
+        charAt,
+        toString,
+    };
+}
+
+const STRING_BUILDER_CHUNK_SIZE = 16384;
+
+export type Uint16StringBuffer = StringBuffer;
+
+export function Uint16StringBuffer(initialCapacity: number): Uint16StringBuffer
+{
+    let _buffer = new Uint16Array(initialCapacity);
+    let _position: number = 0;
+
+    function ensureCapacity(requiredUnits: number): void
+    {
+        if (requiredUnits <= _buffer.length)
+        {
+            return;
+        }
+        const nextCapacity = Math.max(_buffer.length * 2, requiredUnits);
+        const nextBuffer = new Uint16Array(nextCapacity);
+        nextBuffer.set(_buffer.subarray(0, _position));
+        _buffer = nextBuffer;
+    }
+
+    function append(value: string): void
+    {
+        if (value.length === 0)
+        {
+            return;
+        }
+        ensureCapacity(_position + value.length);
+        for (let i = 0; i < value.length; i++)
+        {
+            _buffer[_position++] = value.charCodeAt(i);
+        }
+    }
+
+    function insert(index: number, value: string): void
+    {
+        if (value.length === 0)
+        {
+            return;
+        }
+        ensureCapacity(_position + value.length);
+        _buffer.copyWithin(index + value.length, index, _position);
+        for (let i = 0; i < value.length; i++)
+        {
+            _buffer[index + i] = value.charCodeAt(i);
+        }
+        _position += value.length;
+    }
+
+    function remove(startIndex: number, length: number): void
+    {
+        if (length === 0)
+        {
+            return;
+        }
+        _buffer.copyWithin(startIndex, startIndex + length, _position);
+        _position -= length;
+    }
+
+    function clear(): void
+    {
+        _position = 0;
+    }
+
+    function charAt(index: number): string
+    {
+        if (index < 0 || index >= _position)
+        {
+            return "";
+        }
+        return String.fromCharCode(_buffer[index]);
+    }
+
+    function toString(startIndex: number = 0, length: number = _position - startIndex): string
+    {
+        if (length === 0)
+        {
+            return "";
+        }
+        const end = startIndex + length;
+        if (length <= STRING_BUILDER_CHUNK_SIZE)
+        {
+            return String.fromCharCode(..._buffer.subarray(startIndex, end));
+        }
+        const parts: string[] = [];
+        for (let offset = startIndex; offset < end; offset += STRING_BUILDER_CHUNK_SIZE)
+        {
+            const chunkEnd = Math.min(offset + STRING_BUILDER_CHUNK_SIZE, end);
+            parts.push(String.fromCharCode(..._buffer.subarray(offset, chunkEnd)));
+        }
+        return parts.join("");
+    }
+
+    return {
+        get length() { return _position; },
+        get capacity() { return _buffer.length; },
+        append,
+        insert,
+        remove,
+        clear,
+        charAt,
+        toString,
+    };
+}
+
+export type StringBuffer = {
+    readonly length: number;
+    readonly capacity: number;
+    append(value: string): void;
+    clear(): void;
+    charAt(index: number): string;
+    toString(startIndex?: number, length?: number): string;
+    insert?(index: number, value: string): void;
+    remove?(startIndex: number, length: number): void;
+};
+
+export function StringBuffer(bufferType: StringBuilderBufferType, initialCapacity: number): StringBuffer
+{
+    switch (bufferType)
+    {
+        case "default":
+            return DefaultStringBuffer();
+        case "array":
+            return ArrayStringBuffer();
+        case "uint8":
+            return Uint8StringBuffer(initialCapacity);
+        case "uint16":
+            return Uint16StringBuffer(initialCapacity);
+        default:
+            throw new RangeError(`Unsupported StringBuilder bufferType: "${String(bufferType)}"`);
+    }
+}
+
+export namespace StringBuffer
+{
+    export function sliceRange(source: string, startIndex?: number, length?: number): string
+    {
+        if (startIndex === undefined && length === undefined)
+        {
+            return source;
+        }
+        const start = startIndex ?? 0;
+        const end = length === undefined ? source.length : start + length;
+        return source.slice(start, end);
+    }
+}
+
+const STRING_BUILDER_DEFAULT_CAPACITY = 1024;
+
+/**
+ * A mutable, fluent string builder inspired by .NET's `StringBuilder`, supporting
+ * selectable backing storage strategies for different performance profiles.
+ */
+export type StringBuilder = {
+    /** Current character length (in UTF-16 code units) of the built string. */
+    readonly length: number;
+    /** Whether the builder currently contains zero characters. */
+    readonly isEmpty: boolean;
+    /** Current backing buffer capacity (in storage units for typed-array implementations). */
+    readonly capacity: number;
+    /** Active backing storage strategy used by this builder. */
+    readonly bufferType: StringBuilderBufferType;
+
+    /**
+     * Appends the string representation of `value` to the builder.
+     * `null` and `undefined` are treated as no-ops (matching .NET `StringBuilder.Append`).
+     */
+    append(value: unknown): StringBuilder;
+
+    /**
+     * Appends `value` (when provided) followed by the configured `newLine` sequence.
+     */
+    appendLine(value?: unknown): StringBuilder;
+
+    /**
+     * Appends all items from `values`, separated by `separator`.
+     */
+    appendJoin(separator: string, values: Iterable<unknown>): StringBuilder;
+
+    /**
+     * Appends `value` repeated `count` times.
+     */
+    appendRepeat(value: string, count: number): StringBuilder;
+
+    /**
+     * Appends a formatted string replacing `{0}`, `{1}`, ... placeholders with `args`.
+     * Escaped braces `{{` and `}}` are emitted as literal `{` and `}`.
+     */
+    appendFormat(template: string, ...args: unknown[]): StringBuilder;
+
+    /**
+     * Inserts `value` at the specified character `index`.
+     */
+    insert(index: number, value: unknown): StringBuilder;
+
+    /**
+     * Removes `length` characters starting at `startIndex`.
+     */
+    remove(startIndex: number, length: number): StringBuilder;
+
+    /**
+     * Replaces all occurrences of `searchValue` with `replaceValue`, optionally restricted
+     * to the substring starting at `startIndex` of length `count`.
+     */
+    replace(searchValue: string, replaceValue: string, startIndex?: number, count?: number): StringBuilder;
+
+    /**
+     * Clears all characters from the builder without discarding the backing instance.
+     */
+    clear(): StringBuilder;
+
+    /**
+     * Returns the character at `index`, or `""` if out of bounds.
+     */
+    charAt(index: number): string;
+
+    /**
+     * Compares the built string content for exact equality with another {@link StringBuilder} or `string`.
+     */
+    equals(other: StringBuilder | string): boolean;
+
+    /**
+     * Creates an independent copy of this builder with the same content and options.
+     */
+    clone(): StringBuilder;
+
+    /**
+     * Materializes the built string, or a substring when `startIndex` / `length` are provided.
+     */
+    toString(startIndex?: number, length?: number): string;
+};
+
+export namespace StringBuilder
+{
+    export type BufferType = StringBuilderBufferType;
+    export type Options = StringBuilderOptions;
+}
+
+/**
+ * Creates a new {@link StringBuilder}.
+ * @param options Optional configuration for backing storage, capacity, and line endings.
+ */
+export function StringBuilder(options?: StringBuilderOptions): StringBuilder;
+/**
+ * Creates a new {@link StringBuilder} initialized with the given string.
+ * @param initialValue Initial text to append to the builder.
+ * @param options Optional configuration for backing storage, capacity, and line endings.
+ */
+export function StringBuilder(initialValue: string, options?: StringBuilderOptions): StringBuilder;
+export function StringBuilder(valueOrOptions?: string | StringBuilderOptions, options?: StringBuilderOptions): StringBuilder
+{
+    const initialValue = typeof valueOrOptions === "string" ? valueOrOptions : undefined;
+    const resolvedOptions = typeof valueOrOptions === "string" ? options : valueOrOptions;
+
+    const _initialCapacity = resolvedOptions?.initialCapacity ?? STRING_BUILDER_DEFAULT_CAPACITY;
+    if (!Number.isInteger(_initialCapacity) || _initialCapacity < 0)
+    {
+        throw new RangeError(`initialCapacity must be a non-negative integer, received ${_initialCapacity}`);
+    }
+
+    const _bufferType: StringBuilderBufferType = resolvedOptions?.bufferType ?? "default";
+    const _newLine = resolvedOptions?.newLine ?? "\n";
+    const _buffer = StringBuffer(_bufferType, _initialCapacity);
+
+    function assertRange(startIndex: number, length: number, operation: string): void
+    {
+        if (!Number.isInteger(startIndex) || startIndex < 0)
+        {
+            throw new RangeError(`${operation} startIndex ${startIndex} must be a non-negative integer`);
+        }
+        if (!Number.isInteger(length) || length < 0)
+        {
+            throw new RangeError(`${operation} length ${length} must be a non-negative integer`);
+        }
+        if (startIndex + length > _buffer.length)
+        {
+            throw new RangeError(
+                `${operation} range [${startIndex}, ${startIndex + length}) exceeds builder length ${_buffer.length}`
+            );
+        }
+    }
+
+    function append(value: unknown): StringBuilder
+    {
+        if (value === null || value === undefined)
+        {
+            return builder;
+        }
+        const str = typeof value === "string" ? value : String(value);
+        _buffer.append(str);
+        return builder;
+    }
+
+    function appendLine(value?: unknown): StringBuilder
+    {
+        if (value !== undefined && value !== null)
+        {
+            append(value);
+        }
+        _buffer.append(_newLine);
+        return builder;
+    }
+
+    function appendJoin(separator: string, values: Iterable<unknown>): StringBuilder
+    {
+        let first = true;
+        for (const value of values)
+        {
+            if (!first)
+            {
+                _buffer.append(separator);
+            }
+            first = false;
+            append(value);
+        }
+        return builder;
+    }
+
+    function appendRepeat(value: string, count: number): StringBuilder
+    {
+        if (!Number.isInteger(count) || count < 0)
+        {
+            throw new RangeError(`count must be a non-negative integer, received ${count}`);
+        }
+        if (count === 0 || value.length === 0)
+        {
+            return builder;
+        }
+        _buffer.append(value.repeat(count));
+        return builder;
+    }
+
+    function appendFormat(template: string, ...args: unknown[]): StringBuilder
+    {
+        const formatted = template.replace(/\{\{|\}\}|\{(\d+)\}/g, (match, indexStr) =>
+        {
+            if (match === "{{")
+            {
+                return "{";
+            }
+            if (match === "}}")
+            {
+                return "}";
+            }
+            const index = Number(indexStr);
+            if (index >= args.length)
+            {
+                throw new RangeError(`Format index {${index}} is out of range for ${args.length} arguments`);
+            }
+            const arg = args[index];
+            return arg === null || arg === undefined ? "" : String(arg);
+        });
+        _buffer.append(formatted);
+        return builder;
+    }
+
+    function insert(index: number, value: unknown): StringBuilder
+    {
+        if (!Number.isInteger(index) || index < 0 || index > _buffer.length)
+        {
+            throw new RangeError(`insert index ${index} is out of bounds for length ${_buffer.length}`);
+        }
+        if (value === null || value === undefined)
+        {
+            return builder;
+        }
+        const str = typeof value === "string" ? value : String(value);
+        if (str.length === 0)
+        {
+            return builder;
+        }
+        if (index === _buffer.length)
+        {
+            _buffer.append(str);
+            return builder;
+        }
+        if (_buffer.insert)
+        {
+            _buffer.insert(index, str);
+        }
+        else
+        {
+            const current = _buffer.toString();
+            _buffer.clear();
+            _buffer.append(current.slice(0, index) + str + current.slice(index));
+        }
+        return builder;
+    }
+
+    function remove(startIndex: number, length: number): StringBuilder
+    {
+        assertRange(startIndex, length, "remove");
+        if (length === 0)
+        {
+            return builder;
+        }
+        if (_buffer.remove)
+        {
+            _buffer.remove(startIndex, length);
+        }
+        else
+        {
+            const current = _buffer.toString();
+            _buffer.clear();
+            _buffer.append(current.slice(0, startIndex) + current.slice(startIndex + length));
+        }
+        return builder;
+    }
+
+    function replace(searchValue: string, replaceValue: string, startIndex: number = 0, count?: number): StringBuilder
+    {
+        if (searchValue.length === 0)
+        {
+            throw new RangeError("searchValue cannot be empty");
+        }
+        const rangeLength = count ?? (_buffer.length - startIndex);
+        assertRange(startIndex, rangeLength, "replace");
+        if (rangeLength === 0)
+        {
+            return builder;
+        }
+
+        const current = _buffer.toString();
+        const end = startIndex + rangeLength;
+        const replaced =
+            current.slice(0, startIndex) +
+            current.slice(startIndex, end).replaceAll(searchValue, replaceValue) +
+            current.slice(end);
+
+        _buffer.clear();
+        _buffer.append(replaced);
+        return builder;
+    }
+
+    function clear(): StringBuilder
+    {
+        _buffer.clear();
+        return builder;
+    }
+
+    function charAt(index: number): string
+    {
+        return _buffer.charAt(index);
+    }
+
+    function equals(other: StringBuilder | string): boolean
+    {
+        const otherStr = typeof other === "string" ? other : other.toString();
+        if (_buffer.length !== otherStr.length)
+        {
+            return false;
+        }
+        return _buffer.toString() === otherStr;
+    }
+
+    function clone(): StringBuilder
+    {
+        return StringBuilder(_buffer.toString(), {
+            bufferType: _bufferType,
+            initialCapacity: _initialCapacity,
+            newLine: _newLine,
+        });
+    }
+
+    function toString(startIndex?: number, length?: number): string
+    {
+        if (startIndex === undefined && length === undefined)
+        {
+            return _buffer.toString();
+        }
+        const start = startIndex ?? 0;
+        const len = length ?? (_buffer.length - start);
+        assertRange(start, len, "toString");
+        return _buffer.toString(start, len);
+    }
+
+    const builder: StringBuilder = {
+        get length() { return _buffer.length; },
+        get isEmpty() { return _buffer.length === 0; },
+        get capacity() { return _buffer.capacity; },
+        get bufferType() { return _bufferType; },
+        append,
+        appendLine,
+        appendJoin,
+        appendRepeat,
+        appendFormat,
+        insert,
+        remove,
+        replace,
+        clear,
+        charAt,
+        equals,
+        clone,
+        toString,
+    };
+
+    if (initialValue !== undefined)
+    {
+        append(initialValue);
+    }
+
+    return builder;
 }
 
 export class Exception extends Error
@@ -2852,11 +3562,11 @@ export const IdentityService = {
  * Tipo utilitário (branded type) que representa uma chave do local-storage.
  * Vincula uma string ao tipo do dado (`S`) que será armazenado, garantindo segurança de tipagem.
  */
-export type StorageKey<S extends Serializable> = string & { __type: S };
+export type StorageKey<S extends Serializable> = string & { __type: S; };
 
 const defaultLocalStorageKeys = {
     token: "token" as StorageKey<string>,
-}
+};
 
 export type DefaultLocalStorageKeys = typeof defaultLocalStorageKeys;
 
@@ -2864,32 +3574,54 @@ export type LocalStorageOptions<TKeysExtension extends Record<string, StorageKey
     /** Prefixo adicionado automaticamente a todas as chaves no local-storage. */
     keyPrefix?: string;
     /** Dicionário de chaves adicionais que estendem as chaves padrão do serviço. */
-    keyExtensions?: TKeysExtension
-}
+    keyExtensions?: TKeysExtension;
+};
 
 export type LocalStorageConfigurationOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = LocalStorageOptions<TKeysExtension>;
 export type LocalStorageServiceOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = LocalStorageOptions<TKeysExtension>;
 
 export type LocalStorageService<TKeys extends Record<string, StorageKey<Serializable>>> = {
+    /** Attempts to retrieve the value from the store. Returns null if nothing was found */
     get: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
+
+    /** Updates the value of the key from the store, disregarding if there was anything there already */
     put: <S extends Serializable>(key: StorageKey<S> | string, value: S) => void;
-    remove: (key: StorageKey<Serializable> | string) => void;
+
+    /** Attempts to remove the key from the store. Returns `true` if anything was removed and `false` otherwise */
+    remove: (key: StorageKey<Serializable> | string) => boolean;
+
+    /** 
+     * Attempts to add the value into the storage. 
+     * If another value was already present with same key, nothing is changed in the collection and `false` is returned.
+     * If no key already exists, the value is inserted and `true` is returned.
+    */
+    tryPut: <S extends Serializable>(key: StorageKey<S> | string, value: S) => boolean;
+
+    /**
+     * Attempts to retrieve the value and immediately remove it from the store.
+     * Similar to calling 'remove' right after 'get'
+    */
+    aquire: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
+
     /** Dicionário de chaves disponíveis (combinando as chaves padrão, aplicação e contexto). */
-    keys: DefaultLocalStorageKeys & TKeys;
-}
+    keys: TKeys;
+};
 
 // Level 1: Application (Definition)
 function configureLocalStorageService<TAppKeys extends Record<string, StorageKey<Serializable>> = {}>(
     configurationOptions?: LocalStorageConfigurationOptions<TAppKeys>
-) {
-    if (typeof window === "undefined") {
+)
+{
+    if (typeof window === "undefined")
+    {
         throw new Error("Cannot use localStorage outside a browser");
     }
 
     // Level 2: Context (Factory)
     return function createService<TContextKeys extends Record<string, StorageKey<Serializable>> = {}>(
         serviceOptions?: LocalStorageServiceOptions<TContextKeys>
-    ): LocalStorageService<TAppKeys & TContextKeys> {
+    ): LocalStorageService<TAppKeys & TContextKeys>
+    {
 
         const keys = {
             ...defaultLocalStorageKeys,
@@ -2900,22 +3632,27 @@ function configureLocalStorageService<TAppKeys extends Record<string, StorageKey
         const options = {
             keyExtensions: keys,
             keyPrefix: serviceOptions?.keyPrefix ?? configurationOptions?.keyPrefix ?? "",
-        }
+        };
 
         // Level 3: Execution (Methods)
-        const get = <S extends Serializable>(key: StorageKey<S> | string): S | null => {
-            try {
+        const get = <S extends Serializable>(key: StorageKey<S> | string): S | null =>
+        {
+            try
+            {
                 const value = localStorage.getItem(options.keyPrefix + key);
                 return value ? JSON.parse(value) : null;
-            } catch {
+            } catch
+            {
                 return null;
             }
         };
 
-        const put = <S extends Serializable>(key: StorageKey<S> | string, value: S): void => {
+        const put = <S extends Serializable>(key: StorageKey<S> | string, value: S): void =>
+        {
             localStorage.setItem(options.keyPrefix + key, JSON.stringify(value));
         };
-        const remove = (key: StorageKey<Serializable> | string): void => {
+        const remove = (key: StorageKey<Serializable> | string): void =>
+        {
             localStorage.removeItem(options.keyPrefix + key);
         };
 
@@ -2925,11 +3662,112 @@ function configureLocalStorageService<TAppKeys extends Record<string, StorageKey
             remove,
             keys,
         };
-    }
+    };
 }
 
 export const LocalStorageService = {
     configure: configureLocalStorageService,
+};
+
+
+
+
+
+export namespace V2
+{
+    /**
+     * Tipo utilitário (branded type) que representa uma chave do local-storage.
+     * Vincula uma string ao tipo do dado (`S`) que será armazenado, garantindo segurança de tipagem.
+     */
+    export type StorageKey<S extends Serializable> = string & { __type: S; };
+
+    export function StorageKey<S extends Serializable>(value: string)
+    {
+        return value as StorageKey<S>;
+    }
+
+    export type StorageOptions<TKeys extends StorageKeys> = {
+        /** The desired Storage implementation. Can be localStorage, sessionStorage... */
+        storageProvider: Storage;
+        /** Prefixo adicionado automaticamente a todas as chaves no local-storage. */
+        keyPrefix?: string;
+        keys?: TKeys;
+    };
+
+    export type StorageKeys = Record<string, StorageKey<Serializable>>;
+
+    /**
+     * Provides a strongly typed wrapper on top of an Storage provider, such as 
+     * `window.localStorage` or `window.sessionStorage`
+     */
+    export type StorageService<TKeys extends StorageKeys> = {
+        /** Retrieves the value with a specified key or null if none is found */
+        get: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
+        /** Adds the stringified object into the storage with the key */
+        put: <S extends Serializable>(key: StorageKey<S> | string, value: S) => void;
+        /** Removes the object of the key from the storage */
+        remove: (key: StorageKey<Serializable> | string) => void;
+        /** Retrieves the values (or null) and immediatly removes it from the storage */
+        acquire: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
+        /** Adds the object and sets a timeout to clear the same object */
+        putUntil: <S extends Serializable>(key: StorageKey<S> | string, value: S, clearInMillis: number) => void;
+        /** The strongly typed keys */
+        keys: TKeys;
+    };
+
+    export const StorageService = {
+        create: <TKeys extends StorageKeys = {}>(options: StorageOptions<TKeys>): StorageService<TKeys> =>
+        {
+
+            const _storage = options.storageProvider;
+            const _prefix = options.keyPrefix ?? "";
+            const _keys: TKeys = options.keys ?? {} as TKeys;
+
+            const put = <S extends Serializable>(key: StorageKey<S> | string, value: S): void =>
+            {
+                _storage.setItem(_prefix + key, JSON.stringify(value));
+            };
+
+            const remove = (key: StorageKey<Serializable> | string): void =>
+            {
+                _storage.removeItem(_prefix + key);
+            };
+
+            const get = <S extends Serializable>(key: StorageKey<S> | string): S | null =>
+            {
+                try
+                {
+                    const value = _storage.getItem(_prefix + key);
+                    return value ? JSON.parse(value) : null;
+                } catch
+                {
+                    return null;
+                }
+            };
+
+            const acquire = <S extends Serializable>(key: StorageKey<S> | string): S | null =>
+            {
+                const value = get(key);
+                remove(key);
+                return value;
+            };
+
+            const putUntil = <S extends Serializable>(key: StorageKey<S> | string, value: S, clearInMillis: number): void =>
+            {
+                put(key, value);
+                setTimeout(() => remove(key), clearInMillis);
+            };
+
+            return {
+                get,
+                put,
+                remove,
+                acquire,
+                putUntil,
+                keys: _keys,
+            };
+        }
+    };
 }
 
 export type ResourceEntry<K extends string = string, V = unknown> = {

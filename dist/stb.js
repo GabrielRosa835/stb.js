@@ -174,7 +174,7 @@ export class Time {
   merge(date) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate(), this.hours, this.minutes, this.seconds, this.milliseconds);
   }
-  static from(hours, minutes = 0, seconds = 0, milliseconds = 0) {
+  static create(hours, minutes = 0, seconds = 0, milliseconds = 0) {
     const total = hours * HOURS_TO_MILLIS + minutes * MINS_TO_MILLIS + seconds * SECS_TO_MILLIS + milliseconds;
     return new Time(total);
   }
@@ -182,7 +182,7 @@ export class Time {
     return new Time(original._totalMilliseconds);
   }
   static of(date) {
-    return Time.from(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+    return Time.create(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
   }
   static parse(timeString) {
     if (timeString === undefined || timeString === null || timeString.trim() === "")
@@ -196,11 +196,11 @@ export class Time {
     if (secondsParts[1]) {
       milliseconds = Math.round(parseFloat(`0.${secondsParts[1]}`) * 1000);
     }
-    return Time.from(hours, minutes, seconds, milliseconds);
+    return Time.create(hours, minutes, seconds, milliseconds);
   }
   static sequence(step, min, max) {
-    const start = min ?? Time.from(0, 0);
-    const end = max ?? Time.from(23, 59, 59);
+    const start = min ?? Time.create(0, 0);
+    const end = max ?? Time.create(23, 59, 59);
     const tempValues = [];
     let current = Time.clone(start);
     while (current.compareTo(end) !== 1) {
@@ -509,6 +509,438 @@ export var Serialize;
     }
   };
 })(Serialize ||= {});
+export function DefaultStringBuffer() {
+  let _inner = "";
+  function append(value) {
+    if (value.length > 0) {
+      _inner += value;
+    }
+  }
+  function insert(index, value) {
+    _inner = _inner.slice(0, index) + value + _inner.slice(index);
+  }
+  function remove(startIndex, length) {
+    _inner = _inner.slice(0, startIndex) + _inner.slice(startIndex + length);
+  }
+  function clear() {
+    _inner = "";
+  }
+  function charAt(index) {
+    return _inner.charAt(index);
+  }
+  function toString(startIndex, length) {
+    return StringBuffer.sliceRange(_inner, startIndex, length);
+  }
+  return {
+    get length() {
+      return _inner.length;
+    },
+    get capacity() {
+      return _inner.length;
+    },
+    append,
+    charAt,
+    clear,
+    toString,
+    insert,
+    remove
+  };
+}
+export function ArrayStringBuffer() {
+  const _buffer = [];
+  let _length = 0;
+  function append(value) {
+    if (value.length > 0) {
+      _buffer.push(value);
+      _length += value.length;
+    }
+  }
+  function clear() {
+    _buffer.length = 0;
+    _length = 0;
+  }
+  function charAt(index) {
+    if (index < 0 || index >= _length) {
+      return "";
+    }
+    let offset = 0;
+    for (let i = 0;i < _buffer.length; i++) {
+      const chunk = _buffer[i];
+      if (index < offset + chunk.length) {
+        return chunk.charAt(index - offset);
+      }
+      offset += chunk.length;
+    }
+    return "";
+  }
+  function toString(startIndex, length) {
+    const joined = _buffer.join("");
+    return StringBuffer.sliceRange(joined, startIndex, length);
+  }
+  return {
+    get length() {
+      return _length;
+    },
+    get capacity() {
+      return _length;
+    },
+    append,
+    clear,
+    charAt,
+    toString
+  };
+}
+const sharedTextEncoder = new TextEncoder;
+const sharedTextDecoder = new TextDecoder;
+export function Uint8StringBuffer(initialCapacity) {
+  let _buffer = new Uint8Array(initialCapacity);
+  let _bytePosition = 0;
+  let _length = 0;
+  function ensureCapacity(requiredBytes) {
+    if (requiredBytes <= _buffer.length) {
+      return;
+    }
+    const nextCapacity = Math.max(_buffer.length * 2, requiredBytes);
+    const nextBuffer = new Uint8Array(nextCapacity);
+    nextBuffer.set(_buffer.subarray(0, _bytePosition));
+    _buffer = nextBuffer;
+  }
+  function append(value) {
+    if (value.length === 0) {
+      return;
+    }
+    ensureCapacity(_bytePosition + value.length * 3);
+    const { written } = sharedTextEncoder.encodeInto(value, _buffer.subarray(_bytePosition));
+    _bytePosition += written;
+    _length += value.length;
+  }
+  function clear() {
+    _bytePosition = 0;
+    _length = 0;
+  }
+  function charAt(index) {
+    if (index < 0 || index >= _length) {
+      return "";
+    }
+    return toString().charAt(index);
+  }
+  function toString(startIndex, length) {
+    if (_bytePosition === 0) {
+      return "";
+    }
+    const decoded = sharedTextDecoder.decode(_buffer.subarray(0, _bytePosition));
+    return StringBuffer.sliceRange(decoded, startIndex, length);
+  }
+  return {
+    get length() {
+      return _length;
+    },
+    get capacity() {
+      return _buffer.length;
+    },
+    append,
+    clear,
+    charAt,
+    toString
+  };
+}
+const STRING_BUILDER_CHUNK_SIZE = 16384;
+export function Uint16StringBuffer(initialCapacity) {
+  let _buffer = new Uint16Array(initialCapacity);
+  let _position = 0;
+  function ensureCapacity(requiredUnits) {
+    if (requiredUnits <= _buffer.length) {
+      return;
+    }
+    const nextCapacity = Math.max(_buffer.length * 2, requiredUnits);
+    const nextBuffer = new Uint16Array(nextCapacity);
+    nextBuffer.set(_buffer.subarray(0, _position));
+    _buffer = nextBuffer;
+  }
+  function append(value) {
+    if (value.length === 0) {
+      return;
+    }
+    ensureCapacity(_position + value.length);
+    for (let i = 0;i < value.length; i++) {
+      _buffer[_position++] = value.charCodeAt(i);
+    }
+  }
+  function insert(index, value) {
+    if (value.length === 0) {
+      return;
+    }
+    ensureCapacity(_position + value.length);
+    _buffer.copyWithin(index + value.length, index, _position);
+    for (let i = 0;i < value.length; i++) {
+      _buffer[index + i] = value.charCodeAt(i);
+    }
+    _position += value.length;
+  }
+  function remove(startIndex, length) {
+    if (length === 0) {
+      return;
+    }
+    _buffer.copyWithin(startIndex, startIndex + length, _position);
+    _position -= length;
+  }
+  function clear() {
+    _position = 0;
+  }
+  function charAt(index) {
+    if (index < 0 || index >= _position) {
+      return "";
+    }
+    return String.fromCharCode(_buffer[index]);
+  }
+  function toString(startIndex = 0, length = _position - startIndex) {
+    if (length === 0) {
+      return "";
+    }
+    const end = startIndex + length;
+    if (length <= STRING_BUILDER_CHUNK_SIZE) {
+      return String.fromCharCode(..._buffer.subarray(startIndex, end));
+    }
+    const parts = [];
+    for (let offset = startIndex;offset < end; offset += STRING_BUILDER_CHUNK_SIZE) {
+      const chunkEnd = Math.min(offset + STRING_BUILDER_CHUNK_SIZE, end);
+      parts.push(String.fromCharCode(..._buffer.subarray(offset, chunkEnd)));
+    }
+    return parts.join("");
+  }
+  return {
+    get length() {
+      return _position;
+    },
+    get capacity() {
+      return _buffer.length;
+    },
+    append,
+    insert,
+    remove,
+    clear,
+    charAt,
+    toString
+  };
+}
+export function StringBuffer(bufferType, initialCapacity) {
+  switch (bufferType) {
+    case "default":
+      return DefaultStringBuffer();
+    case "array":
+      return ArrayStringBuffer();
+    case "uint8":
+      return Uint8StringBuffer(initialCapacity);
+    case "uint16":
+      return Uint16StringBuffer(initialCapacity);
+    default:
+      throw new RangeError(`Unsupported StringBuilder bufferType: "${String(bufferType)}"`);
+  }
+}
+((StringBuffer) => {
+  function sliceRange(source, startIndex, length) {
+    if (startIndex === undefined && length === undefined) {
+      return source;
+    }
+    const start = startIndex ?? 0;
+    const end = length === undefined ? source.length : start + length;
+    return source.slice(start, end);
+  }
+  StringBuffer.sliceRange = sliceRange;
+})(StringBuffer ||= {});
+const STRING_BUILDER_DEFAULT_CAPACITY = 1024;
+export function StringBuilder(valueOrOptions, options) {
+  const initialValue = typeof valueOrOptions === "string" ? valueOrOptions : undefined;
+  const resolvedOptions = typeof valueOrOptions === "string" ? options : valueOrOptions;
+  const _initialCapacity = resolvedOptions?.initialCapacity ?? STRING_BUILDER_DEFAULT_CAPACITY;
+  if (!Number.isInteger(_initialCapacity) || _initialCapacity < 0) {
+    throw new RangeError(`initialCapacity must be a non-negative integer, received ${_initialCapacity}`);
+  }
+  const _bufferType = resolvedOptions?.bufferType ?? "default";
+  const _newLine = resolvedOptions?.newLine ?? `
+`;
+  const _buffer = StringBuffer(_bufferType, _initialCapacity);
+  function assertRange(startIndex, length, operation) {
+    if (!Number.isInteger(startIndex) || startIndex < 0) {
+      throw new RangeError(`${operation} startIndex ${startIndex} must be a non-negative integer`);
+    }
+    if (!Number.isInteger(length) || length < 0) {
+      throw new RangeError(`${operation} length ${length} must be a non-negative integer`);
+    }
+    if (startIndex + length > _buffer.length) {
+      throw new RangeError(`${operation} range [${startIndex}, ${startIndex + length}) exceeds builder length ${_buffer.length}`);
+    }
+  }
+  function append(value) {
+    if (value === null || value === undefined) {
+      return builder;
+    }
+    const str = typeof value === "string" ? value : String(value);
+    _buffer.append(str);
+    return builder;
+  }
+  function appendLine(value) {
+    if (value !== undefined && value !== null) {
+      append(value);
+    }
+    _buffer.append(_newLine);
+    return builder;
+  }
+  function appendJoin(separator, values) {
+    let first = true;
+    for (const value of values) {
+      if (!first) {
+        _buffer.append(separator);
+      }
+      first = false;
+      append(value);
+    }
+    return builder;
+  }
+  function appendRepeat(value, count) {
+    if (!Number.isInteger(count) || count < 0) {
+      throw new RangeError(`count must be a non-negative integer, received ${count}`);
+    }
+    if (count === 0 || value.length === 0) {
+      return builder;
+    }
+    _buffer.append(value.repeat(count));
+    return builder;
+  }
+  function appendFormat(template, ...args) {
+    const formatted = template.replace(/\{\{|\}\}|\{(\d+)\}/g, (match, indexStr) => {
+      if (match === "{{") {
+        return "{";
+      }
+      if (match === "}}") {
+        return "}";
+      }
+      const index = Number(indexStr);
+      if (index >= args.length) {
+        throw new RangeError(`Format index {${index}} is out of range for ${args.length} arguments`);
+      }
+      const arg = args[index];
+      return arg === null || arg === undefined ? "" : String(arg);
+    });
+    _buffer.append(formatted);
+    return builder;
+  }
+  function insert(index, value) {
+    if (!Number.isInteger(index) || index < 0 || index > _buffer.length) {
+      throw new RangeError(`insert index ${index} is out of bounds for length ${_buffer.length}`);
+    }
+    if (value === null || value === undefined) {
+      return builder;
+    }
+    const str = typeof value === "string" ? value : String(value);
+    if (str.length === 0) {
+      return builder;
+    }
+    if (index === _buffer.length) {
+      _buffer.append(str);
+      return builder;
+    }
+    if (_buffer.insert) {
+      _buffer.insert(index, str);
+    } else {
+      const current = _buffer.toString();
+      _buffer.clear();
+      _buffer.append(current.slice(0, index) + str + current.slice(index));
+    }
+    return builder;
+  }
+  function remove(startIndex, length) {
+    assertRange(startIndex, length, "remove");
+    if (length === 0) {
+      return builder;
+    }
+    if (_buffer.remove) {
+      _buffer.remove(startIndex, length);
+    } else {
+      const current = _buffer.toString();
+      _buffer.clear();
+      _buffer.append(current.slice(0, startIndex) + current.slice(startIndex + length));
+    }
+    return builder;
+  }
+  function replace(searchValue, replaceValue, startIndex = 0, count) {
+    if (searchValue.length === 0) {
+      throw new RangeError("searchValue cannot be empty");
+    }
+    const rangeLength = count ?? _buffer.length - startIndex;
+    assertRange(startIndex, rangeLength, "replace");
+    if (rangeLength === 0) {
+      return builder;
+    }
+    const current = _buffer.toString();
+    const end = startIndex + rangeLength;
+    const replaced = current.slice(0, startIndex) + current.slice(startIndex, end).replaceAll(searchValue, replaceValue) + current.slice(end);
+    _buffer.clear();
+    _buffer.append(replaced);
+    return builder;
+  }
+  function clear() {
+    _buffer.clear();
+    return builder;
+  }
+  function charAt(index) {
+    return _buffer.charAt(index);
+  }
+  function equals(other) {
+    const otherStr = typeof other === "string" ? other : other.toString();
+    if (_buffer.length !== otherStr.length) {
+      return false;
+    }
+    return _buffer.toString() === otherStr;
+  }
+  function clone() {
+    return StringBuilder(_buffer.toString(), {
+      bufferType: _bufferType,
+      initialCapacity: _initialCapacity,
+      newLine: _newLine
+    });
+  }
+  function toString(startIndex, length) {
+    if (startIndex === undefined && length === undefined) {
+      return _buffer.toString();
+    }
+    const start = startIndex ?? 0;
+    const len = length ?? _buffer.length - start;
+    assertRange(start, len, "toString");
+    return _buffer.toString(start, len);
+  }
+  const builder = {
+    get length() {
+      return _buffer.length;
+    },
+    get isEmpty() {
+      return _buffer.length === 0;
+    },
+    get capacity() {
+      return _buffer.capacity;
+    },
+    get bufferType() {
+      return _bufferType;
+    },
+    append,
+    appendLine,
+    appendJoin,
+    appendRepeat,
+    appendFormat,
+    insert,
+    remove,
+    replace,
+    clear,
+    charAt,
+    equals,
+    clone,
+    toString
+  };
+  if (initialValue !== undefined) {
+    append(initialValue);
+  }
+  return builder;
+}
 
 export class Exception extends Error {
   code;
@@ -1364,6 +1796,51 @@ function configureLocalStorageService(configurationOptions) {
 export const LocalStorageService = {
   configure: configureLocalStorageService
 };
+export var V2;
+((V2) => {
+  function StorageKey(value) {
+    return value;
+  }
+  V2.StorageKey = StorageKey;
+  V2.StorageService = {
+    create: (options) => {
+      const _storage = options.storageProvider;
+      const _prefix = options.keyPrefix ?? "";
+      const _keys = options.keys ?? {};
+      const put = (key, value) => {
+        _storage.setItem(_prefix + key, JSON.stringify(value));
+      };
+      const remove = (key) => {
+        _storage.removeItem(_prefix + key);
+      };
+      const get = (key) => {
+        try {
+          const value = _storage.getItem(_prefix + key);
+          return value ? JSON.parse(value) : null;
+        } catch {
+          return null;
+        }
+      };
+      const acquire = (key) => {
+        const value = get(key);
+        remove(key);
+        return value;
+      };
+      const putUntil = (key, value, clearInMillis) => {
+        put(key, value);
+        setTimeout(() => remove(key), clearInMillis);
+      };
+      return {
+        get,
+        put,
+        remove,
+        acquire,
+        putUntil,
+        keys: _keys
+      };
+    }
+  };
+})(V2 ||= {});
 export const ResourceEntry = {
   getKey: function(entry) {
     return Object.keys(entry)[0];
