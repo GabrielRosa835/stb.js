@@ -1754,93 +1754,60 @@ function configureIdentityService(configurationOptions) {
 export const IdentityService = {
   configure: configureIdentityService
 };
-const defaultLocalStorageKeys = {
-  token: "token"
-};
-function configureLocalStorageService(configurationOptions) {
-  if (typeof window === "undefined") {
-    throw new Error("Cannot use localStorage outside a browser");
-  }
-  return function createService(serviceOptions) {
-    const keys = {
-      ...defaultLocalStorageKeys,
-      ...configurationOptions?.keyExtensions ?? {},
-      ...serviceOptions?.keyExtensions ?? {}
-    };
-    const options = {
-      keyExtensions: keys,
-      keyPrefix: serviceOptions?.keyPrefix ?? configurationOptions?.keyPrefix ?? ""
-    };
-    const get = (key) => {
-      try {
-        const value = localStorage.getItem(options.keyPrefix + key);
-        return value ? JSON.parse(value) : null;
-      } catch {
-        return null;
-      }
-    };
-    const put = (key, value) => {
-      localStorage.setItem(options.keyPrefix + key, JSON.stringify(value));
-    };
-    const remove = (key) => {
-      localStorage.removeItem(options.keyPrefix + key);
-    };
-    return {
-      get,
-      put,
-      remove,
-      keys
-    };
-  };
+export function StorageKey(value) {
+  return value;
 }
-export const LocalStorageService = {
-  configure: configureLocalStorageService
-};
-export var V2;
-((V2) => {
-  function StorageKey(value) {
+export function StorageService(options) {
+  const _storage = options.storageProvider;
+  const _prefix = options.keyPrefix ?? "";
+  const _keys = options.keys ?? {};
+  const _key = (key) => _prefix + key;
+  function get(key) {
+    try {
+      const value = _storage.getItem(_key(key));
+      return value !== null ? JSON.parse(value) : null;
+    } catch {
+      return null;
+    }
+  }
+  function put(key, value) {
+    _storage.setItem(_key(key), JSON.stringify(value));
+  }
+  function remove(key) {
+    const fullKey = _key(key);
+    if (_storage.getItem(fullKey) === null) {
+      return false;
+    }
+    _storage.removeItem(fullKey);
+    return true;
+  }
+  function tryPut(key, value) {
+    const fullKey = _key(key);
+    if (_storage.getItem(fullKey) !== null) {
+      return false;
+    }
+    _storage.setItem(fullKey, JSON.stringify(value));
+    return true;
+  }
+  function acquire(key) {
+    const value = get(key);
+    remove(key);
     return value;
   }
-  V2.StorageKey = StorageKey;
-  V2.StorageService = {
-    create: (options) => {
-      const _storage = options.storageProvider;
-      const _prefix = options.keyPrefix ?? "";
-      const _keys = options.keys ?? {};
-      const put = (key, value) => {
-        _storage.setItem(_prefix + key, JSON.stringify(value));
-      };
-      const remove = (key) => {
-        _storage.removeItem(_prefix + key);
-      };
-      const get = (key) => {
-        try {
-          const value = _storage.getItem(_prefix + key);
-          return value ? JSON.parse(value) : null;
-        } catch {
-          return null;
-        }
-      };
-      const acquire = (key) => {
-        const value = get(key);
-        remove(key);
-        return value;
-      };
-      const putUntil = (key, value, clearInMillis) => {
-        put(key, value);
-        setTimeout(() => remove(key), clearInMillis);
-      };
-      return {
-        get,
-        put,
-        remove,
-        acquire,
-        putUntil,
-        keys: _keys
-      };
-    }
+  function putUntil(key, value, removeAtMillis) {
+    put(key, value);
+    setTimeout(() => remove(key), removeAtMillis);
+  }
+  return {
+    get,
+    put,
+    remove,
+    tryPut,
+    acquire,
+    putUntil,
+    keys: _keys
   };
-})(V2 ||= {});
+}
 export const ResourceEntry = {
   getKey: function(entry) {
     return Object.keys(entry)[0];

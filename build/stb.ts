@@ -40,7 +40,10 @@ export const stbBundle: BundleDefinition = {
         // 3. Infrastructure & Service Submodules
         "lib/http/HttpClient.ts",
         "lib/identity/IdentityService.ts",
-        "lib/localStorage/LocalStorageService.ts",
+        "lib/storage/StorageKey.ts",
+        "lib/storage/StorageKeys.ts",
+        "lib/storage/StorageServiceOptions.ts",
+        "lib/storage/StorageService.ts",
         "lib/resources/ResourceManager.ts",
         "lib/settings/SettingsManager.ts",
         "lib/settings/StaticFetchSource.ts",

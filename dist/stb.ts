@@ -1032,7 +1032,6 @@ export namespace Serialize {
  * - `"uint8"`: Growable `Uint8Array` storing UTF-8 bytes via `TextEncoder`/`TextDecoder`.
  * - `"uint16"`: Growable `Uint16Array` storing UTF-16 code units with in-place `copyWithin` edits.
  */
-
 export type StringBuilderBufferType = "default" | "array" | "uint8" | "uint16";
 
 /**
@@ -1395,7 +1394,7 @@ export type StringBuilder = {
 
     /**
      * Appends the string representation of `value` to the builder.
-     * `null` and `undefined` are treated as no-ops (matching .NET `StringBuilder.Append`).
+     * `null` and `undefined` are treated as no-ops (no change is applied).
      */
     append(value: unknown): StringBuilder;
 
@@ -3559,214 +3558,137 @@ export const IdentityService = {
 }
 
 /**
- * Tipo utilitário (branded type) que representa uma chave do local-storage.
- * Vincula uma string ao tipo do dado (`S`) que será armazenado, garantindo segurança de tipagem.
+ * Branded string type representing a storage key bound to the stored value type `S`.
  */
 export type StorageKey<S extends Serializable> = string & { __type: S; };
 
-const defaultLocalStorageKeys = {
-    token: "token" as StorageKey<string>,
-};
+/**
+ * Creates a strongly typed `StorageKey<S>` from a plain string key.
+ */
+export function StorageKey<S extends Serializable>(value: string): StorageKey<S> {
+    return value as StorageKey<S>;
+}
 
-export type DefaultLocalStorageKeys = typeof defaultLocalStorageKeys;
+export type StorageKeys = Record<string, StorageKey<Serializable>>;
 
-export type LocalStorageOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = {
-    /** Prefixo adicionado automaticamente a todas as chaves no local-storage. */
+export type StorageServiceOptions<TKeys extends StorageKeys = {}> = {
+    /** The desired Storage implementation (e.g., `localStorage`, `sessionStorage`, or a custom `Storage`). */
+    storageProvider: Storage;
+    /** Prefix automatically prepended to all keys in the storage provider. */
     keyPrefix?: string;
-    /** Dicionário de chaves adicionais que estendem as chaves padrão do serviço. */
-    keyExtensions?: TKeysExtension;
+    /** Dictionary of strongly typed keys exposed on the service instance. */
+    keys?: TKeys;
 };
 
-export type LocalStorageConfigurationOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = LocalStorageOptions<TKeysExtension>;
-export type LocalStorageServiceOptions<TKeysExtension extends Record<string, StorageKey<Serializable>> = {}> = LocalStorageOptions<TKeysExtension>;
+export namespace StorageService
+{
+    export type Options = StorageServiceOptions;
+    export type Keys = StorageKeys;
+}
 
-export type LocalStorageService<TKeys extends Record<string, StorageKey<Serializable>>> = {
-    /** Attempts to retrieve the value from the store. Returns null if nothing was found */
+/**
+ * Provides a strongly typed wrapper on top of a `Storage` provider,
+ * such as `window.localStorage` or `window.sessionStorage`.
+ */
+export type StorageService<TKeys extends StorageKeys> = {
+    /** Attempts to retrieve the value from the store. Returns `null` if nothing was found or parsing fails. */
     get: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
 
-    /** Updates the value of the key from the store, disregarding if there was anything there already */
+    /** Updates the value of the key in the store, overwriting any existing value. */
     put: <S extends Serializable>(key: StorageKey<S> | string, value: S) => void;
 
-    /** Attempts to remove the key from the store. Returns `true` if anything was removed and `false` otherwise */
+    /** Attempts to remove the key from the store. Returns `true` if a value existed and was removed, `false` otherwise. */
     remove: (key: StorageKey<Serializable> | string) => boolean;
 
-    /** 
-     * Attempts to add the value into the storage. 
-     * If another value was already present with same key, nothing is changed in the collection and `false` is returned.
-     * If no key already exists, the value is inserted and `true` is returned.
-    */
+    /**
+     * Attempts to add the value into the storage.
+     * If a value is already present for the key, nothing is changed and `false` is returned.
+     * Otherwise, the value is inserted and `true` is returned.
+     */
     tryPut: <S extends Serializable>(key: StorageKey<S> | string, value: S) => boolean;
 
     /**
      * Attempts to retrieve the value and immediately remove it from the store.
-     * Similar to calling 'remove' right after 'get'
-    */
-    aquire: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
+     * Returns `null` if no value was found.
+     */
+    acquire: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
 
-    /** Dicionário de chaves disponíveis (combinando as chaves padrão, aplicação e contexto). */
+    /** Adds the value and schedules a timeout to remove it after `removeAfter` milliseconds. */
+    putUntil: <S extends Serializable>(key: StorageKey<S> | string, value: S, removeAfter: number) => void;
+
+    /** Dictionary of strongly typed keys configured for this service. */
     keys: TKeys;
 };
 
-// Level 1: Application (Definition)
-function configureLocalStorageService<TAppKeys extends Record<string, StorageKey<Serializable>> = {}>(
-    configurationOptions?: LocalStorageConfigurationOptions<TAppKeys>
-)
+export function StorageService<TKeys extends StorageKeys = {}>(options: StorageServiceOptions<TKeys>): StorageService<TKeys>
 {
-    if (typeof window === "undefined")
+    const _storage = options.storageProvider;
+    const _prefix = options.keyPrefix ?? "";
+    const _keys: TKeys = options.keys ?? ({} as TKeys);
+
+    const _key = (key: StorageKey<Serializable> | string): string => _prefix + key;
+
+    function get<S extends Serializable>(key: StorageKey<S> | string): S | null
     {
-        throw new Error("Cannot use localStorage outside a browser");
-    }
-
-    // Level 2: Context (Factory)
-    return function createService<TContextKeys extends Record<string, StorageKey<Serializable>> = {}>(
-        serviceOptions?: LocalStorageServiceOptions<TContextKeys>
-    ): LocalStorageService<TAppKeys & TContextKeys>
-    {
-
-        const keys = {
-            ...defaultLocalStorageKeys,
-            ...(configurationOptions?.keyExtensions ?? {}),
-            ...(serviceOptions?.keyExtensions ?? {})
-        } as DefaultLocalStorageKeys & TAppKeys & TContextKeys;
-
-        const options = {
-            keyExtensions: keys,
-            keyPrefix: serviceOptions?.keyPrefix ?? configurationOptions?.keyPrefix ?? "",
-        };
-
-        // Level 3: Execution (Methods)
-        const get = <S extends Serializable>(key: StorageKey<S> | string): S | null =>
+        try
         {
-            try
-            {
-                const value = localStorage.getItem(options.keyPrefix + key);
-                return value ? JSON.parse(value) : null;
-            } catch
-            {
-                return null;
-            }
-        };
-
-        const put = <S extends Serializable>(key: StorageKey<S> | string, value: S): void =>
-        {
-            localStorage.setItem(options.keyPrefix + key, JSON.stringify(value));
-        };
-        const remove = (key: StorageKey<Serializable> | string): void =>
-        {
-            localStorage.removeItem(options.keyPrefix + key);
-        };
-
-        return {
-            get,
-            put,
-            remove,
-            keys,
-        };
-    };
-}
-
-export const LocalStorageService = {
-    configure: configureLocalStorageService,
-};
-
-
-
-
-
-export namespace V2
-{
-    /**
-     * Tipo utilitário (branded type) que representa uma chave do local-storage.
-     * Vincula uma string ao tipo do dado (`S`) que será armazenado, garantindo segurança de tipagem.
-     */
-    export type StorageKey<S extends Serializable> = string & { __type: S; };
-
-    export function StorageKey<S extends Serializable>(value: string)
-    {
-        return value as StorageKey<S>;
-    }
-
-    export type StorageOptions<TKeys extends StorageKeys> = {
-        /** The desired Storage implementation. Can be localStorage, sessionStorage... */
-        storageProvider: Storage;
-        /** Prefixo adicionado automaticamente a todas as chaves no local-storage. */
-        keyPrefix?: string;
-        keys?: TKeys;
-    };
-
-    export type StorageKeys = Record<string, StorageKey<Serializable>>;
-
-    /**
-     * Provides a strongly typed wrapper on top of an Storage provider, such as 
-     * `window.localStorage` or `window.sessionStorage`
-     */
-    export type StorageService<TKeys extends StorageKeys> = {
-        /** Retrieves the value with a specified key or null if none is found */
-        get: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
-        /** Adds the stringified object into the storage with the key */
-        put: <S extends Serializable>(key: StorageKey<S> | string, value: S) => void;
-        /** Removes the object of the key from the storage */
-        remove: (key: StorageKey<Serializable> | string) => void;
-        /** Retrieves the values (or null) and immediatly removes it from the storage */
-        acquire: <S extends Serializable>(key: StorageKey<S> | string) => S | null;
-        /** Adds the object and sets a timeout to clear the same object */
-        putUntil: <S extends Serializable>(key: StorageKey<S> | string, value: S, clearInMillis: number) => void;
-        /** The strongly typed keys */
-        keys: TKeys;
-    };
-
-    export const StorageService = {
-        create: <TKeys extends StorageKeys = {}>(options: StorageOptions<TKeys>): StorageService<TKeys> =>
-        {
-
-            const _storage = options.storageProvider;
-            const _prefix = options.keyPrefix ?? "";
-            const _keys: TKeys = options.keys ?? {} as TKeys;
-
-            const put = <S extends Serializable>(key: StorageKey<S> | string, value: S): void =>
-            {
-                _storage.setItem(_prefix + key, JSON.stringify(value));
-            };
-
-            const remove = (key: StorageKey<Serializable> | string): void =>
-            {
-                _storage.removeItem(_prefix + key);
-            };
-
-            const get = <S extends Serializable>(key: StorageKey<S> | string): S | null =>
-            {
-                try
-                {
-                    const value = _storage.getItem(_prefix + key);
-                    return value ? JSON.parse(value) : null;
-                } catch
-                {
-                    return null;
-                }
-            };
-
-            const acquire = <S extends Serializable>(key: StorageKey<S> | string): S | null =>
-            {
-                const value = get(key);
-                remove(key);
-                return value;
-            };
-
-            const putUntil = <S extends Serializable>(key: StorageKey<S> | string, value: S, clearInMillis: number): void =>
-            {
-                put(key, value);
-                setTimeout(() => remove(key), clearInMillis);
-            };
-
-            return {
-                get,
-                put,
-                remove,
-                acquire,
-                putUntil,
-                keys: _keys,
-            };
+            const value = _storage.getItem(_key(key));
+            return value !== null ? JSON.parse(value) : null;
         }
+        catch
+        {
+            return null;
+        }
+    }
+
+    function put<S extends Serializable>(key: StorageKey<S> | string, value: S): void
+    {
+        _storage.setItem(_key(key), JSON.stringify(value));
+    }
+
+    function remove(key: StorageKey<Serializable> | string): boolean
+    {
+        const fullKey = _key(key);
+        if (_storage.getItem(fullKey) === null)
+        {
+            return false;
+        }
+        _storage.removeItem(fullKey);
+        return true;
+    }
+
+    function tryPut<S extends Serializable>(key: StorageKey<S> | string, value: S): boolean
+    {
+        const fullKey = _key(key);
+        if (_storage.getItem(fullKey) !== null)
+        {
+            return false;
+        }
+        _storage.setItem(fullKey, JSON.stringify(value));
+        return true;
+    }
+
+    function acquire<S extends Serializable>(key: StorageKey<S> | string): S | null
+    {
+        const value = get(key);
+        remove(key);
+        return value;
+    }
+
+    function putUntil<S extends Serializable>(key: StorageKey<S> | string, value: S, removeAtMillis: number): void
+    {
+        put(key, value);
+        setTimeout(() => remove(key), removeAtMillis);
+    }
+
+    return {
+        get,
+        put,
+        remove,
+        tryPut,
+        acquire,
+        putUntil,
+        keys: _keys,
     };
 }
 

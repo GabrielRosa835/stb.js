@@ -1,6 +1,6 @@
 # Architecture Overview
 
-**Last Updated**: 15/11/2026 17:21
+**Last Updated**: 21/11/2026 20:20
 **Related Docs**: [`DEC_001`](../decisions/DEC_001-core-design-principles-and-philosophy.md), [`DEC_002`](../decisions/DEC_002-single-file-zero-dependency-distribution.md), [`DEC_003`](../decisions/DEC_003-contract-driven-integrated-testing-strategy.md), [`SRQ_001`](../requisites/system/SRQ_001-pure-js-ts-zero-external-dependencies.md), [`SRQ_002`](../requisites/system/SRQ_002-composable-functional-module-design.md), [`URQ_001`](../requisites/user/URQ_001-single-file-drop-in-consumption.md), [`URQ_002`](../requisites/user/URQ_002-per-submodule-standalone-bundles.md), [`PEN_001`](../pending/resolved/PEN_001-submodule-bundling-and-shared-dependencies.md)
 
 ---
@@ -53,7 +53,7 @@ These modules provide richer, extensible abstractions with pre-defined default i
 - **`settings/`**: Configuration management and sources (`SettingsManager`, `StaticFetchSource`).
 - **`resources/`**: Localized or keyed resource lookup (`ResourceManager`, `Resources`).
 - **`identity/`**: Identity and authentication state management (`IdentityService`).
-- **`localStorage/`**: Typed browser local storage wrapper (`LocalStorageService`).
+- **`storage/`**: Typed Web Storage wrapper (`StorageService`, `StorageKey`) supporting any `Storage` provider.
 
 ---
 

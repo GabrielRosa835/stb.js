@@ -5,7 +5,7 @@ export * from "./disposing";
 export * from "./enum";
 export * from "./http";
 export * from "./identity";
-export * from "./localStorage";
+export * from "./storage";
 export * from "./logging";
 export * from "./observer";
 export * from "./resources";
