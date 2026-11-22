@@ -243,8 +243,8 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
                 ],
             });
 
-            // Only `lib/common/NonEmptyArray.ts` remains a private dependency because `results` was promoted to `files`
-            Assert.equals(customResult.dependencyCount, 1);
+            // Only `lib/common/NonEmptyArray.ts` and `lib/formatting/*` remain private dependencies because `results` was promoted to `files`
+            Assert.equals(customResult.dependencyCount, 3);
             Assert.equals(
                 customResult.fileCount,
                 resultsBundle.files.length + aspectsBundle.files.length + loggingBundle.files.length

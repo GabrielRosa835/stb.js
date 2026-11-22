@@ -1,3 +1,4 @@
+import { Format } from "../formatting/Format";
 import { StringBuffer } from "./StringBuffer";
 import { StringBuilderBufferType } from "./StringBuilderBufferType";
 import { StringBuilderOptions } from "./StringBuilderOptions";
@@ -189,23 +190,9 @@ export function StringBuilder(valueOrOptions?: string | StringBuilderOptions, op
 
     function appendFormat(template: string, ...args: unknown[]): StringBuilder
     {
-        const formatted = template.replace(/\{\{|\}\}|\{(\d+)\}/g, (match, indexStr) =>
-        {
-            if (match === "{{")
-            {
-                return "{";
-            }
-            if (match === "}}")
-            {
-                return "}";
-            }
-            const index = Number(indexStr);
-            if (index >= args.length)
-            {
-                throw new RangeError(`Format index {${index}} is out of range for ${args.length} arguments`);
-            }
-            const arg = args[index];
-            return arg === null || arg === undefined ? "" : String(arg);
+        const formatted = Format.indexed(template, args, {
+            onMissing: "throw",
+            stringify: (value) => (value === null || value === undefined ? "" : String(value)),
         });
         _buffer.append(formatted);
         return builder;

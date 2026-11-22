@@ -144,10 +144,10 @@ describe("Logging Module — Contract & Integrated Pipeline Suite", () => {
 
         // 2. Named interpolation with .NET format/alignment specifiers, missing key preservation, and escaped braces
         logger.logDebug(
-            "Payload {{ id: {Id:D4}, total: {Total,10:C2}, missing: {UnknownKey} }}",
+            "Payload {{ id: {Id:D4}, total: {Total,10:F2}, missing: {UnknownKey} }}",
             { Id: 42, Total: 99.95 }
         );
-        Assert.equals(entries[1].formatted, "Payload { id: 42, total: 99.95, missing: {UnknownKey} }");
+        Assert.equals(entries[1].formatted, "Payload { id: 0042, total:      99.95, missing: {UnknownKey} }");
 
         // 3. Raw structured state logging via logger.log(level, state, error, formatter)
         logger.log(

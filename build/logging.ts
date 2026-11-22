@@ -4,6 +4,8 @@ export const loggingBundle: BundleDefinition = {
     name: "stb.logging",
     dependencies: [
         "lib/common/NonEmptyArray.ts",
+        "lib/formatting/FormatOptions.ts",
+        "lib/formatting/Format.ts",
     ],
     files: [
         "lib/logging/LogLevel.ts",

@@ -1,3 +1,4 @@
+import { Format } from "../../formatting/Format";
 import { LogMessage } from "./LogMessage";
 
 /**
@@ -23,41 +24,15 @@ export namespace MessageFormatter {
      */
     export function Default(state: LogMessage, error: Error | null): string {
         const parameters = state.arguments;
-        let arrayIndex = 0;
+        let message: string;
 
-        // Match {{ for escaped {, }} for escaped }, and {key} for parameters.
-        const tokenRegex = /{{|}}|{([^}]+)}/g;
-
-        const message = state.message.replace(tokenRegex, (match, key) => {
-            if (match === '{{') return '{';
-            if (match === '}}') return '}';
-
-            let value: any;
-
-            if (Array.isArray(parameters)) {
-                // Positional behavior (Array input)
-                if (arrayIndex >= parameters.length) {
-                    return match; // Fallback to original token if out of bounds
-                }
-                value = parameters[arrayIndex++];
-            } else if (parameters && typeof parameters === 'object') {
-                // Named behavior (Object input)
-                const name = key.split(/[:,]/)[0].trim();
-                value = (parameters as Record<string, any>)[name];
-            } else {
-                return match;
-            }
-
-            if (value === undefined) {
-                return match;
-            }
-
-            if (value === null) {
-                return "null";
-            }
-
-            return typeof value === 'object' ? JSON.stringify(value) : String(value);
-        });
+        if (Array.isArray(parameters)) {
+            message = Format.positional(state.message, parameters);
+        } else if (parameters && typeof parameters === 'object') {
+            message = Format.named(state.message, parameters);
+        } else {
+            message = Format.positional(state.message, []);
+        }
 
         return error ? `${message}\n${error.stack ?? error.message}` : message;
     }

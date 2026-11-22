@@ -3,6 +3,7 @@ export * from "./assertions";
 export * from "./common";
 export * from "./disposing";
 export * from "./enum";
+export * from "./formatting";
 export * from "./http";
 export * from "./identity";
 export * from "./storage";
