@@ -1,6 +1,6 @@
 # Architecture Overview
 
-**Last Updated**: 21/11/2026 20:20
+**Last Updated**: 22/11/2026 11:56
 **Related Docs**: [`DEC_001`](../decisions/DEC_001-core-design-principles-and-philosophy.md), [`DEC_002`](../decisions/DEC_002-single-file-zero-dependency-distribution.md), [`DEC_003`](../decisions/DEC_003-contract-driven-integrated-testing-strategy.md), [`SRQ_001`](../requisites/system/SRQ_001-pure-js-ts-zero-external-dependencies.md), [`SRQ_002`](../requisites/system/SRQ_002-composable-functional-module-design.md), [`URQ_001`](../requisites/user/URQ_001-single-file-drop-in-consumption.md), [`URQ_002`](../requisites/user/URQ_002-per-submodule-standalone-bundles.md), [`PEN_001`](../pending/resolved/PEN_001-submodule-bundling-and-shared-dependencies.md)
 
 ---
@@ -60,8 +60,8 @@ These modules provide richer, extensible abstractions with pre-defined default i
 ## 4. Bundling & Distribution Architecture
 
 - **Modular Build System (`build/`)**:
-  - `build/Bundler.ts` implements the core bundler engine: it orders and deduplicates `dependencies` and target `files`, strips ES module `import` statements, strips top-level `export` modifiers from internal-only dependencies so they remain module-private, writes the `.ts` bundle, and transpiles it to clean ES module JavaScript (`.js`) via `Bun.Transpiler`.
-  - Individual build scripts (`build/stb.ts`, `build/logging.ts`, `build/services.ts`, `build/validation.ts`, `build/results.ts`, `build/aspects.ts`) define each bundle's file graph and can be run standalone or composed into custom subset bundles.
+  - `build/Bundler.ts` implements the core bundler engine: it orders and deduplicates `dependencies` and target `files`, strips ES module `import` statements, strips top-level `export` modifiers from internal-only dependencies so they remain module-private, wraps each bundle's public API in a unified `Stb` namespace with top-level named re-exports, writes the `.ts` bundle into `<outDir>/<folder>/<name>.ts`, and transpiles it to clean ES module JavaScript (`.js`) via `Bun.Transpiler`.
+  - Individual build scripts (`build/stb.ts`, `build/logging.ts`, `build/services.ts`, `build/validation.ts`, `build/functional.ts`, `build/aspects.ts`) define each bundle's file graph and can be run standalone or composed into custom subset bundles.
   - `build/bundle.ts` executes the entire suite of builds in sequence (`bun run build/bundle.ts`) with no CLI flags required.
-- **Monolithic Single-File Bundle**: `build/stb.ts` aggregates all 18 submodules in topological order into `dist/stb.ts` and `dist/stb.js` ([`DEC_002`](../decisions/DEC_002-single-file-zero-dependency-distribution.md), [`URQ_001`](../requisites/user/URQ_001-single-file-drop-in-consumption.md)).
-- **Per-Submodule Standalone Bundles**: Dedicated scripts under `build/` emit self-contained `.ts` and `.js` bundles in `dist/` for `stb.logging`, `stb.services`, `stb.validation`, `stb.results`, and `stb.aspects`, inlining transitive internal dependencies as module-private declarations so multiple standalone bundles can be imported side-by-side without symbol collisions ([`URQ_002`](../requisites/user/URQ_002-per-submodule-standalone-bundles.md), [`PEN_001`](../pending/resolved/PEN_001-submodule-bundling-and-shared-dependencies.md)).
+- **Monolithic Single-File Bundle**: `build/stb.ts` aggregates all submodules in topological order into `dist/stb/stb.ts` and `dist/stb/stb.js` ([`DEC_002`](../decisions/DEC_002-single-file-zero-dependency-distribution.md), [`URQ_001`](../requisites/user/URQ_001-single-file-drop-in-consumption.md)).
+- **Per-Submodule Standalone Bundles**: Dedicated scripts under `build/` emit self-contained `.ts` and `.js` bundles in per-bundle subfolders under `dist/` for `stb.logging`, `stb.services`, `stb.validation`, `stb.functional` (combining `results` and `sequence`), and `stb.aspects`, exporting dependencies surfaced in public APIs while keeping internal helpers module-private ([`URQ_002`](../requisites/user/URQ_002-per-submodule-standalone-bundles.md), [`PEN_001`](../pending/resolved/PEN_001-submodule-bundling-and-shared-dependencies.md)).

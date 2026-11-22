@@ -6,8 +6,8 @@ import {
     Bundler,
     aspectsBundle,
     bundleAll,
+    functionalBundle,
     loggingBundle,
-    resultsBundle,
 } from "../../build";
 import * as LibIndex from "../../lib";
 import { Assert, assert, assertFalse } from "../../lib/assertions";
@@ -25,7 +25,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
             "stb.logging",
             "stb.services",
             "stb.validation",
-            "stb.results",
+            "stb.functional",
             "stb.aspects",
         ];
 
@@ -54,91 +54,118 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
             );
         }
 
-        // Verify monolithic dist/stb.ts and dist/stb.js export the exact same runtime surface as lib/index.ts
-        const stbTsMod = await import("../../dist/stb.ts");
-        const stbJsMod = await import("../../dist/stb.js");
+        // Verify monolithic dist/stb/stb.ts and dist/stb/stb.js export the exact same runtime surface as lib/index.ts plus unified Stb namespace
+        const stbTsMod = await import("../../dist/stb/stb.ts");
+        const stbJsMod = await import("../../dist/stb/stb.js");
 
         const libKeys = Object.keys(LibIndex).sort();
+        const expectedTopLevelKeys = [...libKeys, "Stb"].sort();
         const stbTsKeys = Object.keys(stbTsMod).sort();
         const stbJsKeys = Object.keys(stbJsMod).sort();
+        const stbTsNamespaceKeys = Object.keys(stbTsMod.Stb).sort();
+        const stbJsNamespaceKeys = Object.keys(stbJsMod.Stb).sort();
 
-        Assert.equals(stbTsKeys.length, libKeys.length);
-        Assert.equals(stbJsKeys.length, libKeys.length);
-        Assert.equals(stbTsKeys.join(","), libKeys.join(","));
-        Assert.equals(stbJsKeys.join(","), libKeys.join(","));
+        Assert.equals(stbTsKeys.length, expectedTopLevelKeys.length);
+        Assert.equals(stbJsKeys.length, expectedTopLevelKeys.length);
+        Assert.equals(stbTsKeys.join(","), expectedTopLevelKeys.join(","));
+        Assert.equals(stbJsKeys.join(","), expectedTopLevelKeys.join(","));
+        Assert.equals(stbTsNamespaceKeys.join(","), libKeys.join(","));
+        Assert.equals(stbJsNamespaceKeys.join(","), libKeys.join(","));
     });
 
-    test("Module-private transitive dependency encapsulation contract (PEN_001 Option A)", async () => {
-        const aspectsJs = await import("../../dist/stb.aspects.js");
-        const loggingJs = await import("../../dist/stb.logging.js");
-        const servicesJs = await import("../../dist/stb.services.js");
-        const validationJs = await import("../../dist/stb.validation.js");
-        const resultsJs = await import("../../dist/stb.results.js");
+    test("Public surfaced dependencies vs. internal module-private helpers & Stb namespace across all bundles", async () => {
+        const aspectsJs = await import("../../dist/aspects/stb.aspects.js");
+        const loggingJs = await import("../../dist/logging/stb.logging.js");
+        const servicesJs = await import("../../dist/services/stb.services.js");
+        const validationJs = await import("../../dist/validation/stb.validation.js");
+        const functionalJs = await import("../../dist/functional/stb.functional.js");
 
-        // 1. stb.aspects inlines lib/results and lib/common/NonEmptyArray as module-private:
-        // It must export Schema, Template, Nest, but NOT Results, Attempt, Maybe, Exception, or CompositeException
+        // 0. Every bundle exports the unified `Stb` namespace
+        Assert.isNotNull(aspectsJs.Stb);
+        Assert.isNotNull(loggingJs.Stb);
+        Assert.isNotNull(servicesJs.Stb);
+        Assert.isNotNull(validationJs.Stb);
+        Assert.isNotNull(functionalJs.Stb);
+
+        // 1. stb.aspects publicly exports Schema, Template, Nest AND surfaced Results types/values
         Assert.isNotNull(aspectsJs.Schema);
         Assert.isNotNull(aspectsJs.Template);
         Assert.isNotNull(aspectsJs.Nest);
-        Assert.isNull((aspectsJs as any).Results);
-        Assert.isNull((aspectsJs as any).Attempt);
-        Assert.isNull((aspectsJs as any).Maybe);
-        Assert.isNull((aspectsJs as any).Exception);
-        Assert.isNull((aspectsJs as any).CompositeException);
+        Assert.isNotNull(aspectsJs.Results);
+        Assert.isNotNull(aspectsJs.Attempt);
+        Assert.isNotNull(aspectsJs.Maybe);
+        Assert.isNotNull(aspectsJs.Exception);
+        Assert.isNotNull(aspectsJs.CompositeException);
+        Assert.isNotNull(aspectsJs.Stb.Schema);
+        Assert.isNotNull(aspectsJs.Stb.Results);
 
-        // 2. stb.results exports Results, Attempt, Maybe, Exception, CompositeException
-        Assert.isNotNull(resultsJs.Results);
-        Assert.isNotNull(resultsJs.Attempt);
-        Assert.isNotNull(resultsJs.Maybe);
-        Assert.isNotNull(resultsJs.Exception);
-        Assert.isNotNull(resultsJs.CompositeException);
+        // 2. stb.functional publicly exports Results, Sequence, Seq, Comparer, EqualityComparer (while keeping internal operators private)
+        Assert.isNotNull(functionalJs.Results);
+        Assert.isNotNull(functionalJs.Attempt);
+        Assert.isNotNull(functionalJs.Maybe);
+        Assert.isNotNull(functionalJs.Exception);
+        Assert.isNotNull(functionalJs.CompositeException);
+        Assert.isNotNull(functionalJs.Sequence);
+        Assert.isNotNull(functionalJs.Seq);
+        Assert.isNotNull(functionalJs.SequenceIterator);
+        Assert.isNotNull(functionalJs.SequenceIterators);
+        Assert.isNotNull(functionalJs.Comparer);
+        Assert.isNotNull(functionalJs.EqualityComparer);
+        Assert.isNotNull(functionalJs.Stb.Results);
+        Assert.isNotNull(functionalJs.Stb.Seq);
+        Assert.isNull((functionalJs as any).sequence_map);
+        Assert.isNull((functionalJs as any).sequence_toArray);
 
-        // 3. Verify TypeScript source bundles strip `export` from inlined internal dependency declarations
-        const aspectsTsSource = Files.readFileSync("./dist/stb.aspects.ts", "utf-8");
-        const loggingTsSource = Files.readFileSync("./dist/stb.logging.ts", "utf-8");
-        const servicesTsSource = Files.readFileSync("./dist/stb.services.ts", "utf-8");
-        const validationTsSource = Files.readFileSync("./dist/stb.validation.ts", "utf-8");
+        // 3. Verify TypeScript source bundles wrap public APIs in `export namespace Stb` and keep truly internal helpers private
+        const aspectsTsSource = Files.readFileSync("./dist/aspects/stb.aspects.ts", "utf-8");
+        const loggingTsSource = Files.readFileSync("./dist/logging/stb.logging.ts", "utf-8");
+        const servicesTsSource = Files.readFileSync("./dist/services/stb.services.ts", "utf-8");
+        const validationTsSource = Files.readFileSync("./dist/validation/stb.validation.ts", "utf-8");
+        const functionalTsSource = Files.readFileSync("./dist/functional/stb.functional.ts", "utf-8");
 
-        assertFalse(/^export\s+type\s+NonEmptyArray\b/m.test(aspectsTsSource));
-        assertFalse(/^export\s+namespace\s+Results\b/m.test(aspectsTsSource));
-        assertFalse(/^export\s+class\s+Exception\b/m.test(aspectsTsSource));
-        assert(/^type\s+NonEmptyArray\b/m.test(aspectsTsSource));
-        assert(/^namespace\s+Results\b/m.test(aspectsTsSource));
+        assert(/^export\s+type\s+NonEmptyArray\b/m.test(aspectsTsSource));
+        assert(/^export\s+type\s+NonEmptyArray\b/m.test(loggingTsSource));
+        assertFalse(/^export\s+namespace\s+Format\b/m.test(loggingTsSource));
+        assert(/^namespace\s+Format\b/m.test(loggingTsSource));
 
-        assertFalse(/^export\s+type\s+NonEmptyArray\b/m.test(loggingTsSource));
-        assert(/^type\s+NonEmptyArray\b/m.test(loggingTsSource));
+        assert(/^export\s+import\s+Disposable\s*=\s*Stb\.Disposable;/m.test(servicesTsSource));
+        assert(/^export\s+import\s+AsyncDisposable\s*=\s*Stb\.AsyncDisposable;/m.test(servicesTsSource));
+        assertFalse(/^export\s+type\s+ServiceTypeOptions\b/m.test(servicesTsSource));
+        assertFalse(/^export\s+namespace\s+ServiceTypeMetadata\b/m.test(servicesTsSource));
 
-        assertFalse(/^export\s+type\s+Disposable\b/m.test(servicesTsSource));
-        assertFalse(/^export\s+type\s+AsyncDisposable\b/m.test(servicesTsSource));
-        assert(/^type\s+Disposable\b/m.test(servicesTsSource));
-        assert(/^type\s+AsyncDisposable\b/m.test(servicesTsSource));
+        assert(/^export\s+import\s+EqualityComparer\s*=\s*Stb\.EqualityComparer;/m.test(validationTsSource));
+        assertFalse(/^export\s+function\s+validate_required\b/m.test(validationTsSource));
 
-        assertFalse(/^export\s+type\s+EqualityComparer\b/m.test(validationTsSource));
-        assert(/^type\s+EqualityComparer\b/m.test(validationTsSource));
+        assert(/^export\s+import\s+Disposable\s*=\s*Stb\.Disposable;/m.test(functionalTsSource));
+        assert(/^export\s+import\s+Comparer\s*=\s*Stb\.Comparer;/m.test(functionalTsSource));
+        assert(/^export\s+import\s+EqualityComparer\s*=\s*Stb\.EqualityComparer;/m.test(functionalTsSource));
+        assertFalse(/^export\s+function\s+sequence_map\b/m.test(functionalTsSource));
 
-        // 4. Verify each standalone bundle only exposes its own public runtime keys
+        // 4. Verify each standalone bundle exposes its expected public runtime keys (plus Stb)
         Assert.equals(
             Object.keys(servicesJs).sort().join(","),
-            "ServiceCollection,ServiceDescriptor,ServiceProvider,ServiceScope,ServiceScopeFactory,ServiceType"
+            "AsyncDisposable,Disposable,ServiceCollection,ServiceDescriptor,ServiceProvider,ServiceScope,ServiceScopeFactory,ServiceType,Stb"
         );
         Assert.equals(
             Object.keys(loggingJs).sort().join(","),
-            "ConsoleLogger,ExtendedLogger,GroupLogger,Log,LogLevel,LogTo,LoggerFactory,MessageFormatter,NoOpLogger"
+            "ConsoleLogger,ExtendedLogger,GroupLogger,Log,LogLevel,LogTo,LoggerFactory,MessageFormatter,NoOpLogger,Stb"
         );
         Assert.isNotNull(validationJs.Validation);
         Assert.isNotNull(validationJs.Validate);
+        Assert.isNotNull(validationJs.EqualityComparer);
+        Assert.isNotNull(validationJs.Stb.Validate);
     });
 
     test("Multi-bundle coexistence & end-to-end behavioral parity across .ts and .js bundles", async () => {
-        // Import standalone .js bundles side-by-side in the same module scope
-        const { Results, CompositeException } = await import("../../dist/stb.results.js");
-        const { Template, Nest } = await import("../../dist/stb.aspects.js");
-        const { LoggerFactory, LogLevel } = await import("../../dist/stb.logging.js");
-        const { ServiceCollection, ServiceScopeFactory, ServiceType } = await import("../../dist/stb.services.js");
-        const { Validate } = await import("../../dist/stb.validation.js");
+        // Import standalone .js bundles side-by-side in the same module scope (using both named & Stb namespace imports)
+        const { Results, CompositeException, Seq, Sequence, Stb: FunctionalStb } = await import("../../dist/functional/stb.functional.js");
+        const { Template, Nest } = await import("../../dist/aspects/stb.aspects.js");
+        const { LoggerFactory, LogLevel } = await import("../../dist/logging/stb.logging.js");
+        const { ServiceCollection, ServiceScopeFactory, ServiceType } = await import("../../dist/services/stb.services.js");
+        const { Validate } = await import("../../dist/validation/stb.validation.js");
 
         // Also import from the monolithic .ts bundle to verify cross-format behavioral parity
-        const MonolithicTs = await import("../../dist/stb.ts");
+        const MonolithicTs = await import("../../dist/stb/stb.ts");
 
         // 1. Aspects + inlined Results: compile a Template into a Schema and validate payloads
         const userTemplate = Template.object({
@@ -210,56 +237,75 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.equals(capturedLogs[0], "[INF][Audit] Action executed: BundleVerified");
         Assert.equals(disposedCount, 1);
 
-        // 4. Results standalone bundle vs Monolithic .ts bundle parity
+        // 4. Functional standalone bundle (Results + Sequence + Stb namespace) vs Monolithic .ts bundle parity
         const standaloneMerged = Results.failure<number>(new Error("err-1"))
             .merge(Results.failure<number>(new Error("err-2")));
-        const monolithicMerged = MonolithicTs.Results.failure<number>(new Error("err-1"))
-            .merge(MonolithicTs.Results.failure<number>(new Error("err-2")));
+        const monolithicMerged = MonolithicTs.Stb.Results.failure<number>(new Error("err-1"))
+            .merge(MonolithicTs.Stb.Results.failure<number>(new Error("err-2")));
 
         assert(standaloneMerged.isFailure);
         assert(monolithicMerged.isFailure);
         assert(standaloneMerged.unwrapFailure() instanceof CompositeException);
-        assert(monolithicMerged.unwrapFailure() instanceof MonolithicTs.CompositeException);
+        assert(monolithicMerged.unwrapFailure() instanceof MonolithicTs.Stb.CompositeException);
         Assert.equals(standaloneMerged.unwrapFailure().innerErrors.length, 2);
         Assert.equals(monolithicMerged.unwrapFailure().innerErrors.length, 2);
+
+        const seqSum = Sequence([1, 2, 3, 4])
+            .apply(
+                FunctionalStb.Seq.filter(n => n % 2 === 0),
+            )
+            .apply(
+                Seq.map(n => n * 10),
+            )
+            .apply(
+                Seq.reduce((acc, n) => acc + n, 0)
+            );
+        const monolithicSeqFirst = MonolithicTs.Stb.Sequence([10, 20, 30])
+            .apply(MonolithicTs.Stb.Seq.first(n => n > 15));
+        Assert.equals(seqSum, 60);
+        assert(monolithicSeqFirst.isPresent);
+        Assert.equals(monolithicSeqFirst.unwrap(), 20);
     });
 
-    test("Custom selective multi-module bundle deduplicates shared files and promotes target exports (PEN_001 Option C)", async () => {
+    test("Custom selective multi-module bundle deduplicates shared files and promotes target exports", async () => {
         const tempDir = Files.mkdtempSync(join(tmpdir(), "stb-custom-build-"));
 
         try {
-            // Combine `aspects` (which lists `results` in dependencies) AND `results` + `logging` as public targets
+            // Combine `functional` + `aspects` + `logging` as public targets
             const customResult = Bundler.build({
                 name: "stb.custom",
                 outDir: tempDir,
                 dependencies: [
+                    ...(functionalBundle.dependencies ?? []),
                     ...(aspectsBundle.dependencies ?? []),
                     ...(loggingBundle.dependencies ?? []),
                 ],
                 files: [
-                    ...resultsBundle.files,
+                    ...functionalBundle.files,
                     ...aspectsBundle.files,
                     ...loggingBundle.files,
                 ],
             });
 
-            // Only `lib/common/NonEmptyArray.ts` and `lib/formatting/*` remain private dependencies because `results` was promoted to `files`
-            Assert.equals(customResult.dependencyCount, 3);
+            // Only the 31 sequence operators + 2 formatting files remain private dependencies; shared files in `files` are deduplicated
             Assert.equals(
-                customResult.fileCount,
-                resultsBundle.files.length + aspectsBundle.files.length + loggingBundle.files.length
+                customResult.dependencyCount,
+                (functionalBundle.dependencies?.length ?? 0) + (loggingBundle.dependencies?.length ?? 0)
             );
 
             const customMod = await import(customResult.jsPath);
 
-            // Both `aspects`, `results`, and `logging` symbols are publicly exported and functional
+            // `functional`, `aspects`, `logging`, and unified `Stb` namespace are publicly exported
             Assert.isNotNull(customMod.Schema);
             Assert.isNotNull(customMod.Template);
             Assert.isNotNull(customMod.Results);
             Assert.isNotNull(customMod.Attempt);
             Assert.isNotNull(customMod.Maybe);
+            Assert.isNotNull(customMod.Sequence);
+            Assert.isNotNull(customMod.Seq);
             Assert.isNotNull(customMod.Log);
             Assert.isNotNull(customMod.LoggerFactory);
+            Assert.isNotNull(customMod.Stb.Seq);
         } finally {
             Files.rmSync(tempDir, { recursive: true, force: true });
         }

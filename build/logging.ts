@@ -3,11 +3,11 @@ import { Bundler, type BundleDefinition, type BundleResult } from "./Bundler";
 export const loggingBundle: BundleDefinition = {
     name: "stb.logging",
     dependencies: [
-        "lib/common/NonEmptyArray.ts",
         "lib/formatting/FormatOptions.ts",
         "lib/formatting/Format.ts",
     ],
     files: [
+        "lib/common/NonEmptyArray.ts",
         "lib/logging/LogLevel.ts",
         "lib/logging/messages/LogMessage.ts",
         "lib/logging/messages/MessageFormatter.ts",

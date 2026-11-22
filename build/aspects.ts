@@ -1,13 +1,15 @@
 import { Bundler, type BundleDefinition, type BundleResult } from "./Bundler";
-import { resultsBundle } from "./results";
 
 export const aspectsBundle: BundleDefinition = {
     name: "stb.aspects",
-    dependencies: [
-        "lib/common/NonEmptyArray.ts",
-        ...resultsBundle.files,
-    ],
+    dependencies: [],
     files: [
+        "lib/common/NonEmptyArray.ts",
+        "lib/results/Exception.ts",
+        "lib/results/CompositeException.ts",
+        "lib/results/Maybe.ts",
+        "lib/results/Attempt.ts",
+        "lib/results/Results.ts",
         "lib/aspects/Brand.ts",
         "lib/aspects/Plain.ts",
         "lib/aspects/Ref.ts",

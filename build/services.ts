@@ -3,12 +3,12 @@ import { Bundler, type BundleDefinition, type BundleResult } from "./Bundler";
 export const servicesBundle: BundleDefinition = {
     name: "stb.services",
     dependencies: [
-        "lib/disposing/Disposable.ts",
-        "lib/disposing/AsyncDisposable.ts",
         "lib/services/types/ServiceTypeOptions.ts",
         "lib/services/types/ServiceTypeMetadata.ts",
     ],
     files: [
+        "lib/disposing/Disposable.ts",
+        "lib/disposing/AsyncDisposable.ts",
         "lib/services/ServiceKey.ts",
         "lib/services/ServiceLifetime.ts",
         "lib/services/types/ServiceType.ts",

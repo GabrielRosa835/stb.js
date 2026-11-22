@@ -1,60 +1,16 @@
 import { Bundler, type BundleDefinition, type BundleResult } from "./Bundler";
 import { aspectsBundle } from "./aspects";
+import { functionalBundle } from "./functional";
 import { loggingBundle } from "./logging";
-import { resultsBundle } from "./results";
 import { servicesBundle } from "./services";
 import { validationBundle } from "./validation";
 
 export const stbBundle: BundleDefinition = {
     name: "stb",
     dependencies: [
-        "lib/services/types/ServiceTypeOptions.ts",
-        "lib/services/types/ServiceTypeMetadata.ts",
-        "lib/sequence/operators/terminal/toArray.ts",
-        "lib/sequence/operators/terminal/any.ts",
-        "lib/sequence/operators/terminal/all.ts",
-        "lib/sequence/operators/terminal/contains.ts",
-        "lib/sequence/operators/terminal/count.ts",
-        "lib/sequence/operators/terminal/elementAt.ts",
-        "lib/sequence/operators/terminal/first.ts",
-        "lib/sequence/operators/terminal/forEach.ts",
-        "lib/sequence/operators/terminal/join.ts",
-        "lib/sequence/operators/terminal/last.ts",
-        "lib/sequence/operators/terminal/max.ts",
-        "lib/sequence/operators/terminal/min.ts",
-        "lib/sequence/operators/terminal/reduce.ts",
-        "lib/sequence/operators/terminal/sequenceEqual.ts",
-        "lib/sequence/operators/terminal/single.ts",
-        "lib/sequence/operators/terminal/toMap.ts",
-        "lib/sequence/operators/terminal/toSet.ts",
-        "lib/sequence/operators/deferred/chunk.ts",
-        "lib/sequence/operators/deferred/concat.ts",
-        "lib/sequence/operators/deferred/distinct.ts",
-        "lib/sequence/operators/deferred/filter.ts",
-        "lib/sequence/operators/deferred/flatMap.ts",
-        "lib/sequence/operators/deferred/map.ts",
-        "lib/sequence/operators/deferred/orderBy.ts",
-        "lib/sequence/operators/deferred/peek.ts",
-        "lib/sequence/operators/deferred/reverse.ts",
-        "lib/sequence/operators/deferred/skip.ts",
-        "lib/sequence/operators/deferred/skipWhile.ts",
-        "lib/sequence/operators/deferred/take.ts",
-        "lib/sequence/operators/deferred/takeWhile.ts",
-        "lib/sequence/operators/deferred/zip.ts",
-        "lib/validation/Validators/all.ts",
-        "lib/validation/Validators/email.ts",
-        "lib/validation/Validators/field.ts",
-        "lib/validation/Validators/filter.ts",
-        "lib/validation/Validators/first.ts",
-        "lib/validation/Validators/forEach.ts",
-        "lib/validation/Validators/inRange.ts",
-        "lib/validation/Validators/ipAddress.ts",
-        "lib/validation/Validators/length.ts",
-        "lib/validation/Validators/noneOf.ts",
-        "lib/validation/Validators/notEmpty.ts",
-        "lib/validation/Validators/oneOf.ts",
-        "lib/validation/Validators/required.ts",
-        "lib/validation/Validators/select.ts",
+        ...(servicesBundle.dependencies ?? []),
+        ...(functionalBundle.dependencies ?? []),
+        ...(validationBundle.dependencies ?? []),
     ],
     files: [
         // 1. Foundational & Lightweight Submodules
@@ -84,12 +40,8 @@ export const stbBundle: BundleDefinition = {
         "lib/string-builder/StringBuffer.ts",
         "lib/string-builder/StringBuilder.ts",
 
-        // 2. Results, Sequence & Aspects Submodules
-        ...resultsBundle.files,
-        "lib/sequence/SequenceIterators.ts",
-        "lib/sequence/Iterator.ts",
-        "lib/sequence/Sequence.ts",
-        "lib/sequence/operators/Seq.ts",
+        // 2. Functional (Results & Sequence) & Aspects Submodules
+        ...functionalBundle.files,
         ...aspectsBundle.files,
 
         // 3. Infrastructure & Service Submodules

@@ -1,8 +1,8 @@
 import * as Files from "node:fs";
 import { type BundleResult } from "./Bundler";
 import { buildAspects } from "./aspects";
+import { buildFunctional } from "./functional";
 import { buildLogging } from "./logging";
-import { buildResults } from "./results";
 import { buildServices } from "./services";
 import { buildStb } from "./stb";
 import { buildValidation } from "./validation";
@@ -10,7 +10,7 @@ import { buildValidation } from "./validation";
 /**
  * Executes the full stb.js build pipeline, emitting both the monolithic `stb`
  * bundle and all standalone submodule bundles (`logging`, `services`, `validation`,
- * `results`, `aspects`) in `.ts` and `.js` formats.
+ * `functional`, `aspects`) in `.ts` and `.js` formats inside per-bundle subfolders.
  */
 export function bundleAll(outDir: string = "./dist"): BundleResult[] {
     console.log("🚀 [stb.js bundler] Starting full build sequence...");
@@ -24,7 +24,7 @@ export function bundleAll(outDir: string = "./dist"): BundleResult[] {
         buildLogging(outDir),
         buildServices(outDir),
         buildValidation(outDir),
-        buildResults(outDir),
+        buildFunctional(outDir),
         buildAspects(outDir),
     ];
 

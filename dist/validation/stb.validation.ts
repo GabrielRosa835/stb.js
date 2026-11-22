@@ -1,13 +1,3 @@
-type EqualityComparer<T> = (left: T, right: T) => boolean;
-
-namespace EqualityComparer
-{
-    export function Default<T>(): EqualityComparer<T>
-    {
-        return (left: T, right: T) => left === right || (Number.isNaN(left) && Number.isNaN(right));
-    }
-}
-
 function validation_all<T>(...validators: Validation<T>[]): Validation<T> {
     return (entry, entryContext) => {
 
@@ -410,236 +400,254 @@ function validation_select<T, V>(
     };
 }
 
-export type Validation<T> = (entry: T, context?: Validation.Context) => Validation.Result;
+export namespace Stb {
 
-export namespace Validation {
+    export type EqualityComparer<T> = (left: T, right: T) => boolean;
 
-    export type ErrorLike = string | ErrorDefinition | Error;
-
-    export type ErrorDefinition = {
-        message: string;
-        property?: string;
-        code?: string;
-        attempted?: any;
-        state?: any;
-        severity?: Severity;
+    export namespace EqualityComparer
+    {
+        export function Default<T>(): EqualityComparer<T>
+        {
+            return (left: T, right: T) => left === right || (Number.isNaN(left) && Number.isNaN(right));
+        }
     }
 
-    export type Error = {
-        /** The error message */
-        readonly message: string;
-        /** The name of the property */
-        readonly property?: string;
-        /** The property value that caused the failure */
-        readonly attempted?: unknown;
-        /** Custom state associated with the failure */
-        readonly state?: unknown;
-        /** Custom severity level associated with the failure */
-        readonly severity: Severity;
-        /** The code that uniquely identifies the error type */
-        readonly code?: string;
+    export type Validation<T> = (entry: T, context?: Validation.Context) => Validation.Result;
+
+    export namespace Validation {
+
+        export type ErrorLike = string | ErrorDefinition | Error;
+
+        export type ErrorDefinition = {
+            message: string;
+            property?: string;
+            code?: string;
+            attempted?: any;
+            state?: any;
+            severity?: Severity;
+        }
+
+        export type Error = {
+            /** The error message */
+            readonly message: string;
+            /** The name of the property */
+            readonly property?: string;
+            /** The property value that caused the failure */
+            readonly attempted?: unknown;
+            /** Custom state associated with the failure */
+            readonly state?: unknown;
+            /** Custom severity level associated with the failure */
+            readonly severity: Severity;
+            /** The code that uniquely identifies the error type */
+            readonly code?: string;
+        }
+
+        export type Result = {
+            readonly errors: Error[];
+            readonly isValid: boolean;
+        }
+
+        export type Severity = "error" | "warning" | "info";
+
+        export type MessageFormatter = (error: Error) => string | void;
+        export type ErrorInterceptor = (error: Error) => Error | void;
+        export type ResultInterceptor = (error: Result) => Result | void;
+
+        export type Unsubscriber = () => void;
+
+        /**
+         * The pipeline should always be 'message formatter' -> 'error interceptor' -> 'result interceptor'
+         */
+        export type Context = {
+
+            failure(error: ErrorLike, ...errors: ErrorLike[]): Result;
+            failure(errors: ErrorLike[]): Result;
+
+            /** User defined state to allow identifying and managing multiple contexts */
+            readonly state: unknown;
+
+            readonly addFormatter: (formatter: MessageFormatter) => Unsubscriber;
+            readonly addErrorInterceptor: (interceptor: ErrorInterceptor) => Unsubscriber;
+            readonly addResultInterceptor: (interceptor: ResultInterceptor) => Unsubscriber;
+
+            readonly messageFor: (error: Error) => string;
+            readonly errorFor: (error: Error) => Error;
+            readonly resultFor: (error: Result) => Result;
+
+            readonly success: () => Result;
+            readonly error: (def: ErrorDefinition | string) => Error
+        }
+
+        export type GlobalContext = Validation.Context & {
+            createContext: (state: unknown) => Validation.Context;
+        };
     }
 
-    export type Result = {
-        readonly errors: Error[];
-        readonly isValid: boolean;
+    const createContext = (state: unknown): Validation.Context => {
+
+        const _formatters: Set<Validation.MessageFormatter> = new Set();
+        const _errorInterceptors: Set<Validation.ErrorInterceptor> = new Set();
+        const _resultInterceptors: Set<Validation.ResultInterceptor> = new Set();
+
+        function addFormatter(formatter: Validation.MessageFormatter): Validation.Unsubscriber {
+            _formatters.add(formatter);
+            return () => _formatters.delete(formatter);
+        }
+        function addErrorInterceptor(interceptor: Validation.ErrorInterceptor): Validation.Unsubscriber {
+            _errorInterceptors.add(interceptor);
+            return () => _errorInterceptors.delete(interceptor);
+        }
+        function addResultInterceptor(interceptor: Validation.ResultInterceptor): Validation.Unsubscriber {
+            _resultInterceptors.add(interceptor);
+            return () => _resultInterceptors.delete(interceptor);
+        }
+
+        function messageFor(error: Validation.Error): string {
+            for (const formatter of _formatters) {
+                const msg = formatter(error);
+                if (msg !== undefined && msg !== null) {
+                    return msg;
+                }
+            }
+            return error.message;
+        }
+        function errorFor(error: Validation.Error): Validation.Error {
+            for (const interceptor of _errorInterceptors) {
+                const intercepted = interceptor(error);
+                if (intercepted !== undefined && intercepted !== null) {
+                    return intercepted;
+                }
+            }
+            return error;
+        }
+        function resultFor(result: Validation.Result): Validation.Result {
+            for (const interceptor of _resultInterceptors) {
+                const intercepted = interceptor(result);
+                if (intercepted !== undefined && intercepted !== null) {
+                    return intercepted;
+                }
+            }
+            return result;
+        }
+
+        function createResult(errors: Validation.Error[]): Validation.Result {
+            return resultFor({
+                errors,
+                get isValid() { return errors.length === 0; }
+            });
+        }
+
+        function createFailure(error: Validation.ErrorLike | Validation.ErrorLike[], ...errors: Validation.ErrorLike[]): Validation.Result {
+
+            const allErrors: Validation.ErrorLike[] = [];
+
+            if (Array.isArray(error)) {
+                // TODO: Verify this constraint
+                if (error.length === 0) {
+                    throw new Error("Cannot create a failed validation result without errors");
+                }
+                allErrors.push(...error);
+            }
+            else {
+                allErrors.push(error);
+            }
+
+            allErrors.push(...errors);
+
+            return createResult(allErrors.map(createError));
+        }
+
+        function createSuccess(): Validation.Result {
+            return createResult([]);
+        };
+
+        function createError(def: Validation.ErrorLike): Validation.Error {
+            const base: Validation.ErrorDefinition = {
+                message: "",
+                severity: "error",
+            };
+            if (typeof def === 'string') {
+                base.message = def;
+            }
+            else {
+                base.message = def.message;
+                base.property = def.property;
+                base.attempted = def.attempted;
+                base.state = def.state;
+                base.code = def.code;
+                base.severity = def.severity ?? base.severity;
+            }
+            base.message = messageFor(base as Validation.Error);
+            return errorFor(base as Validation.Error);
+        };
+
+        return {
+
+            state,
+
+            addFormatter,
+            addErrorInterceptor,
+            addResultInterceptor,
+
+            messageFor,
+            errorFor,
+            resultFor,
+
+            failure: createFailure,
+            success: createSuccess,
+            error: createError,
+
+        };
     }
 
-    export type Severity = "error" | "warning" | "info";
+    /** 
+     * A global `Validation.Context`.
+     * Used as fallback when no other is specified at the Validation<T> level.
+     * Exposes a `createContext` method to create custom ones with a unique state as identifier.
+     */
+    export const Validation: Validation.GlobalContext = {
+        ...createContext(undefined),
+        createContext,
+    } as const;
 
-    export type MessageFormatter = (error: Error) => string | void;
-    export type ErrorInterceptor = (error: Error) => Error | void;
-    export type ResultInterceptor = (error: Result) => Result | void;
+    type ValidatorComplement = {
+        readonly CODE: string;
+    };
 
-    export type Unsubscriber = () => void;
+    function withCode<T extends Function>(
+        validator: T,
+        code: string
+    ): T & ValidatorComplement {
+        return Object.defineProperty(validator, "CODE", {
+            value: code,
+            writable: false,
+            enumerable: true,
+        }) as T & ValidatorComplement;
+    }
 
     /**
-     * The pipeline should always be 'message formatter' -> 'error interceptor' -> 'result interceptor'
+     * Aggregated namespace of all built-in {@link Validation} validators and combinators.
      */
-    export type Context = {
+    export namespace Validate {
+        export const email = withCode(validation_email, EMAIL_VALIDATION_ERROR_CODE);
+        export const inRange = withCode(validation_inRange, IN_RANGE_VALIDATION_ERROR_CODE);
+        export const ipAddress = withCode(validation_ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE);
+        export const length = withCode(validation_length, LENGTH_VALIDATION_ERROR_CODE);
+        export const noneOf = withCode(validation_noneOf, NONE_OF_VALIDATION_ERROR_CODE);
+        export const notEmpty = withCode(validation_notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE);
+        export const oneOf = withCode(validation_oneOf, ONE_OF_VALIDATION_ERROR_CODE);
+        export const required = withCode(validation_required, REQUIRED_VALIDATION_ERROR_CODE);
 
-        failure(error: ErrorLike, ...errors: ErrorLike[]): Result;
-        failure(errors: ErrorLike[]): Result;
-
-        /** User defined state to allow identifying and managing multiple contexts */
-        readonly state: unknown;
-
-        readonly addFormatter: (formatter: MessageFormatter) => Unsubscriber;
-        readonly addErrorInterceptor: (interceptor: ErrorInterceptor) => Unsubscriber;
-        readonly addResultInterceptor: (interceptor: ResultInterceptor) => Unsubscriber;
-
-        readonly messageFor: (error: Error) => string;
-        readonly errorFor: (error: Error) => Error;
-        readonly resultFor: (error: Result) => Result;
-
-        readonly success: () => Result;
-        readonly error: (def: ErrorDefinition | string) => Error
+        export const all = validation_all;
+        export const filter = validation_filter;
+        export const first = validation_first;
+        export const forEach = validation_forEach;
+        export const field = validation_field;
+        export const select = validation_select;
     }
 
-    export type GlobalContext = Validation.Context & {
-        createContext: (state: unknown) => Validation.Context;
-    };
 }
 
-const createContext = (state: unknown): Validation.Context => {
-
-    const _formatters: Set<Validation.MessageFormatter> = new Set();
-    const _errorInterceptors: Set<Validation.ErrorInterceptor> = new Set();
-    const _resultInterceptors: Set<Validation.ResultInterceptor> = new Set();
-
-    function addFormatter(formatter: Validation.MessageFormatter): Validation.Unsubscriber {
-        _formatters.add(formatter);
-        return () => _formatters.delete(formatter);
-    }
-    function addErrorInterceptor(interceptor: Validation.ErrorInterceptor): Validation.Unsubscriber {
-        _errorInterceptors.add(interceptor);
-        return () => _errorInterceptors.delete(interceptor);
-    }
-    function addResultInterceptor(interceptor: Validation.ResultInterceptor): Validation.Unsubscriber {
-        _resultInterceptors.add(interceptor);
-        return () => _resultInterceptors.delete(interceptor);
-    }
-
-    function messageFor(error: Validation.Error): string {
-        for (const formatter of _formatters) {
-            const msg = formatter(error);
-            if (msg !== undefined && msg !== null) {
-                return msg;
-            }
-        }
-        return error.message;
-    }
-    function errorFor(error: Validation.Error): Validation.Error {
-        for (const interceptor of _errorInterceptors) {
-            const intercepted = interceptor(error);
-            if (intercepted !== undefined && intercepted !== null) {
-                return intercepted;
-            }
-        }
-        return error;
-    }
-    function resultFor(result: Validation.Result): Validation.Result {
-        for (const interceptor of _resultInterceptors) {
-            const intercepted = interceptor(result);
-            if (intercepted !== undefined && intercepted !== null) {
-                return intercepted;
-            }
-        }
-        return result;
-    }
-
-    function createResult(errors: Validation.Error[]): Validation.Result {
-        return resultFor({
-            errors,
-            get isValid() { return errors.length === 0; }
-        });
-    }
-
-    function createFailure(error: Validation.ErrorLike | Validation.ErrorLike[], ...errors: Validation.ErrorLike[]): Validation.Result {
-
-        const allErrors: Validation.ErrorLike[] = [];
-
-        if (Array.isArray(error)) {
-            // TODO: Verify this constraint
-            if (error.length === 0) {
-                throw new Error("Cannot create a failed validation result without errors");
-            }
-            allErrors.push(...error);
-        }
-        else {
-            allErrors.push(error);
-        }
-
-        allErrors.push(...errors);
-
-        return createResult(allErrors.map(createError));
-    }
-
-    function createSuccess(): Validation.Result {
-        return createResult([]);
-    };
-
-    function createError(def: Validation.ErrorLike): Validation.Error {
-        const base: Validation.ErrorDefinition = {
-            message: "",
-            severity: "error",
-        };
-        if (typeof def === 'string') {
-            base.message = def;
-        }
-        else {
-            base.message = def.message;
-            base.property = def.property;
-            base.attempted = def.attempted;
-            base.state = def.state;
-            base.code = def.code;
-            base.severity = def.severity ?? base.severity;
-        }
-        base.message = messageFor(base as Validation.Error);
-        return errorFor(base as Validation.Error);
-    };
-
-    return {
-
-        state,
-
-        addFormatter,
-        addErrorInterceptor,
-        addResultInterceptor,
-
-        messageFor,
-        errorFor,
-        resultFor,
-
-        failure: createFailure,
-        success: createSuccess,
-        error: createError,
-
-    };
-}
-
-/** 
- * A global `Validation.Context`.
- * Used as fallback when no other is specified at the Validation<T> level.
- * Exposes a `createContext` method to create custom ones with a unique state as identifier.
- */
-export const Validation: Validation.GlobalContext = {
-    ...createContext(undefined),
-    createContext,
-} as const;
-
-type ValidatorComplement = {
-    readonly CODE: string;
-};
-
-function withCode<T extends Function>(
-    validator: T,
-    code: string
-): T & ValidatorComplement {
-    return Object.defineProperty(validator, "CODE", {
-        value: code,
-        writable: false,
-        enumerable: true,
-    }) as T & ValidatorComplement;
-}
-
-/**
- * Aggregated namespace of all built-in {@link Validation} validators and combinators.
- */
-export namespace Validate {
-    export const email = withCode(validation_email, EMAIL_VALIDATION_ERROR_CODE);
-    export const inRange = withCode(validation_inRange, IN_RANGE_VALIDATION_ERROR_CODE);
-    export const ipAddress = withCode(validation_ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE);
-    export const length = withCode(validation_length, LENGTH_VALIDATION_ERROR_CODE);
-    export const noneOf = withCode(validation_noneOf, NONE_OF_VALIDATION_ERROR_CODE);
-    export const notEmpty = withCode(validation_notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE);
-    export const oneOf = withCode(validation_oneOf, ONE_OF_VALIDATION_ERROR_CODE);
-    export const required = withCode(validation_required, REQUIRED_VALIDATION_ERROR_CODE);
-
-    export const all = validation_all;
-    export const filter = validation_filter;
-    export const first = validation_first;
-    export const forEach = validation_forEach;
-    export const field = validation_field;
-    export const select = validation_select;
-}
+export import Validation = Stb.Validation;
+export import EqualityComparer = Stb.EqualityComparer;
+export import Validate = Stb.Validate;

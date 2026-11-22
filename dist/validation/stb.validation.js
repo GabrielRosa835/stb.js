@@ -1,10 +1,3 @@
-var EqualityComparer;
-((EqualityComparer) => {
-  function Default() {
-    return (left, right) => left === right || Number.isNaN(left) && Number.isNaN(right);
-  }
-  EqualityComparer.Default = Default;
-})(EqualityComparer ||= {});
 function validation_all(...validators) {
   return (entry, entryContext) => {
     const ctx = entryContext ?? Validation;
@@ -284,129 +277,142 @@ function validation_select(accessor, validator, pathName) {
     return ctx.failure(errors);
   };
 }
-const createContext = (state) => {
-  const _formatters = new Set;
-  const _errorInterceptors = new Set;
-  const _resultInterceptors = new Set;
-  function addFormatter(formatter) {
-    _formatters.add(formatter);
-    return () => _formatters.delete(formatter);
-  }
-  function addErrorInterceptor(interceptor) {
-    _errorInterceptors.add(interceptor);
-    return () => _errorInterceptors.delete(interceptor);
-  }
-  function addResultInterceptor(interceptor) {
-    _resultInterceptors.add(interceptor);
-    return () => _resultInterceptors.delete(interceptor);
-  }
-  function messageFor(error) {
-    for (const formatter of _formatters) {
-      const msg = formatter(error);
-      if (msg !== undefined && msg !== null) {
-        return msg;
-      }
+export var Stb;
+((Stb) => {
+  let EqualityComparer;
+  ((EqualityComparer) => {
+    function Default() {
+      return (left, right) => left === right || Number.isNaN(left) && Number.isNaN(right);
     }
-    return error.message;
-  }
-  function errorFor(error) {
-    for (const interceptor of _errorInterceptors) {
-      const intercepted = interceptor(error);
-      if (intercepted !== undefined && intercepted !== null) {
-        return intercepted;
-      }
+    EqualityComparer.Default = Default;
+  })(EqualityComparer = Stb.EqualityComparer ||= {});
+  const createContext = (state) => {
+    const _formatters = new Set;
+    const _errorInterceptors = new Set;
+    const _resultInterceptors = new Set;
+    function addFormatter(formatter) {
+      _formatters.add(formatter);
+      return () => _formatters.delete(formatter);
     }
-    return error;
-  }
-  function resultFor(result) {
-    for (const interceptor of _resultInterceptors) {
-      const intercepted = interceptor(result);
-      if (intercepted !== undefined && intercepted !== null) {
-        return intercepted;
-      }
+    function addErrorInterceptor(interceptor) {
+      _errorInterceptors.add(interceptor);
+      return () => _errorInterceptors.delete(interceptor);
     }
-    return result;
-  }
-  function createResult(errors) {
-    return resultFor({
-      errors,
-      get isValid() {
-        return errors.length === 0;
+    function addResultInterceptor(interceptor) {
+      _resultInterceptors.add(interceptor);
+      return () => _resultInterceptors.delete(interceptor);
+    }
+    function messageFor(error) {
+      for (const formatter of _formatters) {
+        const msg = formatter(error);
+        if (msg !== undefined && msg !== null) {
+          return msg;
+        }
       }
+      return error.message;
+    }
+    function errorFor(error) {
+      for (const interceptor of _errorInterceptors) {
+        const intercepted = interceptor(error);
+        if (intercepted !== undefined && intercepted !== null) {
+          return intercepted;
+        }
+      }
+      return error;
+    }
+    function resultFor(result) {
+      for (const interceptor of _resultInterceptors) {
+        const intercepted = interceptor(result);
+        if (intercepted !== undefined && intercepted !== null) {
+          return intercepted;
+        }
+      }
+      return result;
+    }
+    function createResult(errors) {
+      return resultFor({
+        errors,
+        get isValid() {
+          return errors.length === 0;
+        }
+      });
+    }
+    function createFailure(error, ...errors) {
+      const allErrors = [];
+      if (Array.isArray(error)) {
+        if (error.length === 0) {
+          throw new Error("Cannot create a failed validation result without errors");
+        }
+        allErrors.push(...error);
+      } else {
+        allErrors.push(error);
+      }
+      allErrors.push(...errors);
+      return createResult(allErrors.map(createError));
+    }
+    function createSuccess() {
+      return createResult([]);
+    }
+    function createError(def) {
+      const base = {
+        message: "",
+        severity: "error"
+      };
+      if (typeof def === "string") {
+        base.message = def;
+      } else {
+        base.message = def.message;
+        base.property = def.property;
+        base.attempted = def.attempted;
+        base.state = def.state;
+        base.code = def.code;
+        base.severity = def.severity ?? base.severity;
+      }
+      base.message = messageFor(base);
+      return errorFor(base);
+    }
+    return {
+      state,
+      addFormatter,
+      addErrorInterceptor,
+      addResultInterceptor,
+      messageFor,
+      errorFor,
+      resultFor,
+      failure: createFailure,
+      success: createSuccess,
+      error: createError
+    };
+  };
+  Stb.Validation = {
+    ...createContext(undefined),
+    createContext
+  };
+  function withCode(validator, code) {
+    return Object.defineProperty(validator, "CODE", {
+      value: code,
+      writable: false,
+      enumerable: true
     });
   }
-  function createFailure(error, ...errors) {
-    const allErrors = [];
-    if (Array.isArray(error)) {
-      if (error.length === 0) {
-        throw new Error("Cannot create a failed validation result without errors");
-      }
-      allErrors.push(...error);
-    } else {
-      allErrors.push(error);
-    }
-    allErrors.push(...errors);
-    return createResult(allErrors.map(createError));
-  }
-  function createSuccess() {
-    return createResult([]);
-  }
-  function createError(def) {
-    const base = {
-      message: "",
-      severity: "error"
-    };
-    if (typeof def === "string") {
-      base.message = def;
-    } else {
-      base.message = def.message;
-      base.property = def.property;
-      base.attempted = def.attempted;
-      base.state = def.state;
-      base.code = def.code;
-      base.severity = def.severity ?? base.severity;
-    }
-    base.message = messageFor(base);
-    return errorFor(base);
-  }
-  return {
-    state,
-    addFormatter,
-    addErrorInterceptor,
-    addResultInterceptor,
-    messageFor,
-    errorFor,
-    resultFor,
-    failure: createFailure,
-    success: createSuccess,
-    error: createError
-  };
-};
-export const Validation = {
-  ...createContext(undefined),
-  createContext
-};
-function withCode(validator, code) {
-  return Object.defineProperty(validator, "CODE", {
-    value: code,
-    writable: false,
-    enumerable: true
-  });
-}
-export var Validate;
-((Validate) => {
-  Validate.email = withCode(validation_email, EMAIL_VALIDATION_ERROR_CODE);
-  Validate.inRange = withCode(validation_inRange, IN_RANGE_VALIDATION_ERROR_CODE);
-  Validate.ipAddress = withCode(validation_ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE);
-  Validate.length = withCode(validation_length, LENGTH_VALIDATION_ERROR_CODE);
-  Validate.noneOf = withCode(validation_noneOf, NONE_OF_VALIDATION_ERROR_CODE);
-  Validate.notEmpty = withCode(validation_notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE);
-  Validate.oneOf = withCode(validation_oneOf, ONE_OF_VALIDATION_ERROR_CODE);
-  Validate.required = withCode(validation_required, REQUIRED_VALIDATION_ERROR_CODE);
-  Validate.all = validation_all;
-  Validate.filter = validation_filter;
-  Validate.first = validation_first;
-  Validate.forEach = validation_forEach;
-  Validate.field = validation_field;
-  Validate.select = validation_select;
-})(Validate ||= {});
+  let Validate;
+  ((Validate) => {
+    Validate.email = withCode(validation_email, EMAIL_VALIDATION_ERROR_CODE);
+    Validate.inRange = withCode(validation_inRange, IN_RANGE_VALIDATION_ERROR_CODE);
+    Validate.ipAddress = withCode(validation_ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE);
+    Validate.length = withCode(validation_length, LENGTH_VALIDATION_ERROR_CODE);
+    Validate.noneOf = withCode(validation_noneOf, NONE_OF_VALIDATION_ERROR_CODE);
+    Validate.notEmpty = withCode(validation_notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE);
+    Validate.oneOf = withCode(validation_oneOf, ONE_OF_VALIDATION_ERROR_CODE);
+    Validate.required = withCode(validation_required, REQUIRED_VALIDATION_ERROR_CODE);
+    Validate.all = validation_all;
+    Validate.filter = validation_filter;
+    Validate.first = validation_first;
+    Validate.forEach = validation_forEach;
+    Validate.field = validation_field;
+    Validate.select = validation_select;
+  })(Validate = Stb.Validate ||= {});
+})(Stb ||= {});
+export const Validation = Stb.Validation;
+export const EqualityComparer = Stb.EqualityComparer;
+export const Validate = Stb.Validate;
