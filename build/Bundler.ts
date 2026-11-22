@@ -294,6 +294,7 @@ export namespace Bundler {
             if (reExports.length > 0) {
                 sections.push(reExports.join("\n"));
             }
+            sections.push(`export default ${namespaceName};`);
         } else {
             sections.push(...publicChunks);
         }

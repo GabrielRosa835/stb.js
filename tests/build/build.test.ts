@@ -59,7 +59,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         const stbJsMod = await import("../../dist/stb/stb.js");
 
         const libKeys = Object.keys(LibIndex).sort();
-        const expectedTopLevelKeys = [...libKeys, "Stb"].sort();
+        const expectedTopLevelKeys = [...libKeys, "Stb", "default"].sort();
         const stbTsKeys = Object.keys(stbTsMod).sort();
         const stbJsKeys = Object.keys(stbJsMod).sort();
         const stbTsNamespaceKeys = Object.keys(stbTsMod.Stb).sort();
@@ -71,6 +71,8 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.equals(stbJsKeys.join(","), expectedTopLevelKeys.join(","));
         Assert.equals(stbTsNamespaceKeys.join(","), libKeys.join(","));
         Assert.equals(stbJsNamespaceKeys.join(","), libKeys.join(","));
+        Assert.equals(stbTsMod.default, stbTsMod.Stb);
+        Assert.equals(stbJsMod.default, stbJsMod.Stb);
     });
 
     test("Public surfaced dependencies vs. internal module-private helpers & Stb namespace across all bundles", async () => {
@@ -80,12 +82,17 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         const validationJs = await import("../../dist/validation/stb.validation.js");
         const functionalJs = await import("../../dist/functional/stb.functional.js");
 
-        // 0. Every bundle exports the unified `Stb` namespace
+        // 0. Every bundle exports the unified `Stb` namespace (both named and default)
         Assert.isNotNull(aspectsJs.Stb);
+        Assert.equals(aspectsJs.default, aspectsJs.Stb);
         Assert.isNotNull(loggingJs.Stb);
+        Assert.equals(loggingJs.default, loggingJs.Stb);
         Assert.isNotNull(servicesJs.Stb);
+        Assert.equals(servicesJs.default, servicesJs.Stb);
         Assert.isNotNull(validationJs.Stb);
+        Assert.equals(validationJs.default, validationJs.Stb);
         Assert.isNotNull(functionalJs.Stb);
+        Assert.equals(functionalJs.default, functionalJs.Stb);
 
         // 1. stb.aspects publicly exports Schema, Template, Nest AND surfaced Results types/values
         Assert.isNotNull(aspectsJs.Schema);
@@ -141,14 +148,14 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         assert(/^export\s+import\s+EqualityComparer\s*=\s*Stb\.EqualityComparer;/m.test(functionalTsSource));
         assertFalse(/^export\s+function\s+sequence_map\b/m.test(functionalTsSource));
 
-        // 4. Verify each standalone bundle exposes its expected public runtime keys (plus Stb)
+        // 4. Verify each standalone bundle exposes its expected public runtime keys (plus Stb & default)
         Assert.equals(
             Object.keys(servicesJs).sort().join(","),
-            "AsyncDisposable,Disposable,ServiceCollection,ServiceDescriptor,ServiceProvider,ServiceScope,ServiceScopeFactory,ServiceType,Stb"
+            "AsyncDisposable,Disposable,ServiceCollection,ServiceDescriptor,ServiceProvider,ServiceScope,ServiceScopeFactory,ServiceType,Stb,default"
         );
         Assert.equals(
             Object.keys(loggingJs).sort().join(","),
-            "ConsoleLogger,ExtendedLogger,GroupLogger,Log,LogLevel,LogTo,LoggerFactory,MessageFormatter,NoOpLogger,Stb"
+            "ConsoleLogger,ExtendedLogger,GroupLogger,Log,LogLevel,LogTo,LoggerFactory,MessageFormatter,NoOpLogger,Stb,default"
         );
         Assert.isNotNull(validationJs.Validation);
         Assert.isNotNull(validationJs.Validate);

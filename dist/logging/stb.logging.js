@@ -537,3 +537,4 @@ export const MessageFormatter = Stb.MessageFormatter;
 export const LoggerFactory = Stb.LoggerFactory;
 export const LogTo = Stb.LogTo;
 export const Log = Stb.Log;
+export default Stb;

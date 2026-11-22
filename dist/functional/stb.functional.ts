@@ -2219,3 +2219,5 @@ export import SequenceIterators = Stb.SequenceIterators;
 export import Seq = Stb.Seq;
 export type SequenceIterable<T = unknown> = Stb.SequenceIterable<T>;
 export type SequenceTransformer<T, U> = Stb.SequenceTransformer<T, U>;
+
+export default Stb;

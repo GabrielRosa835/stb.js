@@ -406,3 +406,4 @@ export const ServiceScope = Stb.ServiceScope;
 export const ServiceScopeFactory = Stb.ServiceScopeFactory;
 export const ServiceProvider = Stb.ServiceProvider;
 export const ServiceCollection = Stb.ServiceCollection;
+export default Stb;

@@ -1121,3 +1121,4 @@ export const Attempt = Stb.Attempt;
 export const Results = Stb.Results;
 export const SequenceIterators = Stb.SequenceIterators;
 export const Seq = Stb.Seq;
+export default Stb;

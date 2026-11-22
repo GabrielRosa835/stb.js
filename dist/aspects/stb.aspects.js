@@ -652,3 +652,4 @@ export const Results = Stb.Results;
 export const Nest = Stb.Nest;
 export const Schema = Stb.Schema;
 export const Template = Stb.Template;
+export default Stb;

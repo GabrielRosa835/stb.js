@@ -1080,3 +1080,5 @@ export type MessageLogger = Stb.MessageLogger;
 export type StateLogger<Category extends string> = Stb.StateLogger<Category>;
 export type Logger<Category extends string> = Stb.Logger<Category>;
 export type LoggerProvider = Stb.LoggerProvider;
+
+export default Stb;

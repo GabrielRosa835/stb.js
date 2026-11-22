@@ -416,3 +416,4 @@ export var Stb;
 export const Validation = Stb.Validation;
 export const EqualityComparer = Stb.EqualityComparer;
 export const Validate = Stb.Validate;
+export default Stb;

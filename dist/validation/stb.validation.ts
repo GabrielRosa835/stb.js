@@ -651,3 +651,5 @@ export namespace Stb {
 export import Validation = Stb.Validation;
 export import EqualityComparer = Stb.EqualityComparer;
 export import Validate = Stb.Validate;
+
+export default Stb;

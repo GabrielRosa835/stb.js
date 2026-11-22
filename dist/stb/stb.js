@@ -4171,3 +4171,4 @@ export const ServiceScopeFactory = Stb.ServiceScopeFactory;
 export const ServiceProvider = Stb.ServiceProvider;
 export const ServiceCollection = Stb.ServiceCollection;
 export const Validate = Stb.Validate;
+export default Stb;

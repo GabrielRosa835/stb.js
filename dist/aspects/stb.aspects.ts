@@ -1491,3 +1491,5 @@ export type Flat<T> = Stb.Flat<T>;
 export type Ref<T> = Stb.Ref<T>;
 export type NestedKeyOf<TObject extends object> = Stb.NestedKeyOf<TObject>;
 export type NestedValueOf<TObject, TPath extends string> = Stb.NestedValueOf<TObject, TPath>;
+
+export default Stb;

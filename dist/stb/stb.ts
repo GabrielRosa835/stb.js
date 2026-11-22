@@ -8390,3 +8390,5 @@ export type ServiceLifetime = Stb.ServiceLifetime;
 export type ServiceFactory<T> = Stb.ServiceFactory<T>;
 export type KeyedServiceFactory<T> = Stb.KeyedServiceFactory<T>;
 export type KeyedServiceProvider = Stb.KeyedServiceProvider;
+
+export default Stb;
