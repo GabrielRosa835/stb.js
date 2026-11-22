@@ -1,5 +1,6 @@
 import { describe, test } from "bun:test";
 import { Assert, assert } from "../../lib/assertions";
+import { Guid } from "../../lib/common";
 import { Format, Formatter } from "../../lib/formatting";
 
 function assertThrowsRangeError(fn: () => unknown, context: string): void {
@@ -160,5 +161,20 @@ describe("Formatting Module — Contract & Integrated Pipeline Suite", () => {
             }),
             "Date=2026-11-21, Id=0007, Raw=ok"
         );
+    });
+
+    test("Formattable.symbol protocol integrates Guid .NET format specifiers across indexed, positional, and named modes", () => {
+        const guid = Guid.parse("a1b2c3d4-e5f6-4789-abcd-0123456789ef").unwrap();
+
+        Assert.equals(Format.text("{0}", guid), "a1b2c3d4-e5f6-4789-abcd-0123456789ef");
+        Assert.equals(Format.text("{0:N}", guid), "a1b2c3d4e5f64789abcd0123456789ef");
+        Assert.equals(Format.text("{0:B}", guid), "{a1b2c3d4-e5f6-4789-abcd-0123456789ef}");
+        Assert.equals(Format.text("{0:P}", guid), "(a1b2c3d4-e5f6-4789-abcd-0123456789ef)");
+        Assert.equals(
+            Format.text("{0:X}", guid),
+            "{0xa1b2c3d4,0xe5f6,0x4789,{0xab,0xcd,0x01,0x23,0x45,0x67,0x89,0xef}}"
+        );
+        Assert.equals(Format.text("ID={id:N}", guid), "ID=a1b2c3d4e5f64789abcd0123456789ef");
+        Assert.equals(Format.text("ID={Id:B}", { Id: guid }), "ID={a1b2c3d4-e5f6-4789-abcd-0123456789ef}");
     });
 });

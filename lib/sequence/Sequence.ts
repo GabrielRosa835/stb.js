@@ -10,7 +10,7 @@ export type SequenceTransformer<T, U> = (sequence: Sequence<T>) => U;
  * A lazily evaluated, re-iterable pipeline of elements, inspired by .NET's `IEnumerable<T>`.
  */
 export type Sequence<T = unknown> = {
-    iterate: () => SequenceIterator<T>;
+    iterate: () => SequenceIterator<T>; 
     apply: <U>(transformer: SequenceTransformer<T, U>) => U;
     [Symbol.iterator]: () => globalThis.Iterator<T>;
 };

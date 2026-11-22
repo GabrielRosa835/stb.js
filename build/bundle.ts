@@ -1,6 +1,7 @@
 import * as Files from "node:fs";
 import { type BundleResult } from "./Bundler";
 import { buildAspects } from "./aspects";
+import { buildFormatting } from "./formatting";
 import { buildFunctional } from "./functional";
 import { buildLogging } from "./logging";
 import { buildServices } from "./services";
@@ -26,6 +27,7 @@ export function bundleAll(outDir: string = "./dist"): BundleResult[] {
         buildValidation(outDir),
         buildFunctional(outDir),
         buildAspects(outDir),
+        buildFormatting(outDir),
     ];
 
     console.log(`✨ [stb.js bundler] Completed ${results.length} bundle targets (${results.length * 2} artifacts in ${outDir}).`);

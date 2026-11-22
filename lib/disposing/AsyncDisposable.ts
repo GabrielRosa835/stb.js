@@ -1,5 +1,7 @@
 import { Disposable } from "./Disposable";
 
+// TODO: Exchange for interface + symbol
+
 export type AsyncDisposable = { disposeAsync: () => Promise<void>; };
 
 export namespace AsyncDisposable

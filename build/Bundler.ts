@@ -263,12 +263,19 @@ export namespace Bundler {
 
         console.log(`📦 [stb.js bundler] Building '${definition.name}' (${definition.files.length} target files, ${dependencyCount} private dependency files)...`);
 
+        const globalBlocks: string[] = [];
         const privateChunks: string[] = [];
         const publicChunks: string[] = [];
 
         for (const entry of orderedEntries) {
             const raw = Files.readFileSync(entry.path, "utf-8");
             let transformed = stripImports(raw);
+
+            // Hoist `declare global { ... }` blocks to module top-level (illegal inside `export namespace`)
+            transformed = transformed.replace(/declare\s+global\s*\{[\s\S]*?\n\}/g, (match) => {
+                globalBlocks.push(match);
+                return "";
+            });
 
             if (!entry.isPublic) {
                 transformed = stripTopLevelExports(transformed);
@@ -285,7 +292,7 @@ export namespace Bundler {
         }
 
         const namespaceName = definition.namespace === false ? null : (definition.namespace ?? "Stb");
-        const sections: string[] = [...privateChunks];
+        const sections: string[] = [...globalBlocks, ...privateChunks];
 
         if (namespaceName) {
             const publicBody = publicChunks.join("\n\n");

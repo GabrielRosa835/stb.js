@@ -1325,6 +1325,14 @@ export var Stb;
       }
     };
   })(Serialize = Stb.Serialize ||= {});
+  let Formattable;
+  ((Formattable) => {
+    Formattable.symbol = Symbol("Formattable");
+    function canFormat(value) {
+      return value !== null && typeof value === "object" && typeof value[Formattable.symbol] === "function";
+    }
+    Formattable.canFormat = canFormat;
+  })(Formattable = Stb.Formattable ||= {});
   const FORMAT_TOKEN_REGEX = /\{\{|\}\}|\{([^}]+)\}/g;
   const NUMERIC_PLACEHOLDER_REGEX = /^\d+$/;
   const INTEGER_REGEX = /^-?\d+$/;
@@ -1390,6 +1398,9 @@ export var Stb;
   }
   function createDefaultFormatProvider(options) {
     return (value, format) => {
+      if (Formattable.canFormat(value)) {
+        return value[Formattable.symbol](format);
+      }
       if (typeof value !== "number" || !Number.isFinite(value) || format.length === 0) {
         return;
       }
@@ -1439,6 +1450,12 @@ export var Stb;
     }
     if (value === undefined) {
       return "";
+    }
+    if (Formattable.canFormat(value)) {
+      const formatted = value[Formattable.symbol]();
+      if (formatted !== undefined) {
+        return formatted;
+      }
     }
     if (typeof value === "object") {
       try {
@@ -1545,7 +1562,7 @@ export var Stb;
     }, options);
   }
   function formatWithOptions(template, args, options) {
-    const isNamed = args.length === 1 && args[0] !== null && typeof args[0] === "object" && !Array.isArray(args[0]) && !hasOnlyNumericPlaceholders(template);
+    const isNamed = args.length === 1 && args[0] !== null && typeof args[0] === "object" && !Array.isArray(args[0]) && !(args[0] instanceof Uint8Array) && !Formattable.canFormat(args[0]) && !hasOnlyNumericPlaceholders(template);
     if (isNamed) {
       return formatNamed(template, args[0], options);
     }
@@ -2829,6 +2846,214 @@ export var Stb;
     }
     Template.compile = compile;
   })(Template = Stb.Template ||= {});
+  let Guid;
+  ((Guid) => {
+    const FORMAT_N = /^([0-9a-f]{32})$/i;
+    const FORMAT_D = /^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})$/i;
+    const FORMAT_B = /^\{([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})\}$/i;
+    const FORMAT_P = /^\(([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})\)$/i;
+    const FORMAT_X = /^\{0x([0-9a-f]{8}),0x([0-9a-f]{4}),0x([0-9a-f]{4}),\{((?:0x[0-9a-f]{2},){7}0x[0-9a-f]{2})\}\}$/i;
+    Guid.requireCrypto = true;
+    Guid.byteGeneratorFallback = (length) => {
+      const bytes = new Uint8Array(length);
+      for (let i = 0;i < length; i++) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+      return bytes;
+    };
+    function isNormalizedFormat(upper) {
+      return upper === "N" || upper === "D" || upper === "B" || upper === "P" || upper === "X";
+    }
+    function bytesToHex(bytes) {
+      let hex = "";
+      for (let i = 0;i < 16; i++) {
+        hex += bytes[i].toString(16).padStart(2, "0");
+      }
+      return hex;
+    }
+    function hexToBytes(hex) {
+      const bytes = new Uint8Array(16);
+      for (let i = 0;i < 16; i++) {
+        bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+      }
+      return bytes;
+    }
+    function brandBytes(bytes) {
+      Object.defineProperty(bytes, Formattable.symbol, {
+        value(format) {
+          if (format === undefined) {
+            return Guid.toString(this, "D");
+          }
+          const upper = format.toUpperCase();
+          if (!isNormalizedFormat(upper)) {
+            return;
+          }
+          return Guid.toString(this, upper);
+        },
+        writable: false,
+        enumerable: false,
+        configurable: false
+      });
+      return bytes;
+    }
+    function extractHexForFormat(value, format) {
+      switch (format) {
+        case "N": {
+          const match = FORMAT_N.exec(value);
+          return match ? match[1] : null;
+        }
+        case "D": {
+          const match = FORMAT_D.exec(value);
+          return match ? `${match[1]}${match[2]}${match[3]}${match[4]}${match[5]}` : null;
+        }
+        case "B": {
+          const match = FORMAT_B.exec(value);
+          return match ? `${match[1]}${match[2]}${match[3]}${match[4]}${match[5]}` : null;
+        }
+        case "P": {
+          const match = FORMAT_P.exec(value);
+          return match ? `${match[1]}${match[2]}${match[3]}${match[4]}${match[5]}` : null;
+        }
+        case "X": {
+          const match = FORMAT_X.exec(value);
+          if (!match) {
+            return null;
+          }
+          const tail = match[4].split(",").map((part) => part.slice(2)).join("");
+          return `${match[1]}${match[2]}${match[3]}${tail}`;
+        }
+      }
+    }
+    Guid.Empty = brandBytes(new Uint8Array(16));
+    function generate() {
+      let bytes;
+      if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+        const randomBytes = new Uint8Array(16);
+        crypto.getRandomValues(randomBytes);
+        bytes = randomBytes;
+      } else if (Guid.requireCrypto) {
+        throw new Error("Cryptographically secure random generation (crypto.getRandomValues) is unavailable.");
+      } else {
+        const fallbackBytes = Guid.byteGeneratorFallback(16);
+        if (!(fallbackBytes instanceof Uint8Array) || fallbackBytes.length !== 16) {
+          throw new Error(`Invalid Guid byteGeneratorFallback output: expected 16-byte Uint8Array, got length ${fallbackBytes?.length}.`);
+        }
+        bytes = new Uint8Array(fallbackBytes);
+      }
+      bytes[6] = bytes[6] & 15 | 64;
+      bytes[8] = bytes[8] & 63 | 128;
+      return brandBytes(bytes);
+    }
+    Guid.generate = generate;
+    function fromBytes(bytes) {
+      if (bytes.length !== 16) {
+        return Results.failure(new Error(`Invalid Guid byte length: ${bytes.length}. Expected 16 bytes.`));
+      }
+      return Results.success(brandBytes(new Uint8Array(bytes)));
+    }
+    Guid.fromBytes = fromBytes;
+    function toBytes(guid) {
+      return new Uint8Array(guid);
+    }
+    Guid.toBytes = toBytes;
+    function isValid(value) {
+      return FORMAT_D.test(value) || FORMAT_N.test(value) || FORMAT_B.test(value) || FORMAT_P.test(value) || FORMAT_X.test(value);
+    }
+    Guid.isValid = isValid;
+    function parse(value) {
+      const formats = ["D", "N", "B", "P", "X"];
+      for (const format of formats) {
+        const hex = extractHexForFormat(value, format);
+        if (hex !== null) {
+          return Results.success(brandBytes(hexToBytes(hex)));
+        }
+      }
+      return Results.failure(new Error(`Invalid Guid format: "${value}"`));
+    }
+    Guid.parse = parse;
+    function parseExact(value, format) {
+      const upper = format.toUpperCase();
+      if (!isNormalizedFormat(upper)) {
+        return Results.failure(new Error(`Invalid Guid format specifier: "${format}". Expected "N", "D", "B", "P", or "X".`));
+      }
+      const hex = extractHexForFormat(value, upper);
+      if (hex === null) {
+        return Results.failure(new Error(`Input "${value}" does not match exact Guid format "${upper}".`));
+      }
+      return Results.success(brandBytes(hexToBytes(hex)));
+    }
+    Guid.parseExact = parseExact;
+    function equals(left, right) {
+      if (left === right) {
+        return true;
+      }
+      for (let i = 0;i < 16; i++) {
+        if (left[i] !== right[i]) {
+          return false;
+        }
+      }
+      return true;
+    }
+    Guid.equals = equals;
+    function toString(guid, format = "D") {
+      const upper = format.toUpperCase();
+      if (!isNormalizedFormat(upper)) {
+        throw new Error(`Invalid Guid format specifier: "${format}". Expected "N", "D", "B", "P", or "X".`);
+      }
+      const hex = bytesToHex(guid);
+      if (upper === "N") {
+        return hex;
+      }
+      const hyphenated = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+      switch (upper) {
+        case "D":
+          return hyphenated;
+        case "B":
+          return `{${hyphenated}}`;
+        case "P":
+          return `(${hyphenated})`;
+        case "X": {
+          const tail = [];
+          for (let i = 8;i < 16; i++) {
+            tail.push(`0x${guid[i].toString(16).padStart(2, "0")}`);
+          }
+          return `{0x${hex.slice(0, 8)},0x${hex.slice(8, 12)},0x${hex.slice(12, 16)},{${tail.join(",")}}}`;
+        }
+      }
+    }
+    Guid.toString = toString;
+  })(Guid = Stb.Guid ||= {});
+  let Timestamp;
+  ((Timestamp) => {
+    Timestamp.Epoch = 0;
+    function now() {
+      return Date.now();
+    }
+    Timestamp.now = now;
+    function fromMilliseconds(ms) {
+      if (!Number.isFinite(ms) || !Number.isInteger(ms) || ms < 0) {
+        return Results.failure(new Error(`Invalid Timestamp milliseconds: ${ms}. Expected a non-negative integer.`));
+      }
+      return Results.success(ms);
+    }
+    Timestamp.fromMilliseconds = fromMilliseconds;
+    function fromDate(date) {
+      return fromMilliseconds(date.getTime());
+    }
+    Timestamp.fromDate = fromDate;
+    function toDate(timestamp) {
+      return new Date(timestamp);
+    }
+    Timestamp.toDate = toDate;
+    function compare(left, right) {
+      if (left < right)
+        return -1;
+      if (left > right)
+        return 1;
+      return 0;
+    }
+    Timestamp.compare = compare;
+  })(Timestamp = Stb.Timestamp ||= {});
   function configureHttpClient(configurationOptions) {
     if (configurationOptions.baseUrl || configurationOptions.baseUrl.trim() === "") {
       throw new Error("A baseUrl is required to send requests.");
@@ -4150,6 +4375,7 @@ export const Check = Stb.Check;
 export const Assert = Stb.Assert;
 export const Serializer = Stb.Serializer;
 export const Serialize = Stb.Serialize;
+export const Formattable = Stb.Formattable;
 export const Format = Stb.Format;
 export const Maybe = Stb.Maybe;
 export const Attempt = Stb.Attempt;
@@ -4159,6 +4385,8 @@ export const Seq = Stb.Seq;
 export const Nest = Stb.Nest;
 export const Schema = Stb.Schema;
 export const Template = Stb.Template;
+export const Guid = Stb.Guid;
+export const Timestamp = Stb.Timestamp;
 export const SettingsKey = Stb.SettingsKey;
 export const LogLevel = Stb.LogLevel;
 export const MessageFormatter = Stb.MessageFormatter;

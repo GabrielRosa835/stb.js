@@ -3,6 +3,7 @@ import { Bundler, type BundleDefinition, type BundleResult } from "./Bundler";
 export const loggingBundle: BundleDefinition = {
     name: "stb.logging",
     dependencies: [
+        "lib/formatting/Formattable.ts",
         "lib/formatting/FormatOptions.ts",
         "lib/formatting/Format.ts",
     ],

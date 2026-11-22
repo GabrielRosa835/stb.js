@@ -28,6 +28,7 @@ export const stbBundle: BundleDefinition = {
         "lib/observer/Observer.ts",
         "lib/serialization/Serializable.ts",
         "lib/serialization/Serialize.ts",
+        "lib/formatting/Formattable.ts",
         "lib/formatting/FormatOptions.ts",
         "lib/formatting/Format.ts",
         "lib/formatting/Formatter.ts",
@@ -43,6 +44,8 @@ export const stbBundle: BundleDefinition = {
         // 2. Functional (Results & Sequence) & Aspects Submodules
         ...functionalBundle.files,
         ...aspectsBundle.files,
+        "lib/common/Guid.ts",
+        "lib/common/Timestamp.ts",
 
         // 3. Infrastructure & Service Submodules
         "lib/http/HttpClient.ts",

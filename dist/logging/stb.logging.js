@@ -1,3 +1,11 @@
+var Formattable;
+((Formattable) => {
+  Formattable.symbol = Symbol("Formattable");
+  function canFormat(value) {
+    return value !== null && typeof value === "object" && typeof value[Formattable.symbol] === "function";
+  }
+  Formattable.canFormat = canFormat;
+})(Formattable ||= {});
 const FORMAT_TOKEN_REGEX = /\{\{|\}\}|\{([^}]+)\}/g;
 const NUMERIC_PLACEHOLDER_REGEX = /^\d+$/;
 const INTEGER_REGEX = /^-?\d+$/;
@@ -63,6 +71,9 @@ function formatCurrency(value, precision, locale, currency = "USD") {
 }
 function createDefaultFormatProvider(options) {
   return (value, format) => {
+    if (Formattable.canFormat(value)) {
+      return value[Formattable.symbol](format);
+    }
     if (typeof value !== "number" || !Number.isFinite(value) || format.length === 0) {
       return;
     }
@@ -112,6 +123,12 @@ function defaultStringify(value) {
   }
   if (value === undefined) {
     return "";
+  }
+  if (Formattable.canFormat(value)) {
+    const formatted = value[Formattable.symbol]();
+    if (formatted !== undefined) {
+      return formatted;
+    }
   }
   if (typeof value === "object") {
     try {
@@ -218,7 +235,7 @@ function formatNamed(template, values, options) {
   }, options);
 }
 function formatWithOptions(template, args, options) {
-  const isNamed = args.length === 1 && args[0] !== null && typeof args[0] === "object" && !Array.isArray(args[0]) && !hasOnlyNumericPlaceholders(template);
+  const isNamed = args.length === 1 && args[0] !== null && typeof args[0] === "object" && !Array.isArray(args[0]) && !(args[0] instanceof Uint8Array) && !Formattable.canFormat(args[0]) && !hasOnlyNumericPlaceholders(template);
   if (isNamed) {
     return formatNamed(template, args[0], options);
   }

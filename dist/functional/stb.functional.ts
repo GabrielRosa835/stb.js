@@ -808,6 +808,8 @@ function sequence_zip<T, U, R = [T, U]>(
 
 export namespace Stb {
 
+    // TODO: Exchange for interface + symbol
+
     export type Disposable = { dispose: () => void; };
 
     export namespace Disposable

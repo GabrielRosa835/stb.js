@@ -1,4 +1,28 @@
 /**
+ * Internal/extensible protocol for objects that support custom format specifiers
+ * via `[Formattable.symbol](format?)` when interpolated by {@link Format} or {@link Formatter}.
+ */
+interface Formattable
+{
+    [Formattable.symbol](format?: string): string | undefined;
+}
+
+namespace Formattable
+{
+    export const symbol = Symbol("Formattable");
+
+    /**
+     * Checks whether a value implements the {@link Formattable} (`[Formattable.symbol]`) protocol.
+     */
+    export function canFormat(value: unknown): value is Formattable
+    {
+        return value !== null &&
+            typeof value === "object" &&
+            typeof (value as Record<symbol, unknown>)[Formattable.symbol] === "function";
+    }
+}
+
+/**
  * Policy controlling how {@link Formatter} handles missing or out-of-bounds placeholders.
  *
  * - `"preserve"`: Keeps the original placeholder token (e.g., `"{0}"` or `"{UnknownKey}"`).
@@ -124,6 +148,12 @@ function createDefaultFormatProvider(options?: FormatOptions): FormatProvider
 {
     return (value: unknown, format: string): string | undefined =>
     {
+        // Delegate to objects implementing the Formattable.symbol protocol before numeric checks
+        if (Formattable.canFormat(value))
+        {
+            return value[Formattable.symbol](format);
+        }
+
         if (typeof value !== "number" || !Number.isFinite(value) || format.length === 0)
         {
             return undefined;
@@ -186,6 +216,14 @@ function defaultStringify(value: unknown): string
     if (value === undefined)
     {
         return "";
+    }
+    if (Formattable.canFormat(value))
+    {
+        const formatted = value[Formattable.symbol]();
+        if (formatted !== undefined)
+        {
+            return formatted;
+        }
     }
     if (typeof value === "object")
     {
@@ -359,6 +397,8 @@ function formatWithOptions(template: string, args: readonly unknown[], options?:
         args[0] !== null &&
         typeof args[0] === "object" &&
         !Array.isArray(args[0]) &&
+        !(args[0] instanceof Uint8Array) &&
+        !Formattable.canFormat(args[0]) &&
         !hasOnlyNumericPlaceholders(template);
 
     if (isNamed)

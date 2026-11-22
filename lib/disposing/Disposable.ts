@@ -1,3 +1,5 @@
+// TODO: Exchange for interface + symbol
+
 export type Disposable = { dispose: () => void; };
 
 export namespace Disposable

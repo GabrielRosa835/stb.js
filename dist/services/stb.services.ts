@@ -54,6 +54,8 @@ namespace ServiceTypeMetadata
 
 export namespace Stb {
 
+    // TODO: Exchange for interface + symbol
+
     export type Disposable = { dispose: () => void; };
 
     export namespace Disposable
@@ -71,6 +73,8 @@ export namespace Stb {
             }
         }
     }
+
+    // TODO: Exchange for interface + symbol
 
     export type AsyncDisposable = { disposeAsync: () => Promise<void>; };
 

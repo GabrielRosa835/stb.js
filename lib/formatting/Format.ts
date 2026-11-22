@@ -1,3 +1,4 @@
+import { Formattable } from "./Formattable";
 import { FormatMissingPolicy, FormatOptions, FormatProvider } from "./FormatOptions";
 
 const FORMAT_TOKEN_REGEX = /\{\{|\}\}|\{([^}]+)\}/g;
@@ -93,6 +94,12 @@ function createDefaultFormatProvider(options?: FormatOptions): FormatProvider
 {
     return (value: unknown, format: string): string | undefined =>
     {
+        // Delegate to objects implementing the Formattable.symbol protocol before numeric checks
+        if (Formattable.canFormat(value))
+        {
+            return value[Formattable.symbol](format);
+        }
+
         if (typeof value !== "number" || !Number.isFinite(value) || format.length === 0)
         {
             return undefined;
@@ -155,6 +162,14 @@ function defaultStringify(value: unknown): string
     if (value === undefined)
     {
         return "";
+    }
+    if (Formattable.canFormat(value))
+    {
+        const formatted = value[Formattable.symbol]();
+        if (formatted !== undefined)
+        {
+            return formatted;
+        }
     }
     if (typeof value === "object")
     {
@@ -328,6 +343,8 @@ function formatWithOptions(template: string, args: readonly unknown[], options?:
         args[0] !== null &&
         typeof args[0] === "object" &&
         !Array.isArray(args[0]) &&
+        !(args[0] instanceof Uint8Array) &&
+        !Formattable.canFormat(args[0]) &&
         !hasOnlyNumericPlaceholders(template);
 
     if (isNamed)

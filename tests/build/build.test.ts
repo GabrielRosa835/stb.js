@@ -18,7 +18,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
     const buildResults = bundleAll("./dist");
 
     test("Full build sequence emits self-contained .ts and .js artifacts with zero remaining import statements", async () => {
-        Assert.equals(buildResults.length, 6);
+        Assert.equals(buildResults.length, 7);
 
         const expectedTargets = [
             "stb",
@@ -27,6 +27,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
             "stb.validation",
             "stb.functional",
             "stb.aspects",
+            "stb.formatting",
         ];
 
         const importStatementPattern = /^import\s+(?:type\s+)?(?:\{[\s\S]*?\}|.+?)\s+from\s+['"].+?['"];?/m;
@@ -81,6 +82,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         const servicesJs = await import("../../dist/services/stb.services.js");
         const validationJs = await import("../../dist/validation/stb.validation.js");
         const functionalJs = await import("../../dist/functional/stb.functional.js");
+        const formattingJs = await import("../../dist/formatting/stb.formatting.js");
 
         // 0. Every bundle exports the unified `Stb` namespace (both named and default)
         Assert.isNotNull(aspectsJs.Stb);
@@ -93,6 +95,11 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.equals(validationJs.default, validationJs.Stb);
         Assert.isNotNull(functionalJs.Stb);
         Assert.equals(functionalJs.default, functionalJs.Stb);
+        Assert.isNotNull(formattingJs.Stb);
+        Assert.equals(formattingJs.default, formattingJs.Stb);
+        Assert.isNotNull(formattingJs.Format);
+        Assert.isNotNull(formattingJs.Formatter);
+        Assert.isNotNull(formattingJs.Stb.Format);
 
         // 1. stb.aspects publicly exports Schema, Template, Nest AND surfaced Results types/values
         Assert.isNotNull(aspectsJs.Schema);
