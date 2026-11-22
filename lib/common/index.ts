@@ -1,2 +1,2 @@
-export { type EqualityComparer } from "./EqualityComparer";
-export { type NonEmptyArray } from "./NonEmptyArray";
+export { EqualityComparer } from "./EqualityComparer";
+export { NonEmptyArray } from "./NonEmptyArray";

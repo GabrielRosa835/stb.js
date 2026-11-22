@@ -728,6 +728,7 @@ function formatService(type: ServiceType<any>, key?: ServiceKey | null): string 
     return `'${name}'${keyStr}${mod}`;
 }
 
+// TODO: add options (i.e. optionally validate creation of every type once during provider creation)
 function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvider {
 
     function createScope(isRoot: boolean): ServiceScope {
@@ -911,6 +912,7 @@ function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvi
 
         const provider = createProviderView(null);
 
+        // TODO: Use Disposable.dispose
         const dispose = () => {
             for (let i = _scopedInstances.length - 1; i >= 0; i--) {
                 const instance = _scopedInstances[i] as Partial<Disposable>;
@@ -920,6 +922,7 @@ function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvi
             }
         };
 
+        // TODO: Use AsyncDisposable.dispose
         const disposeAsync = async () => {
             for (let i = _scopedInstances.length - 1; i >= 0; i--) {
                 const instance = _scopedInstances[i] as Partial<AsyncDisposable & Disposable>;

@@ -38,8 +38,10 @@ export const stbBundle: BundleDefinition = {
         "lib/string-builder/StringBuffer.ts",
         "lib/string-builder/StringBuilder.ts",
 
-        // 2. Results & Aspects Submodules
+        // 2. Results, Sequence & Aspects Submodules
         ...resultsBundle.files,
+        "lib/sequence/Iterator.ts",
+        "lib/sequence/Sequence.ts",
         ...aspectsBundle.files,
 
         // 3. Infrastructure & Service Submodules

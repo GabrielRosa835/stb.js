@@ -1,0 +1,23 @@
+import { Sequence } from "../../Sequence";
+
+/** Projects each element of a sequence into a new form. */
+export function map<T, U>(mapper: (value: T, index: number) => U): Sequence.Transformer<T, Sequence<U>>
+{
+    return (seq) => Sequence<U>(function* ()
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                yield mapper(iterator.current, index++);
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}

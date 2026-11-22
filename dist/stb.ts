@@ -3256,6 +3256,1065 @@ export namespace Results
     }
 }
 
+/**
+ * Any source that can be iterated by {@link SequenceIterator} and {@link Sequence}.
+ */
+export type SequenceIterable<T = unknown> =
+    | Array<T>
+    | Sequence<T>
+    | SequenceIterator<T>
+    | globalThis.Iterable<T>;
+
+/**
+ * Pull-based, disposable cursor over a sequence of values, inspired by .NET's `IEnumerator<T>`.
+ */
+export type SequenceIterator<T> = Disposable & {
+    moveNext(): boolean;
+    readonly current: T;
+};
+
+function isSequenceIterator<T>(value: unknown): value is SequenceIterator<T>
+{
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        typeof (value as SequenceIterator<T>).moveNext === "function" &&
+        typeof (value as SequenceIterator<T>).dispose === "function"
+    );
+}
+
+function isSequence<T>(value: unknown): value is Sequence<T>
+{
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        typeof (value as Sequence<T>).iterate === "function"
+    );
+}
+
+/**
+ * Creates a {@link SequenceIterator} for any {@link SequenceIterable} source.
+ */
+export function SequenceIterator<T>(iterable: SequenceIterable<T>): SequenceIterator<T>
+{
+    if (isSequenceIterator<T>(iterable))
+    {
+        return iterable;
+    }
+
+    if (isSequence<T>(iterable))
+    {
+        return iterable.iterate();
+    }
+
+    if (Array.isArray(iterable))
+    {
+        let index = -1;
+        let disposed = false;
+        let currentValue = undefined as T;
+
+        return {
+            moveNext(): boolean
+            {
+                if (disposed)
+                {
+                    return false;
+                }
+                index++;
+                if (index < iterable.length)
+                {
+                    currentValue = iterable[index]!;
+                    return true;
+                }
+                disposed = true;
+                return false;
+            },
+            get current(): T
+            {
+                return currentValue;
+            },
+            dispose(): void
+            {
+                disposed = true;
+            },
+        };
+    }
+
+    const jsIterator = iterable[Symbol.iterator]();
+    let disposed = false;
+    let currentValue = undefined as T;
+
+    const dispose = (): void =>
+    {
+        if (!disposed)
+        {
+            disposed = true;
+            jsIterator.return?.();
+        }
+    };
+
+    return {
+        moveNext(): boolean
+        {
+            if (disposed)
+            {
+                return false;
+            }
+            const next = jsIterator.next();
+            if (next.done)
+            {
+                disposed = true;
+                return false;
+            }
+            currentValue = next.value;
+            return true;
+        },
+        get current(): T
+        {
+            return currentValue;
+        },
+        dispose,
+    };
+}
+
+const defaultEquals = <T>(left: T, right: T): boolean =>
+    left === right || (Number.isNaN(left) && Number.isNaN(right));
+
+const defaultCompare = <T>(left: T, right: T): number =>
+    left < right ? -1 : left > right ? 1 : 0;
+
+/**
+ * A composable operator that transforms a {@link Sequence} into a new {@link Sequence}
+ * (deferred) or a materialized value (terminal).
+ */
+export type Transformer<T, U> = (sequence: Sequence<T>) => U;
+
+/**
+ * A lazily evaluated, re-iterable pipeline of elements, inspired by .NET's `IEnumerable<T>`.
+ */
+export type Sequence<T = unknown> = {
+    iterate: () => SequenceIterator<T>;
+    apply: <U>(transformer: Transformer<T, U>) => U;
+    pipe: {
+        (): Sequence<T>;
+        <A>(t1: Transformer<T, A>): A;
+        <A, B>(t1: Transformer<T, A>, t2: Transformer<A, B>): B;
+        <A, B, C>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>): C;
+        <A, B, C, D>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>, t4: Transformer<C, D>): D;
+        <A, B, C, D, E>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>, t4: Transformer<C, D>, t5: Transformer<D, E>): E;
+        <A, B, C, D, E, F>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>, t4: Transformer<C, D>, t5: Transformer<D, E>, t6: Transformer<E, F>): F;
+        <A, B, C, D, E, F, G>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>, t4: Transformer<C, D>, t5: Transformer<D, E>, t6: Transformer<E, F>, t7: Transformer<F, G>): G;
+        <A, B, C, D, E, F, G, H>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>, t4: Transformer<C, D>, t5: Transformer<D, E>, t6: Transformer<E, F>, t7: Transformer<F, G>, t8: Transformer<G, H>): H;
+        (...transformers: Transformer<any, any>[]): unknown;
+    };
+    [Symbol.iterator]: () => globalThis.Iterator<T>;
+};
+
+/**
+ * Creates a {@link Sequence} from an iterable source or a factory producing an iterable on each pass.
+ */
+export function Sequence<T = unknown>(source: SequenceIterable<T> | (() => SequenceIterable<T>)): Sequence<T>
+{
+    const iterate = (): SequenceIterator<T> =>
+    {
+        const iterable = typeof source === "function" ? source() : source;
+        return SequenceIterator(iterable);
+    };
+
+    const seq: Sequence<T> = {
+        iterate,
+        apply: <U>(transformer: Transformer<T, U>): U => transformer(seq),
+        pipe: ((...transformers: Transformer<any, any>[]): unknown =>
+        {
+            let current: unknown = seq;
+            for (let i = 0; i < transformers.length; i++)
+            {
+                current = transformers[i]!(current);
+            }
+            return current;
+        }) as Sequence<T>["pipe"],
+        [Symbol.iterator]: (): globalThis.Iterator<T> =>
+        {
+            const iterator = iterate();
+            return {
+                next(): IteratorResult<T>
+                {
+                    if (iterator.moveNext())
+                    {
+                        return { value: iterator.current, done: false };
+                    }
+                    iterator.dispose();
+                    return { value: undefined as unknown as T, done: true };
+                },
+                return(): IteratorResult<T>
+                {
+                    iterator.dispose();
+                    return { value: undefined as unknown as T, done: true };
+                },
+            };
+        },
+    };
+
+    return seq;
+}
+
+export namespace Sequence
+{
+    export type Iterable<T = unknown> = SequenceIterable<T>;
+    export type Iterator<T> = SequenceIterator<T>;
+    export const Iterator = SequenceIterator;
+
+    const EMPTY: Sequence<any> = Sequence<any>([]);
+
+    /** Returns an empty {@link Sequence}. */
+    export function empty<T>(): Sequence<T>
+    {
+        return EMPTY as Sequence<T>;
+    }
+
+    /** Creates a {@link Sequence} from the provided items. */
+    export function of<T>(...items: T[]): Sequence<T>
+    {
+        return Sequence(items);
+    }
+
+    /** Generates a numeric {@link Sequence} starting at `start`, yielding `count` values separated by `step`. */
+    export function range(start: number, count: number, step = 1): Sequence<number>
+    {
+        return Sequence(function* ()
+        {
+            for (let i = 0; i < count; i++)
+            {
+                yield start + i * step;
+            }
+        });
+    }
+
+    /** Repeats `value` either `count` times or infinitely when `count` is omitted. */
+    export function repeat<T>(value: T, count?: number): Sequence<T>
+    {
+        return Sequence(function* ()
+        {
+            if (count === undefined)
+            {
+                while (true)
+                {
+                    yield value;
+                }
+            }
+            else
+            {
+                for (let i = 0; i < count; i++)
+                {
+                    yield value;
+                }
+            }
+        });
+    }
+
+    /** Generates an infinite lazy {@link Sequence} starting from `seed` and advancing via `next`. */
+    export function generate<T>(seed: T, next: (current: T) => T): Sequence<T>
+    {
+        return Sequence(function* ()
+        {
+            let current = seed;
+            while (true)
+            {
+                yield current;
+                current = next(current);
+            }
+        });
+    }
+
+
+    // ============================================================================
+    // Deferred (Lazy) Operators
+    // ============================================================================
+
+    /** Projects each element of a sequence into a new form. */
+    export function map<T, U>(mapper: (value: T, index: number) => U): Transformer<T, Sequence<U>>
+    {
+        return (seq) => Sequence<U>(function* ()
+        {
+            const iterator = seq.iterate();
+            let index = 0;
+            try
+            {
+                while (iterator.moveNext())
+                {
+                    yield mapper(iterator.current, index++);
+                }
+            }
+            finally
+            {
+                iterator.dispose();
+            }
+        });
+    }
+
+/** Projects each element to an iterable and flattens the resulting sequences into one sequence. */
+export function flatMap<T, U>(mapper: (value: T, index: number) => SequenceIterable<U>): Transformer<T, Sequence<U>>
+{
+    return (seq) => Sequence<U>(function* ()
+    {
+        const outer = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (outer.moveNext())
+            {
+                const inner = SequenceIterator(mapper(outer.current, index++));
+                try
+                {
+                    while (inner.moveNext())
+                    {
+                        yield inner.current;
+                    }
+                }
+                finally
+                {
+                    inner.dispose();
+                }
+            }
+        }
+        finally
+        {
+            outer.dispose();
+        }
+    });
+}
+
+/** Filters elements of a sequence based on a predicate. */
+export function filter<T>(predicate: (value: T, index: number) => boolean): Transformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (predicate(iterator.current, index++))
+                {
+                    yield iterator.current;
+                }
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Executes a side-effect action on each element as it is pulled through the pipeline. */
+export function peek<T>(action: (value: T, index: number) => void): Transformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                action(iterator.current, index++);
+                yield iterator.current;
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Yields up to `count` contiguous elements from the start of a sequence. */
+export function take<T>(count: number): Transformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        if (count <= 0)
+        {
+            return;
+        }
+        const iterator = seq.iterate();
+        let remaining = count;
+        try
+        {
+            while (remaining > 0 && iterator.moveNext())
+            {
+                yield iterator.current;
+                remaining--;
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Bypasses up to `count` elements at the start of a sequence and yields the remaining elements. */
+export function skip<T>(count: number): Transformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        let remaining = count;
+        try
+        {
+            while (remaining > 0 && iterator.moveNext())
+            {
+                remaining--;
+            }
+            while (iterator.moveNext())
+            {
+                yield iterator.current;
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Yields elements from a sequence as long as a specified condition is true. */
+export function takeWhile<T>(predicate: (value: T, index: number) => boolean): Transformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext() && predicate(iterator.current, index++))
+            {
+                yield iterator.current;
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Bypasses elements as long as a specified condition is true and yields the remaining elements. */
+export function skipWhile<T>(predicate: (value: T, index: number) => boolean): Transformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        let skipping = true;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (skipping)
+                {
+                    if (predicate(iterator.current, index++))
+                    {
+                        continue;
+                    }
+                    skipping = false;
+                }
+                yield iterator.current;
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Concatenates additional iterables onto the end of the sequence. */
+export function concat<T>(...others: SequenceIterable<T>[]): Transformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const sources: SequenceIterable<T>[] = [seq, ...others];
+        for (let i = 0; i < sources.length; i++)
+        {
+            const iterator = SequenceIterator(sources[i]!);
+            try
+            {
+                while (iterator.moveNext())
+                {
+                    yield iterator.current;
+                }
+            }
+            finally
+            {
+                iterator.dispose();
+            }
+        }
+    });
+}
+
+/** Combines elements of two sequences pairwise until either sequence ends. */
+export function zip<T, U, R = [T, U]>(
+    other: SequenceIterable<U>,
+    combiner: (left: T, right: U) => R = (left, right) => [left, right] as unknown as R
+): Transformer<T, Sequence<R>>
+{
+    return (seq) => Sequence<R>(function* ()
+    {
+        const leftIter = seq.iterate();
+        const rightIter = SequenceIterator(other);
+        try
+        {
+            while (leftIter.moveNext() && rightIter.moveNext())
+            {
+                yield combiner(leftIter.current, rightIter.current);
+            }
+        }
+        finally
+        {
+            leftIter.dispose();
+            rightIter.dispose();
+        }
+    });
+}
+
+/** Groups elements into arrays of at most `size` items. */
+export function chunk<T>(size: number): Transformer<T, Sequence<T[]>>
+{
+    if (!Number.isInteger(size) || size <= 0)
+    {
+        throw new Error(`Chunk size must be a positive integer, received ${size}.`);
+    }
+
+    return (seq) => Sequence<T[]>(function* ()
+    {
+        const iterator = seq.iterate();
+        let batch: T[] = [];
+        try
+        {
+            while (iterator.moveNext())
+            {
+                batch.push(iterator.current);
+                if (batch.length === size)
+                {
+                    yield batch;
+                    batch = [];
+                }
+            }
+            if (batch.length > 0)
+            {
+                yield batch;
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Yields distinct elements from a sequence using an optional {@link EqualityComparer}. */
+export function distinct<T>(comparer?: EqualityComparer<T>): Transformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        try
+        {
+            if (!comparer)
+            {
+                const seen = new Set<T>();
+                while (iterator.moveNext())
+                {
+                    if (!seen.has(iterator.current))
+                    {
+                        seen.add(iterator.current);
+                        yield iterator.current;
+                    }
+                }
+            }
+            else
+            {
+                const seen: T[] = [];
+                while (iterator.moveNext())
+                {
+                    const item = iterator.current;
+                    let found = false;
+                    for (let i = 0; i < seen.length; i++)
+                    {
+                        if (comparer(item, seen[i]!))
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found)
+                    {
+                        seen.push(item);
+                        yield item;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Lazily buffers and sorts elements of a sequence on iteration. */
+export function orderBy<T>(comparer: (left: T, right: T) => number = defaultCompare): Transformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const items = seq.apply(toArray<T>());
+        items.sort(comparer);
+        for (let i = 0; i < items.length; i++)
+        {
+            yield items[i]!;
+        }
+    });
+}
+
+/** Lazily buffers and reverses the order of elements on iteration. */
+export function reverse<T>(): Transformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const items = seq.apply(toArray<T>());
+        for (let i = items.length - 1; i >= 0; i--)
+        {
+            yield items[i]!;
+        }
+    });
+}
+
+// ============================================================================
+// Terminal (Eager) Operators
+// ============================================================================
+
+/** Materializes the sequence into an array. */
+export function toArray<T>(): Transformer<T, T[]>
+{
+    return (seq) =>
+    {
+        const result: T[] = [];
+        const iterator = seq.iterate();
+        try
+        {
+            while (iterator.moveNext())
+            {
+                result.push(iterator.current);
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+        return result;
+    };
+}
+
+/** Materializes the sequence into a `Set`. */
+export function toSet<T>(): Transformer<T, Set<T>>
+{
+    return (seq) =>
+    {
+        const result = new Set<T>();
+        const iterator = seq.iterate();
+        try
+        {
+            while (iterator.moveNext())
+            {
+                result.add(iterator.current);
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+        return result;
+    };
+}
+
+/** Materializes the sequence into a `Map` using `keySelector` and optional `valueSelector`. */
+export function toMap<T, K, V = T>(
+    keySelector: (item: T) => K,
+    valueSelector: (item: T) => V = (item) => item as unknown as V
+): Transformer<T, Map<K, V>>
+{
+    return (seq) =>
+    {
+        const result = new Map<K, V>();
+        const iterator = seq.iterate();
+        try
+        {
+            while (iterator.moveNext())
+            {
+                const item = iterator.current;
+                result.set(keySelector(item), valueSelector(item));
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+        return result;
+    };
+}
+
+/** Concatenates string representations of all elements using `separator`. */
+export function join<T>(separator = ","): Transformer<T, string>
+{
+    return (seq) => seq.apply(toArray<T>()).join(separator);
+}
+
+/** Invokes `action` for each element in the sequence. */
+export function forEach<T>(action: (value: T, index: number) => void): Transformer<T, void>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                action(iterator.current, index++);
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Accumulates a single value over the sequence starting from `initialValue`. */
+export function reduce<T, Acc>(
+    reducer: (accumulator: Acc, value: T, index: number) => Acc,
+    initialValue: Acc
+): Transformer<T, Acc>
+{
+    return (seq) =>
+    {
+        let acc = initialValue;
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                acc = reducer(acc, iterator.current, index++);
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+        return acc;
+    };
+}
+
+/** Counts elements in the sequence, optionally matching `predicate`. */
+export function count<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, number>
+{
+    return (seq) =>
+    {
+        let total = 0;
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate || predicate(iterator.current, index++))
+                {
+                    total++;
+                }
+            }
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+        return total;
+    };
+}
+
+/** Determines whether any element exists (or satisfies `predicate`), short-circuiting on the first match. */
+export function any<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, boolean>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate || predicate(iterator.current, index++))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Determines whether all elements satisfy `predicate`, short-circuiting on the first failure. */
+export function all<T>(predicate: (value: T, index: number) => boolean): Transformer<T, boolean>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate(iterator.current, index++))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Determines whether the sequence contains `target` using an optional {@link EqualityComparer}. */
+export function contains<T>(target: T, comparer: EqualityComparer<T> = defaultEquals): Transformer<T, boolean>
+{
+    return (seq) => seq.apply(any((item) => comparer(item, target)));
+}
+
+/** Determines whether two sequences have identical length and equal elements in order. */
+export function sequenceEqual<T>(
+    other: SequenceIterable<T>,
+    comparer: EqualityComparer<T> = defaultEquals
+): Transformer<T, boolean>
+{
+    return (seq) =>
+    {
+        const left = seq.iterate();
+        const right = SequenceIterator(other);
+        try
+        {
+            while (true)
+            {
+                const hasLeft = left.moveNext();
+                const hasRight = right.moveNext();
+                if (hasLeft !== hasRight)
+                {
+                    return false;
+                }
+                if (!hasLeft)
+                {
+                    return true;
+                }
+                if (!comparer(left.current, right.current))
+                {
+                    return false;
+                }
+            }
+        }
+        finally
+        {
+            left.dispose();
+            right.dispose();
+        }
+    };
+}
+
+/** Returns the first element (optionally matching `predicate`) wrapped in {@link Maybe}, short-circuiting on match. */
+export function first<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate || predicate(iterator.current, index++))
+                {
+                    return Maybe.Some(iterator.current);
+                }
+            }
+            return Maybe.None<T>();
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Returns the last element (optionally matching `predicate`) wrapped in {@link Maybe}. */
+export function last<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        let result = Maybe.None<T>();
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate || predicate(iterator.current, index++))
+                {
+                    result = Maybe.Some(iterator.current);
+                }
+            }
+            return result;
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/**
+ * Returns the only element (optionally matching `predicate`) wrapped in {@link Maybe}.
+ * Throws if more than one matching element exists.
+ */
+export function single<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        let found = false;
+        let match = undefined as T;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate || predicate(iterator.current, index++))
+                {
+                    if (found)
+                    {
+                        throw new Error("Sequence contains more than one matching element.");
+                    }
+                    found = true;
+                    match = iterator.current;
+                }
+            }
+            return found ? Maybe.Some(match) : Maybe.None<T>();
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Returns the element at `targetIndex` wrapped in {@link Maybe}, short-circuiting once reached. */
+export function elementAt<T>(targetIndex: number): Transformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        if (!Number.isInteger(targetIndex) || targetIndex < 0)
+        {
+            return Maybe.None<T>();
+        }
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (index === targetIndex)
+                {
+                    return Maybe.Some(iterator.current);
+                }
+                index++;
+            }
+            return Maybe.None<T>();
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Returns the minimum element according to `comparer` wrapped in {@link Maybe}. */
+export function min<T>(comparer: (left: T, right: T) => number = defaultCompare): Transformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        try
+        {
+            if (!iterator.moveNext())
+            {
+                return Maybe.None<T>();
+            }
+            let best = iterator.current;
+            while (iterator.moveNext())
+            {
+                if (comparer(iterator.current, best) < 0)
+                {
+                    best = iterator.current;
+                }
+            }
+            return Maybe.Some(best);
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Returns the maximum element according to `comparer` wrapped in {@link Maybe}. */
+export function max<T>(comparer: (left: T, right: T) => number = defaultCompare): Transformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        try
+        {
+            if (!iterator.moveNext())
+            {
+                return Maybe.None<T>();
+            }
+            let best = iterator.current;
+            while (iterator.moveNext())
+            {
+                if (comparer(iterator.current, best) > 0)
+                {
+                    best = iterator.current;
+                }
+            }
+            return Maybe.Some(best);
+        }
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+}
+
 export type Brand<TOriginal, TGeneric = unknown> = TOriginal &
 {
     readonly __brand: unique symbol;
@@ -6071,6 +7130,7 @@ function formatService(type: ServiceType<any>, key?: ServiceKey | null): string 
     return `'${name}'${keyStr}${mod}`;
 }
 
+// TODO: add options (i.e. optionally validate creation of every type once during provider creation)
 function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvider {
 
     function createScope(isRoot: boolean): ServiceScope {
@@ -6254,6 +7314,7 @@ function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvi
 
         const provider = createProviderView(null);
 
+        // TODO: Use Disposable.dispose
         const dispose = () => {
             for (let i = _scopedInstances.length - 1; i >= 0; i--) {
                 const instance = _scopedInstances[i] as Partial<Disposable>;
@@ -6263,6 +7324,7 @@ function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvi
             }
         };
 
+        // TODO: Use AsyncDisposable.dispose
         const disposeAsync = async () => {
             for (let i = _scopedInstances.length - 1; i >= 0; i--) {
                 const instance = _scopedInstances[i] as Partial<AsyncDisposable & Disposable>;

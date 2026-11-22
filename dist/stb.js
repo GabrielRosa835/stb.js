@@ -1604,6 +1604,677 @@ export var Results;
   }
   Results.perhaps = perhaps;
 })(Results ||= {});
+function isSequenceIterator(value) {
+  return typeof value === "object" && value !== null && typeof value.moveNext === "function" && typeof value.dispose === "function";
+}
+function isSequence(value) {
+  return typeof value === "object" && value !== null && typeof value.iterate === "function";
+}
+export function SequenceIterator(iterable) {
+  if (isSequenceIterator(iterable)) {
+    return iterable;
+  }
+  if (isSequence(iterable)) {
+    return iterable.iterate();
+  }
+  if (Array.isArray(iterable)) {
+    let index = -1;
+    let disposed = false;
+    let currentValue = undefined;
+    return {
+      moveNext() {
+        if (disposed) {
+          return false;
+        }
+        index++;
+        if (index < iterable.length) {
+          currentValue = iterable[index];
+          return true;
+        }
+        disposed = true;
+        return false;
+      },
+      get current() {
+        return currentValue;
+      },
+      dispose() {
+        disposed = true;
+      }
+    };
+  }
+  const jsIterator = iterable[Symbol.iterator]();
+  let disposed = false;
+  let currentValue = undefined;
+  const dispose = () => {
+    if (!disposed) {
+      disposed = true;
+      jsIterator.return?.();
+    }
+  };
+  return {
+    moveNext() {
+      if (disposed) {
+        return false;
+      }
+      const next = jsIterator.next();
+      if (next.done) {
+        disposed = true;
+        return false;
+      }
+      currentValue = next.value;
+      return true;
+    },
+    get current() {
+      return currentValue;
+    },
+    dispose
+  };
+}
+const defaultEquals = (left, right) => left === right || Number.isNaN(left) && Number.isNaN(right);
+const defaultCompare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
+export function Sequence(source) {
+  const iterate = () => {
+    const iterable = typeof source === "function" ? source() : source;
+    return SequenceIterator(iterable);
+  };
+  const seq = {
+    iterate,
+    apply: (transformer) => transformer(seq),
+    pipe: (...transformers) => {
+      let current = seq;
+      for (let i = 0;i < transformers.length; i++) {
+        current = transformers[i](current);
+      }
+      return current;
+    },
+    [Symbol.iterator]: () => {
+      const iterator = iterate();
+      return {
+        next() {
+          if (iterator.moveNext()) {
+            return { value: iterator.current, done: false };
+          }
+          iterator.dispose();
+          return { value: undefined, done: true };
+        },
+        return() {
+          iterator.dispose();
+          return { value: undefined, done: true };
+        }
+      };
+    }
+  };
+  return seq;
+}
+((Sequence) => {
+  Sequence.Iterator = SequenceIterator;
+  const EMPTY = Sequence([]);
+  function empty() {
+    return EMPTY;
+  }
+  Sequence.empty = empty;
+  function of(...items) {
+    return Sequence(items);
+  }
+  Sequence.of = of;
+  function range(start, count, step = 1) {
+    return Sequence(function* () {
+      for (let i = 0;i < count; i++) {
+        yield start + i * step;
+      }
+    });
+  }
+  Sequence.range = range;
+  function repeat(value, count) {
+    return Sequence(function* () {
+      if (count === undefined) {
+        while (true) {
+          yield value;
+        }
+      } else {
+        for (let i = 0;i < count; i++) {
+          yield value;
+        }
+      }
+    });
+  }
+  Sequence.repeat = repeat;
+  function generate(seed, next) {
+    return Sequence(function* () {
+      let current = seed;
+      while (true) {
+        yield current;
+        current = next(current);
+      }
+    });
+  }
+  Sequence.generate = generate;
+  function map(mapper) {
+    return (seq) => Sequence(function* () {
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext()) {
+          yield mapper(iterator.current, index++);
+        }
+      } finally {
+        iterator.dispose();
+      }
+    });
+  }
+  Sequence.map = map;
+  function flatMap(mapper) {
+    return (seq) => Sequence(function* () {
+      const outer = seq.iterate();
+      let index = 0;
+      try {
+        while (outer.moveNext()) {
+          const inner = SequenceIterator(mapper(outer.current, index++));
+          try {
+            while (inner.moveNext()) {
+              yield inner.current;
+            }
+          } finally {
+            inner.dispose();
+          }
+        }
+      } finally {
+        outer.dispose();
+      }
+    });
+  }
+  Sequence.flatMap = flatMap;
+  function filter(predicate) {
+    return (seq) => Sequence(function* () {
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext()) {
+          if (predicate(iterator.current, index++)) {
+            yield iterator.current;
+          }
+        }
+      } finally {
+        iterator.dispose();
+      }
+    });
+  }
+  Sequence.filter = filter;
+  function peek(action) {
+    return (seq) => Sequence(function* () {
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext()) {
+          action(iterator.current, index++);
+          yield iterator.current;
+        }
+      } finally {
+        iterator.dispose();
+      }
+    });
+  }
+  Sequence.peek = peek;
+  function take(count) {
+    return (seq) => Sequence(function* () {
+      if (count <= 0) {
+        return;
+      }
+      const iterator = seq.iterate();
+      let remaining = count;
+      try {
+        while (remaining > 0 && iterator.moveNext()) {
+          yield iterator.current;
+          remaining--;
+        }
+      } finally {
+        iterator.dispose();
+      }
+    });
+  }
+  Sequence.take = take;
+  function skip(count) {
+    return (seq) => Sequence(function* () {
+      const iterator = seq.iterate();
+      let remaining = count;
+      try {
+        while (remaining > 0 && iterator.moveNext()) {
+          remaining--;
+        }
+        while (iterator.moveNext()) {
+          yield iterator.current;
+        }
+      } finally {
+        iterator.dispose();
+      }
+    });
+  }
+  Sequence.skip = skip;
+  function takeWhile(predicate) {
+    return (seq) => Sequence(function* () {
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext() && predicate(iterator.current, index++)) {
+          yield iterator.current;
+        }
+      } finally {
+        iterator.dispose();
+      }
+    });
+  }
+  Sequence.takeWhile = takeWhile;
+  function skipWhile(predicate) {
+    return (seq) => Sequence(function* () {
+      const iterator = seq.iterate();
+      let index = 0;
+      let skipping = true;
+      try {
+        while (iterator.moveNext()) {
+          if (skipping) {
+            if (predicate(iterator.current, index++)) {
+              continue;
+            }
+            skipping = false;
+          }
+          yield iterator.current;
+        }
+      } finally {
+        iterator.dispose();
+      }
+    });
+  }
+  Sequence.skipWhile = skipWhile;
+  function concat(...others) {
+    return (seq) => Sequence(function* () {
+      const sources = [seq, ...others];
+      for (let i = 0;i < sources.length; i++) {
+        const iterator = SequenceIterator(sources[i]);
+        try {
+          while (iterator.moveNext()) {
+            yield iterator.current;
+          }
+        } finally {
+          iterator.dispose();
+        }
+      }
+    });
+  }
+  Sequence.concat = concat;
+  function zip(other, combiner = (left, right) => [left, right]) {
+    return (seq) => Sequence(function* () {
+      const leftIter = seq.iterate();
+      const rightIter = SequenceIterator(other);
+      try {
+        while (leftIter.moveNext() && rightIter.moveNext()) {
+          yield combiner(leftIter.current, rightIter.current);
+        }
+      } finally {
+        leftIter.dispose();
+        rightIter.dispose();
+      }
+    });
+  }
+  Sequence.zip = zip;
+  function chunk(size) {
+    if (!Number.isInteger(size) || size <= 0) {
+      throw new Error(`Chunk size must be a positive integer, received ${size}.`);
+    }
+    return (seq) => Sequence(function* () {
+      const iterator = seq.iterate();
+      let batch = [];
+      try {
+        while (iterator.moveNext()) {
+          batch.push(iterator.current);
+          if (batch.length === size) {
+            yield batch;
+            batch = [];
+          }
+        }
+        if (batch.length > 0) {
+          yield batch;
+        }
+      } finally {
+        iterator.dispose();
+      }
+    });
+  }
+  Sequence.chunk = chunk;
+  function distinct(comparer) {
+    return (seq) => Sequence(function* () {
+      const iterator = seq.iterate();
+      try {
+        if (!comparer) {
+          const seen = new Set;
+          while (iterator.moveNext()) {
+            if (!seen.has(iterator.current)) {
+              seen.add(iterator.current);
+              yield iterator.current;
+            }
+          }
+        } else {
+          const seen = [];
+          while (iterator.moveNext()) {
+            const item = iterator.current;
+            let found = false;
+            for (let i = 0;i < seen.length; i++) {
+              if (comparer(item, seen[i])) {
+                found = true;
+                break;
+              }
+            }
+            if (!found) {
+              seen.push(item);
+              yield item;
+            }
+          }
+        }
+      } finally {
+        iterator.dispose();
+      }
+    });
+  }
+  Sequence.distinct = distinct;
+  function orderBy(comparer = defaultCompare) {
+    return (seq) => Sequence(function* () {
+      const items = seq.apply(toArray());
+      items.sort(comparer);
+      for (let i = 0;i < items.length; i++) {
+        yield items[i];
+      }
+    });
+  }
+  Sequence.orderBy = orderBy;
+  function reverse() {
+    return (seq) => Sequence(function* () {
+      const items = seq.apply(toArray());
+      for (let i = items.length - 1;i >= 0; i--) {
+        yield items[i];
+      }
+    });
+  }
+  Sequence.reverse = reverse;
+  function toArray() {
+    return (seq) => {
+      const result = [];
+      const iterator = seq.iterate();
+      try {
+        while (iterator.moveNext()) {
+          result.push(iterator.current);
+        }
+      } finally {
+        iterator.dispose();
+      }
+      return result;
+    };
+  }
+  Sequence.toArray = toArray;
+  function toSet() {
+    return (seq) => {
+      const result = new Set;
+      const iterator = seq.iterate();
+      try {
+        while (iterator.moveNext()) {
+          result.add(iterator.current);
+        }
+      } finally {
+        iterator.dispose();
+      }
+      return result;
+    };
+  }
+  Sequence.toSet = toSet;
+  function toMap(keySelector, valueSelector = (item) => item) {
+    return (seq) => {
+      const result = new Map;
+      const iterator = seq.iterate();
+      try {
+        while (iterator.moveNext()) {
+          const item = iterator.current;
+          result.set(keySelector(item), valueSelector(item));
+        }
+      } finally {
+        iterator.dispose();
+      }
+      return result;
+    };
+  }
+  Sequence.toMap = toMap;
+  function join(separator = ",") {
+    return (seq) => seq.apply(toArray()).join(separator);
+  }
+  Sequence.join = join;
+  function forEach(action) {
+    return (seq) => {
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext()) {
+          action(iterator.current, index++);
+        }
+      } finally {
+        iterator.dispose();
+      }
+    };
+  }
+  Sequence.forEach = forEach;
+  function reduce(reducer, initialValue) {
+    return (seq) => {
+      let acc = initialValue;
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext()) {
+          acc = reducer(acc, iterator.current, index++);
+        }
+      } finally {
+        iterator.dispose();
+      }
+      return acc;
+    };
+  }
+  Sequence.reduce = reduce;
+  function count(predicate) {
+    return (seq) => {
+      let total = 0;
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext()) {
+          if (!predicate || predicate(iterator.current, index++)) {
+            total++;
+          }
+        }
+      } finally {
+        iterator.dispose();
+      }
+      return total;
+    };
+  }
+  Sequence.count = count;
+  function any(predicate) {
+    return (seq) => {
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext()) {
+          if (!predicate || predicate(iterator.current, index++)) {
+            return true;
+          }
+        }
+        return false;
+      } finally {
+        iterator.dispose();
+      }
+    };
+  }
+  Sequence.any = any;
+  function all(predicate) {
+    return (seq) => {
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext()) {
+          if (!predicate(iterator.current, index++)) {
+            return false;
+          }
+        }
+        return true;
+      } finally {
+        iterator.dispose();
+      }
+    };
+  }
+  Sequence.all = all;
+  function contains(target, comparer = defaultEquals) {
+    return (seq) => seq.apply(any((item) => comparer(item, target)));
+  }
+  Sequence.contains = contains;
+  function sequenceEqual(other, comparer = defaultEquals) {
+    return (seq) => {
+      const left = seq.iterate();
+      const right = SequenceIterator(other);
+      try {
+        while (true) {
+          const hasLeft = left.moveNext();
+          const hasRight = right.moveNext();
+          if (hasLeft !== hasRight) {
+            return false;
+          }
+          if (!hasLeft) {
+            return true;
+          }
+          if (!comparer(left.current, right.current)) {
+            return false;
+          }
+        }
+      } finally {
+        left.dispose();
+        right.dispose();
+      }
+    };
+  }
+  Sequence.sequenceEqual = sequenceEqual;
+  function first(predicate) {
+    return (seq) => {
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext()) {
+          if (!predicate || predicate(iterator.current, index++)) {
+            return Maybe.Some(iterator.current);
+          }
+        }
+        return Maybe.None();
+      } finally {
+        iterator.dispose();
+      }
+    };
+  }
+  Sequence.first = first;
+  function last(predicate) {
+    return (seq) => {
+      const iterator = seq.iterate();
+      let index = 0;
+      let result = Maybe.None();
+      try {
+        while (iterator.moveNext()) {
+          if (!predicate || predicate(iterator.current, index++)) {
+            result = Maybe.Some(iterator.current);
+          }
+        }
+        return result;
+      } finally {
+        iterator.dispose();
+      }
+    };
+  }
+  Sequence.last = last;
+  function single(predicate) {
+    return (seq) => {
+      const iterator = seq.iterate();
+      let index = 0;
+      let found = false;
+      let match = undefined;
+      try {
+        while (iterator.moveNext()) {
+          if (!predicate || predicate(iterator.current, index++)) {
+            if (found) {
+              throw new Error("Sequence contains more than one matching element.");
+            }
+            found = true;
+            match = iterator.current;
+          }
+        }
+        return found ? Maybe.Some(match) : Maybe.None();
+      } finally {
+        iterator.dispose();
+      }
+    };
+  }
+  Sequence.single = single;
+  function elementAt(targetIndex) {
+    return (seq) => {
+      if (!Number.isInteger(targetIndex) || targetIndex < 0) {
+        return Maybe.None();
+      }
+      const iterator = seq.iterate();
+      let index = 0;
+      try {
+        while (iterator.moveNext()) {
+          if (index === targetIndex) {
+            return Maybe.Some(iterator.current);
+          }
+          index++;
+        }
+        return Maybe.None();
+      } finally {
+        iterator.dispose();
+      }
+    };
+  }
+  Sequence.elementAt = elementAt;
+  function min(comparer = defaultCompare) {
+    return (seq) => {
+      const iterator = seq.iterate();
+      try {
+        if (!iterator.moveNext()) {
+          return Maybe.None();
+        }
+        let best = iterator.current;
+        while (iterator.moveNext()) {
+          if (comparer(iterator.current, best) < 0) {
+            best = iterator.current;
+          }
+        }
+        return Maybe.Some(best);
+      } finally {
+        iterator.dispose();
+      }
+    };
+  }
+  Sequence.min = min;
+  function max(comparer = defaultCompare) {
+    return (seq) => {
+      const iterator = seq.iterate();
+      try {
+        if (!iterator.moveNext()) {
+          return Maybe.None();
+        }
+        let best = iterator.current;
+        while (iterator.moveNext()) {
+          if (comparer(iterator.current, best) > 0) {
+            best = iterator.current;
+          }
+        }
+        return Maybe.Some(best);
+      } finally {
+        iterator.dispose();
+      }
+    };
+  }
+  Sequence.max = max;
+})(Sequence ||= {});
 const RAW_TARGET = Symbol("RAW_TARGET");
 function traverse(prop, target) {
   const parts = prop.split(".");

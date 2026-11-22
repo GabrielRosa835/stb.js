@@ -1,0 +1,42 @@
+import type { EqualityComparer } from "../../../common/EqualityComparer";
+import { SequenceIterable, SequenceIterator } from "../../Iterator";
+import { defaultEquals, Transformer } from "../Sequence";
+
+/** Determines whether two sequences have identical length and equal elements in order. */
+export function sequenceEqual<T>(
+    other: SequenceIterable<T>,
+    comparer: EqualityComparer<T> = defaultEquals
+): Transformer<T, boolean>
+{
+    return (seq) =>
+    {
+        const left = seq.iterate();
+        const right = SequenceIterator(other);
+        try
+        {
+            while (true)
+            {
+                const hasLeft = left.moveNext();
+                const hasRight = right.moveNext();
+                if (hasLeft !== hasRight)
+                {
+                    return false;
+                }
+                if (!hasLeft)
+                {
+                    return true;
+                }
+                if (!comparer(left.current, right.current))
+                {
+                    return false;
+                }
+            }
+        }
+
+        finally
+        {
+            left.dispose();
+            right.dispose();
+        }
+    };
+}

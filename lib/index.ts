@@ -11,6 +11,7 @@ export * from "./logging";
 export * from "./observer";
 export * from "./resources";
 export * from "./results";
+export * from "./sequence";
 export * from "./serialization";
 export * from "./services";
 export * from "./settings";
