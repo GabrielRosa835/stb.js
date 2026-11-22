@@ -1,32 +1,31 @@
 import { EqualityComparer } from "../../../comparisons/EqualityComparer";
-import { SequenceIterable, SequenceIterator } from "../../Iterator";
 import type { SequenceTransformer } from "../../Sequence";
 
 /** Determines whether two sequences have identical length and equal elements in order. */
 export function sequence_sequenceEqual<T>(
-    other: SequenceIterable<T>,
+    other: globalThis.Iterable<T>,
     comparer: EqualityComparer<T> = EqualityComparer.Default<T>()
 ): SequenceTransformer<T, boolean>
 {
     return (seq) =>
     {
-        const left = seq.iterate();
-        const right = SequenceIterator(other);
+        const left = seq[Symbol.iterator]();
+        const right = other[Symbol.iterator]();
         try
         {
             while (true)
             {
-                const hasLeft = left.moveNext();
-                const hasRight = right.moveNext();
-                if (hasLeft !== hasRight)
+                const leftNext = left.next();
+                const rightNext = right.next();
+                if (leftNext.done !== rightNext.done)
                 {
                     return false;
                 }
-                if (!hasLeft)
+                if (leftNext.done)
                 {
                     return true;
                 }
-                if (!comparer(left.current, right.current))
+                if (!comparer(leftNext.value, rightNext.value))
                 {
                     return false;
                 }
@@ -35,8 +34,8 @@ export function sequence_sequenceEqual<T>(
 
         finally
         {
-            left.dispose();
-            right.dispose();
+            left.return?.();
+            right.return?.();
         }
     };
 }

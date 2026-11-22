@@ -1,5 +1,3 @@
-import { SequenceIterable, SequenceIterator } from "./Iterator";
-
 /**
  * A composable operator that transforms a {@link Sequence} into a new {@link Sequence}
  * (deferred) or a materialized value (terminal).
@@ -9,45 +7,22 @@ export type SequenceTransformer<T, U> = (sequence: Sequence<T>) => U;
 /**
  * A lazily evaluated, re-iterable pipeline of elements, inspired by .NET's `IEnumerable<T>`.
  */
-export type Sequence<T = unknown> = {
-    iterate: () => SequenceIterator<T>; 
+export type Sequence<T = unknown> = globalThis.Iterable<T> & {
+    /** Applies a {@link SequenceTransformer} operator to this sequence. */
     apply: <U>(transformer: SequenceTransformer<T, U>) => U;
-    [Symbol.iterator]: () => globalThis.Iterator<T>;
 };
 
 /**
  * Creates a {@link Sequence} from an iterable source or a factory producing an iterable on each pass.
  */
-export function Sequence<T = unknown>(source: SequenceIterable<T> | (() => SequenceIterable<T>)): Sequence<T>
+export function Sequence<T = unknown>(source: Iterable<T> | (() => Iterable<T>)): Sequence<T>
 {
-    const iterate = (): SequenceIterator<T> =>
-    {
-        const iterable = typeof source === "function" ? source() : source;
-        return SequenceIterator(iterable);
-    };
-
     const seq: Sequence<T> = {
-        iterate,
         apply: <U>(transformer: SequenceTransformer<T, U>): U => transformer(seq),
         [Symbol.iterator]: (): globalThis.Iterator<T> =>
         {
-            const iterator = iterate();
-            return {
-                next(): IteratorResult<T>
-                {
-                    if (iterator.moveNext())
-                    {
-                        return { value: iterator.current, done: false };
-                    }
-                    iterator.dispose();
-                    return { value: undefined as unknown as T, done: true };
-                },
-                return(): IteratorResult<T>
-                {
-                    iterator.dispose();
-                    return { value: undefined as unknown as T, done: true };
-                },
-            };
+            const iterable = typeof source === "function" ? source() : source;
+            return iterable[Symbol.iterator]();
         },
     };
 
@@ -56,10 +31,8 @@ export function Sequence<T = unknown>(source: SequenceIterable<T> | (() => Seque
 
 export namespace Sequence
 {
+    /** Type alias for {@link SequenceTransformer}. */
     export type Transformer<T, U> = SequenceTransformer<T, U>;
-    export type Iterable<T = unknown> = SequenceIterable<T>;
-    export type Iterator<T> = SequenceIterator<T>;
-    export const Iterator = SequenceIterator;
 
     const EMPTY: Sequence<any> = Sequence<any>([]);
 

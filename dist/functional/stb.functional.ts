@@ -4,18 +4,9 @@ function sequence_toArray<T>(): SequenceTransformer<T, T[]>
     return (seq) =>
     {
         const result: T[] = [];
-        const iterator = seq.iterate();
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                result.push(iterator.current);
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            result.push(item);
         }
         return result;
     };
@@ -26,24 +17,15 @@ function sequence_any<T>(predicate?: (value: T, index: number) => boolean): Sequ
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate || predicate(item, index++))
             {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    return true;
-                }
+                return true;
             }
-            return false;
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return false;
     };
 }
 
@@ -52,24 +34,15 @@ function sequence_all<T>(predicate: (value: T, index: number) => boolean): Seque
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate(item, index++))
             {
-                if (!predicate(iterator.current, index++))
-                {
-                    return false;
-                }
+                return false;
             }
-            return true;
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return true;
     };
 }
 
@@ -85,22 +58,13 @@ function sequence_count<T>(predicate?: (value: T, index: number) => boolean): Se
     return (seq) =>
     {
         let total = 0;
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate || predicate(item, index++))
             {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    total++;
-                }
+                total++;
             }
-        }
-
-        finally
-        {
-            iterator.dispose();
         }
         return total;
     };
@@ -115,25 +79,16 @@ function sequence_elementAt<T>(targetIndex: number): SequenceTransformer<T, Mayb
         {
             return Maybe.None<T>();
         }
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (index === targetIndex)
             {
-                if (index === targetIndex)
-                {
-                    return Maybe.Some(iterator.current);
-                }
-                index++;
+                return Maybe.Some(item);
             }
-            return Maybe.None<T>();
+            index++;
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return Maybe.None<T>();
     };
 }
 
@@ -142,24 +97,15 @@ function sequence_first<T>(predicate?: (value: T, index: number) => boolean): Se
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate || predicate(item, index++))
             {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    return Maybe.Some(iterator.current);
-                }
+                return Maybe.Some(item);
             }
-            return Maybe.None<T>();
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return Maybe.None<T>();
     };
 }
 
@@ -168,19 +114,10 @@ function sequence_forEach<T>(action: (value: T, index: number) => void): Sequenc
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                action(iterator.current, index++);
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            action(item, index++);
         }
     };
 }
@@ -196,25 +133,16 @@ function sequence_last<T>(predicate?: (value: T, index: number) => boolean): Seq
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
         let result = Maybe.None<T>();
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate || predicate(item, index++))
             {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    result = Maybe.Some(iterator.current);
-                }
+                result = Maybe.Some(item);
             }
-            return result;
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return result;
     };
 }
 
@@ -223,28 +151,17 @@ function sequence_max<T>(comparer: Comparer<T> = Comparer.Default<T>()): Sequenc
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
-        try
+        let hasBest = false;
+        let best = undefined as T;
+        for (const item of seq)
         {
-            if (!iterator.moveNext())
+            if (!hasBest || comparer(item, best) > 0)
             {
-                return Maybe.None<T>();
+                best = item;
+                hasBest = true;
             }
-            let best = iterator.current;
-            while (iterator.moveNext())
-            {
-                if (comparer(iterator.current, best) > 0)
-                {
-                    best = iterator.current;
-                }
-            }
-            return Maybe.Some(best);
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return hasBest ? Maybe.Some(best) : Maybe.None<T>();
     };
 }
 
@@ -253,28 +170,17 @@ function sequence_min<T>(comparer: Comparer<T> = Comparer.Default<T>()): Sequenc
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
-        try
+        let hasBest = false;
+        let best = undefined as T;
+        for (const item of seq)
         {
-            if (!iterator.moveNext())
+            if (!hasBest || comparer(item, best) < 0)
             {
-                return Maybe.None<T>();
+                best = item;
+                hasBest = true;
             }
-            let best = iterator.current;
-            while (iterator.moveNext())
-            {
-                if (comparer(iterator.current, best) < 0)
-                {
-                    best = iterator.current;
-                }
-            }
-            return Maybe.Some(best);
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return hasBest ? Maybe.Some(best) : Maybe.None<T>();
     };
 }
 
@@ -287,19 +193,10 @@ function sequence_reduce<T, Acc>(
     return (seq) =>
     {
         let acc = initialValue;
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                acc = reducer(acc, iterator.current, index++);
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            acc = reducer(acc, item, index++);
         }
         return acc;
     };
@@ -307,29 +204,29 @@ function sequence_reduce<T, Acc>(
 
 /** Determines whether two sequences have identical length and equal elements in order. */
 function sequence_sequenceEqual<T>(
-    other: SequenceIterable<T>,
+    other: globalThis.Iterable<T>,
     comparer: EqualityComparer<T> = EqualityComparer.Default<T>()
 ): SequenceTransformer<T, boolean>
 {
     return (seq) =>
     {
-        const left = seq.iterate();
-        const right = SequenceIterator(other);
+        const left = seq[Symbol.iterator]();
+        const right = other[Symbol.iterator]();
         try
         {
             while (true)
             {
-                const hasLeft = left.moveNext();
-                const hasRight = right.moveNext();
-                if (hasLeft !== hasRight)
+                const leftNext = left.next();
+                const rightNext = right.next();
+                if (leftNext.done !== rightNext.done)
                 {
                     return false;
                 }
-                if (!hasLeft)
+                if (leftNext.done)
                 {
                     return true;
                 }
-                if (!comparer(left.current, right.current))
+                if (!comparer(leftNext.value, rightNext.value))
                 {
                     return false;
                 }
@@ -338,8 +235,8 @@ function sequence_sequenceEqual<T>(
 
         finally
         {
-            left.dispose();
-            right.dispose();
+            left.return?.();
+            right.return?.();
         }
     };
 }
@@ -352,31 +249,22 @@ function sequence_single<T>(predicate?: (value: T, index: number) => boolean): S
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
         let found = false;
         let match = undefined as T;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate || predicate(item, index++))
             {
-                if (!predicate || predicate(iterator.current, index++))
+                if (found)
                 {
-                    if (found)
-                    {
-                        throw new Error("Sequence contains more than one matching element.");
-                    }
-                    found = true;
-                    match = iterator.current;
+                    throw new Error("Sequence contains more than one matching element.");
                 }
+                found = true;
+                match = item;
             }
-            return found ? Maybe.Some(match) : Maybe.None<T>();
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return found ? Maybe.Some(match) : Maybe.None<T>();
     };
 }
 
@@ -389,19 +277,9 @@ function sequence_toMap<T, K, V = T>(
     return (seq) =>
     {
         const result = new Map<K, V>();
-        const iterator = seq.iterate();
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                const item = iterator.current;
-                result.set(keySelector(item), valueSelector(item));
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            result.set(keySelector(item), valueSelector(item));
         }
         return result;
     };
@@ -413,18 +291,9 @@ function sequence_toSet<T>(): SequenceTransformer<T, Set<T>>
     return (seq) =>
     {
         const result = new Set<T>();
-        const iterator = seq.iterate();
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                result.add(iterator.current);
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            result.add(item);
         }
         return result;
     };
@@ -440,53 +309,32 @@ function sequence_chunk<T>(size: number): SequenceTransformer<T, Sequence<T[]>>
 
     return (seq) => Sequence<T[]>(function* ()
     {
-        const iterator = seq.iterate();
         let batch: T[] = [];
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                batch.push(iterator.current);
-                if (batch.length === size)
-                {
-                    yield batch;
-                    batch = [];
-                }
-            }
-            if (batch.length > 0)
+            batch.push(item);
+            if (batch.length === size)
             {
                 yield batch;
+                batch = [];
             }
         }
-
-        finally
+        if (batch.length > 0)
         {
-            iterator.dispose();
+            yield batch;
         }
     });
 }
 
 /** Concatenates additional iterables onto the end of the sequence. */
-function sequence_concat<T>(...others: SequenceIterable<T>[]): SequenceTransformer<T, Sequence<T>>
+function sequence_concat<T>(...others: globalThis.Iterable<T>[]): SequenceTransformer<T, Sequence<T>>
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const sources: SequenceIterable<T>[] = [seq, ...others];
-        for (let i = 0; i < sources.length; i++)
+        yield* seq;
+        for (let i = 0; i < others.length; i++)
         {
-            const iterator = SequenceIterator(sources[i]!);
-            try
-            {
-                while (iterator.moveNext())
-                {
-                    yield iterator.current;
-                }
-            }
-
-            finally
-            {
-                iterator.dispose();
-            }
+            yield* others[i]!;
         }
     });
 }
@@ -496,49 +344,39 @@ function sequence_distinct<T>(comparer?: EqualityComparer<T>): SequenceTransform
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
-        try
+        if (!comparer)
         {
-            if (!comparer)
+            const seen = new Set<T>();
+            for (const item of seq)
             {
-                const seen = new Set<T>();
-                while (iterator.moveNext())
+                if (!seen.has(item))
                 {
-                    if (!seen.has(iterator.current))
-                    {
-                        seen.add(iterator.current);
-                        yield iterator.current;
-                    }
-                }
-            }
-
-            else
-            {
-                const seen: T[] = [];
-                while (iterator.moveNext())
-                {
-                    const item = iterator.current;
-                    let found = false;
-                    for (let i = 0; i < seen.length; i++)
-                    {
-                        if (comparer(item, seen[i]!))
-                        {
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found)
-                    {
-                        seen.push(item);
-                        yield item;
-                    }
+                    seen.add(item);
+                    yield item;
                 }
             }
         }
 
-        finally
+        else
         {
-            iterator.dispose();
+            const seen: T[] = [];
+            for (const item of seq)
+            {
+                let found = false;
+                for (let i = 0; i < seen.length; i++)
+                {
+                    if (comparer(item, seen[i]!))
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    seen.push(item);
+                    yield item;
+                }
+            }
         }
     });
 }
@@ -548,56 +386,26 @@ function sequence_filter<T>(predicate: (value: T, index: number) => boolean): Se
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (predicate(item, index++))
             {
-                if (predicate(iterator.current, index++))
-                {
-                    yield iterator.current;
-                }
+                yield item;
             }
-        }
-
-        finally
-        {
-            iterator.dispose();
         }
     });
 }
 
 /** Projects each element to an iterable and flattens the resulting sequences into one sequence. */
-function sequence_flatMap<T, U>(mapper: (value: T, index: number) => SequenceIterable<U>): SequenceTransformer<T, Sequence<U>>
+function sequence_flatMap<T, U>(mapper: (value: T, index: number) => globalThis.Iterable<U>): SequenceTransformer<T, Sequence<U>>
 {
     return (seq) => Sequence<U>(function* ()
     {
-        const outer = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (outer.moveNext())
-            {
-                const inner = SequenceIterator(mapper(outer.current, index++));
-                try
-                {
-                    while (inner.moveNext())
-                    {
-                        yield inner.current;
-                    }
-                }
-
-                finally
-                {
-                    inner.dispose();
-                }
-            }
-        }
-
-        finally
-        {
-            outer.dispose();
+            yield* mapper(item, index++);
         }
     });
 }
@@ -607,19 +415,10 @@ function sequence_map<T, U>(mapper: (value: T, index: number) => U): SequenceTra
 {
     return (seq) => Sequence<U>(function* ()
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                yield mapper(iterator.current, index++);
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            yield mapper(item, index++);
         }
     });
 }
@@ -643,20 +442,11 @@ function sequence_peek<T>(action: (value: T, index: number) => void): SequenceTr
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                action(iterator.current, index++);
-                yield iterator.current;
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            action(item, index++);
+            yield item;
         }
     });
 }
@@ -679,23 +469,15 @@ function sequence_skip<T>(count: number): SequenceTransformer<T, Sequence<T>>
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
         let remaining = count;
-        try
+        for (const item of seq)
         {
-            while (remaining > 0 && iterator.moveNext())
+            if (remaining > 0)
             {
                 remaining--;
+                continue;
             }
-            while (iterator.moveNext())
-            {
-                yield iterator.current;
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            yield item;
         }
     });
 }
@@ -705,28 +487,19 @@ function sequence_skipWhile<T>(predicate: (value: T, index: number) => boolean):
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
         let index = 0;
         let skipping = true;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (skipping)
             {
-                if (skipping)
+                if (predicate(item, index++))
                 {
-                    if (predicate(iterator.current, index++))
-                    {
-                        continue;
-                    }
-                    skipping = false;
+                    continue;
                 }
-                yield iterator.current;
+                skipping = false;
             }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            yield item;
         }
     });
 }
@@ -740,20 +513,15 @@ function sequence_take<T>(count: number): SequenceTransformer<T, Sequence<T>>
         {
             return;
         }
-        const iterator = seq.iterate();
         let remaining = count;
-        try
+        for (const item of seq)
         {
-            while (remaining > 0 && iterator.moveNext())
+            yield item;
+            remaining--;
+            if (remaining <= 0)
             {
-                yield iterator.current;
-                remaining--;
+                break;
             }
-        }
-
-        finally
-        {
-            iterator.dispose();
         }
     });
 }
@@ -763,67 +531,83 @@ function sequence_takeWhile<T>(predicate: (value: T, index: number) => boolean):
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext() && predicate(iterator.current, index++))
+            if (!predicate(item, index++))
             {
-                yield iterator.current;
+                break;
             }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            yield item;
         }
     });
 }
 
 /** Combines elements of two sequences pairwise until either sequence ends. */
 function sequence_zip<T, U, R = [T, U]>(
-    other: SequenceIterable<U>,
+    other: globalThis.Iterable<U>,
     combiner: (left: T, right: U) => R = (left, right) => [left, right] as unknown as R
 ): SequenceTransformer<T, Sequence<R>>
 {
     return (seq) => Sequence<R>(function* ()
     {
-        const leftIter = seq.iterate();
-        const rightIter = SequenceIterator(other);
+        const leftIter = seq[Symbol.iterator]();
+        const rightIter = other[Symbol.iterator]();
         try
         {
-            while (leftIter.moveNext() && rightIter.moveNext())
+            while (true)
             {
-                yield combiner(leftIter.current, rightIter.current);
+                const left = leftIter.next();
+                const right = rightIter.next();
+                if (left.done || right.done)
+                {
+                    break;
+                }
+                yield combiner(left.value, right.value);
             }
         }
 
         finally
         {
-            leftIter.dispose();
-            rightIter.dispose();
+            leftIter.return?.();
+            rightIter.return?.();
         }
     });
 }
 
 export namespace Stb {
 
-    // TODO: Exchange for interface + symbol
-
-    export type Disposable = { dispose: () => void; };
+    /**
+     * Contract for objects that release synchronous resources via `[Disposable.dispose]()`.
+     */
+    export interface Disposable
+    {
+        [Disposable.dispose](): void;
+    }
 
     export namespace Disposable
     {
+        /** Symbol key for synchronous resource disposal (`Symbol("Disposable.dispose")`). */
+        export const dispose = Symbol("Disposable.dispose");
+
+        /**
+         * Type guard checking whether `value` implements {@link Disposable}.
+         */
         export function canDispose(value: unknown): value is Disposable
         {
-            return typeof value === "object" && value !== null && typeof (value as Disposable).dispose === "function";
+            return typeof value === "object" &&
+                value !== null &&
+                typeof (value as Record<symbol, unknown>)[Disposable.dispose] === "function";
         }
 
-        export function dispose(disposable: unknown): void
+        /**
+         * Safely invokes `[Disposable.dispose]()` if `disposable` implements {@link Disposable}.
+         */
+        export function tryDispose(disposable: unknown): void
         {
             if (canDispose(disposable))
             {
-                disposable.dispose();
+                disposable[Disposable.dispose]();
             }
         }
     }
@@ -1904,17 +1688,42 @@ export namespace Stb {
         }
     }
 
-    export namespace SequenceIterators
+    function toNativeIterator<T>(enumerator: Enumerator<T>): Iterator<T>
     {
-        export type ArrayIterator<T> = SequenceIterator<T>;
+        return {
+            next(): IteratorResult<T>
+            {
+                if (enumerator.moveNext())
+                {
+                    return { value: enumerator.current, done: false };
+                }
+                Disposable.tryDispose(enumerator);
+                return { value: undefined as unknown as T, done: true };
+            },
+            return(): IteratorResult<T>
+            {
+                Disposable.tryDispose(enumerator);
+                return { value: undefined as unknown as T, done: true };
+            },
+        };
+    }
 
-        export function ArrayIterator<T>(array: Array<T>): ArrayIterator<T>
+    /**
+     * Built-in {@link Enumerator} implementations for arrays and native JavaScript iterables.
+     */
+    export namespace Enumerators
+    {
+        /** Array-backed {@link Enumerator} avoiding per-element result object allocations. */
+        export type ArrayEnumerator<T> = Enumerator<T>;
+
+        /** Creates an {@link ArrayEnumerator} over `array`. */
+        export function ArrayEnumerator<T>(array: Array<T>): ArrayEnumerator<T>
         {
             let index = -1;
             let disposed = false;
             let currentValue = undefined as T;
 
-            return {
+            const enumerator: ArrayEnumerator<T> = {
                 moveNext(): boolean
                 {
                     if (disposed)
@@ -1934,16 +1743,24 @@ export namespace Stb {
                 {
                     return currentValue;
                 },
-                dispose(): void
+                [Disposable.dispose](): void
                 {
                     disposed = true;
                 },
+                [Symbol.iterator](): Iterator<T>
+                {
+                    return toNativeIterator(enumerator);
+                },
             };
+
+            return enumerator;
         }
 
-        export type IterableIterator<T> = SequenceIterator<T>;
+        /** Adapter {@link Enumerator} wrapping any native JS `Iterable<T>`. */
+        export type IterableEnumerator<T> = Enumerator<T>;
 
-        export function IterableIterator<T>(iterable: Iterable<T>): IterableIterator<T>
+        /** Creates an {@link IterableEnumerator} over `iterable`. */
+        export function IterableEnumerator<T>(iterable: Iterable<T>): IterableEnumerator<T>
         {
             const jsIterator = iterable[Symbol.iterator]();
             let disposed = false;
@@ -1958,7 +1775,7 @@ export namespace Stb {
                 }
             };
 
-            return {
+            const enumerator: IterableEnumerator<T> = {
                 moveNext(): boolean
                 {
                     if (disposed)
@@ -1978,65 +1795,51 @@ export namespace Stb {
                 {
                     return currentValue;
                 },
-                dispose,
+                [Disposable.dispose]: dispose,
+                [Symbol.iterator](): Iterator<T>
+                {
+                    return toNativeIterator(enumerator);
+                },
             };
+
+            return enumerator;
         }
     }
 
     /**
-     * Any source that can be iterated by {@link SequenceIterator} and {@link Sequence}.
+     * Pull-based, disposable, and iterable cursor over a sequence of values.
      */
-    export type SequenceIterable<T = unknown> =
-        | Array<T>
-        | Sequence<T>
-        | SequenceIterator<T>
-        | globalThis.Iterable<T>;
-
-    /**
-     * Pull-based, disposable cursor over a sequence of values
-     */
-    export type SequenceIterator<T> = Disposable & {
+    export type Enumerator<T> = Disposable & globalThis.Iterable<T> & {
+        /** Advances the enumerator to the next element, returning `true` if one exists. */
         moveNext(): boolean;
+        /** The element at the current position of the enumerator. */
         readonly current: T;
     };
 
-    function isSequenceIterator<T>(value: unknown): value is SequenceIterator<T>
+    function isEnumerator<T>(value: unknown): value is Enumerator<T>
     {
         return (
             typeof value === "object" &&
             value !== null &&
-            typeof (value as SequenceIterator<T>).moveNext === "function" &&
-            typeof (value as SequenceIterator<T>).dispose === "function"
-        );
-    }
-
-    function isSequence<T>(value: unknown): value is Sequence<T>
-    {
-        return (
-            typeof value === "object" &&
-            value !== null &&
-            typeof (value as Sequence<T>).iterate === "function"
+            typeof (value as Enumerator<T>).moveNext === "function" &&
+            Disposable.canDispose(value)
         );
     }
 
     /**
-     * Creates a {@link SequenceIterator} for any {@link SequenceIterable} source.
+     * Creates an {@link Enumerator} for any `Iterable<T>` source.
      */
-    export function SequenceIterator<T>(iterable: SequenceIterable<T>): SequenceIterator<T>
+    export function Enumerator<T>(iterable: Iterable<T>): Enumerator<T>
     {
-        if (isSequenceIterator<T>(iterable))
+        if (isEnumerator<T>(iterable))
         {
             return iterable;
         }
-        if (isSequence<T>(iterable))
-        {
-            return iterable.iterate();
-        }
         if (Array.isArray(iterable))
         {
-            return SequenceIterators.ArrayIterator(iterable);
+            return Enumerators.ArrayEnumerator(iterable);
         }
-        return SequenceIterators.IterableIterator<T>(iterable);
+        return Enumerators.IterableEnumerator<T>(iterable);
     }
 
     /**
@@ -2048,45 +1851,22 @@ export namespace Stb {
     /**
      * A lazily evaluated, re-iterable pipeline of elements, inspired by .NET's `IEnumerable<T>`.
      */
-    export type Sequence<T = unknown> = {
-        iterate: () => SequenceIterator<T>;
+    export type Sequence<T = unknown> = globalThis.Iterable<T> & {
+        /** Applies a {@link SequenceTransformer} operator to this sequence. */
         apply: <U>(transformer: SequenceTransformer<T, U>) => U;
-        [Symbol.iterator]: () => globalThis.Iterator<T>;
     };
 
     /**
      * Creates a {@link Sequence} from an iterable source or a factory producing an iterable on each pass.
      */
-    export function Sequence<T = unknown>(source: SequenceIterable<T> | (() => SequenceIterable<T>)): Sequence<T>
+    export function Sequence<T = unknown>(source: Iterable<T> | (() => Iterable<T>)): Sequence<T>
     {
-        const iterate = (): SequenceIterator<T> =>
-        {
-            const iterable = typeof source === "function" ? source() : source;
-            return SequenceIterator(iterable);
-        };
-
         const seq: Sequence<T> = {
-            iterate,
             apply: <U>(transformer: SequenceTransformer<T, U>): U => transformer(seq),
             [Symbol.iterator]: (): globalThis.Iterator<T> =>
             {
-                const iterator = iterate();
-                return {
-                    next(): IteratorResult<T>
-                    {
-                        if (iterator.moveNext())
-                        {
-                            return { value: iterator.current, done: false };
-                        }
-                        iterator.dispose();
-                        return { value: undefined as unknown as T, done: true };
-                    },
-                    return(): IteratorResult<T>
-                    {
-                        iterator.dispose();
-                        return { value: undefined as unknown as T, done: true };
-                    },
-                };
+                const iterable = typeof source === "function" ? source() : source;
+                return iterable[Symbol.iterator]();
             },
         };
 
@@ -2095,10 +1875,8 @@ export namespace Stb {
 
     export namespace Sequence
     {
+        /** Type alias for {@link SequenceTransformer}. */
         export type Transformer<T, U> = SequenceTransformer<T, U>;
-        export type Iterable<T = unknown> = SequenceIterable<T>;
-        export type Iterator<T> = SequenceIterator<T>;
-        export const Iterator = SequenceIterator;
 
         const EMPTY: Sequence<any> = Sequence<any>([]);
 
@@ -2209,7 +1987,7 @@ export namespace Stb {
 
 export import Exception = Stb.Exception;
 export import CompositeException = Stb.CompositeException;
-export import SequenceIterator = Stb.SequenceIterator;
+export import Enumerator = Stb.Enumerator;
 export import Sequence = Stb.Sequence;
 export import Disposable = Stb.Disposable;
 export import Comparer = Stb.Comparer;
@@ -2217,9 +1995,8 @@ export import EqualityComparer = Stb.EqualityComparer;
 export import Maybe = Stb.Maybe;
 export import Attempt = Stb.Attempt;
 export import Results = Stb.Results;
-export import SequenceIterators = Stb.SequenceIterators;
+export import Enumerators = Stb.Enumerators;
 export import Seq = Stb.Seq;
-export type SequenceIterable<T = unknown> = Stb.SequenceIterable<T>;
 export type SequenceTransformer<T, U> = Stb.SequenceTransformer<T, U>;
 
 export default Stb;

@@ -5,19 +5,10 @@ export function sequence_forEach<T>(action: (value: T, index: number) => void): 
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                action(iterator.current, index++);
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            action(item, index++);
         }
     };
 }

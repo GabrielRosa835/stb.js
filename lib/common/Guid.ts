@@ -20,6 +20,8 @@ export type Guid = Brand<Uint8Array> & Formattable;
 
 export namespace Guid
 {
+    export type Format = GuidFormat;
+
     const FORMAT_N = /^([0-9a-f]{32})$/i;
     const FORMAT_D = /^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})$/i;
     const FORMAT_B = /^\{([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})\}$/i;
@@ -73,7 +75,7 @@ export namespace Guid
 
     function brandBytes(bytes: Uint8Array): Guid
     {
-        Object.defineProperty(bytes, Formattable.symbol, {
+        Object.defineProperty(bytes, Formattable.format, {
             value(this: Guid, format?: string): string | undefined
             {
                 if (format === undefined)

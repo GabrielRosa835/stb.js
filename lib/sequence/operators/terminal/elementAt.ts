@@ -10,24 +10,15 @@ export function sequence_elementAt<T>(targetIndex: number): SequenceTransformer<
         {
             return Maybe.None<T>();
         }
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (index === targetIndex)
             {
-                if (index === targetIndex)
-                {
-                    return Maybe.Some(iterator.current);
-                }
-                index++;
+                return Maybe.Some(item);
             }
-            return Maybe.None<T>();
+            index++;
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return Maybe.None<T>();
     };
 }

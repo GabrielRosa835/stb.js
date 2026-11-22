@@ -5,20 +5,11 @@ export function sequence_peek<T>(action: (value: T, index: number) => void): Seq
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                action(iterator.current, index++);
-                yield iterator.current;
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            action(item, index++);
+            yield item;
         }
     });
 }

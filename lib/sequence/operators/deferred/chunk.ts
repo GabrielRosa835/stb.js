@@ -10,28 +10,19 @@ export function sequence_chunk<T>(size: number): SequenceTransformer<T, Sequence
 
     return (seq) => Sequence<T[]>(function* ()
     {
-        const iterator = seq.iterate();
         let batch: T[] = [];
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                batch.push(iterator.current);
-                if (batch.length === size)
-                {
-                    yield batch;
-                    batch = [];
-                }
-            }
-            if (batch.length > 0)
+            batch.push(item);
+            if (batch.length === size)
             {
                 yield batch;
+                batch = [];
             }
         }
-
-        finally
+        if (batch.length > 0)
         {
-            iterator.dispose();
+            yield batch;
         }
     });
 }

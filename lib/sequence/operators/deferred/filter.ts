@@ -5,22 +5,13 @@ export function sequence_filter<T>(predicate: (value: T, index: number) => boole
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (predicate(item, index++))
             {
-                if (predicate(iterator.current, index++))
-                {
-                    yield iterator.current;
-                }
+                yield item;
             }
-        }
-
-        finally
-        {
-            iterator.dispose();
         }
     });
 }

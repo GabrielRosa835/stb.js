@@ -456,29 +456,23 @@ function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvi
 
         const provider = createProviderView(null);
 
-        // TODO: Use Disposable.dispose
         const dispose = () => {
             for (let i = _scopedInstances.length - 1; i >= 0; i--) {
-                const instance = _scopedInstances[i] as Partial<Disposable>;
-                if (typeof instance?.dispose === 'function') {
-                    instance.dispose();
-                }
+                Disposable.tryDispose(_scopedInstances[i]);
             }
         };
 
-        // TODO: Use AsyncDisposable.dispose
         const disposeAsync = async () => {
             for (let i = _scopedInstances.length - 1; i >= 0; i--) {
-                const instance = _scopedInstances[i] as Partial<AsyncDisposable & Disposable>;
-                if (typeof instance?.disposeAsync === 'function') {
-                    await instance.disposeAsync();
-                } else if (typeof instance?.dispose === 'function') {
-                    instance.dispose();
-                }
+                await AsyncDisposable.tryDisposeAsync(_scopedInstances[i]);
             }
         };
 
-        scopeInstance = { provider, dispose, disposeAsync };
+        scopeInstance = {
+            provider,
+            [Disposable.dispose]: dispose,
+            [AsyncDisposable.disposeAsync]: disposeAsync,
+        };
         return scopeInstance;
     }
 

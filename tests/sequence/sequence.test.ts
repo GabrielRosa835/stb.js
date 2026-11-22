@@ -1,6 +1,7 @@
 import { describe, test } from "bun:test";
 import { Assert, assert, assertFalse } from "../../lib/assertions";
-import { Seq, Sequence } from "../../lib/sequence";
+import { Disposable } from "../../lib/disposing";
+import { Enumerator, Seq, Sequence } from "../../lib/sequence";
 
 const {
     all,
@@ -206,13 +207,14 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
         assert(empty.apply(min()).isEmpty);
         assert(empty.apply(max()).isEmpty);
 
-        // String as globalThis.Iterable<string> + Sequence.Iterator namespace access
+        // String as globalThis.Iterable<string> + standalone Enumerator (Iterable<T>)
         const chars = Sequence("abc").apply(toArray());
         assertDeepEquals(chars, ["a", "b", "c"]);
-        const iter = Sequence.Iterator(["x", "y"]);
+        const iter = Enumerator(["x", "y"]);
         assert(iter.moveNext());
         Assert.equals(iter.current, "x");
-        iter.dispose();
+        assertDeepEquals(Sequence(iter).apply(toArray()), ["y"]);
+        Disposable.tryDispose(iter);
         assertFalse(iter.moveNext());
     });
 });

@@ -184,8 +184,8 @@ describe("Services Module — Contract & Integrated DI Container Suite", () => {
 
         const makeStep = (name: string): StepService => ({
             name,
-            dispose: () => { teardownOrder.push(`sync:${name}`); },
-            disposeAsync: async () => { teardownOrder.push(`async:${name}`); },
+            [Disposable.dispose]: () => { teardownOrder.push(`sync:${name}`); },
+            [AsyncDisposable.disposeAsync]: async () => { teardownOrder.push(`async:${name}`); },
         });
 
         const rootProvider = ServiceCollection.create()
@@ -212,7 +212,7 @@ describe("Services Module — Contract & Integrated DI Container Suite", () => {
         const syncScope = scopeFactory.createScope();
         assert(Disposable.canDispose(syncScope));
         syncScope.provider.get(StepCType);
-        Disposable.dispose(syncScope);
+        Disposable.tryDispose(syncScope);
 
         Assert.equals(teardownOrder.join(" -> "), "sync:StepC -> sync:StepB -> sync:StepA");
 
@@ -221,7 +221,7 @@ describe("Services Module — Contract & Integrated DI Container Suite", () => {
         const asyncScope = scopeFactory.createScope();
         assert(AsyncDisposable.canDispose(asyncScope));
         asyncScope.provider.get(StepCType);
-        await AsyncDisposable.dispose(asyncScope);
+        await AsyncDisposable.tryDisposeAsync(asyncScope);
 
         Assert.equals(teardownOrder.join(" -> "), "async:StepC -> async:StepB -> async:StepA");
     });

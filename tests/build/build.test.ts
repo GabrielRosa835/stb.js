@@ -121,8 +121,8 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.isNotNull(functionalJs.CompositeException);
         Assert.isNotNull(functionalJs.Sequence);
         Assert.isNotNull(functionalJs.Seq);
-        Assert.isNotNull(functionalJs.SequenceIterator);
-        Assert.isNotNull(functionalJs.SequenceIterators);
+        Assert.isNotNull(functionalJs.Enumerator);
+        Assert.isNotNull(functionalJs.Enumerators);
         Assert.isNotNull(functionalJs.Comparer);
         Assert.isNotNull(functionalJs.EqualityComparer);
         Assert.isNotNull(functionalJs.Stb.Results);
@@ -175,7 +175,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         const { Results, CompositeException, Seq, Sequence, Stb: FunctionalStb } = await import("../../dist/functional/stb.functional.js");
         const { Template, Nest } = await import("../../dist/aspects/stb.aspects.js");
         const { LoggerFactory, LogLevel } = await import("../../dist/logging/stb.logging.js");
-        const { ServiceCollection, ServiceScopeFactory, ServiceType } = await import("../../dist/services/stb.services.js");
+        const { Disposable, ServiceCollection, ServiceScopeFactory, ServiceType } = await import("../../dist/services/stb.services.js");
         const { Validate } = await import("../../dist/validation/stb.validation.js");
 
         // Also import from the monolithic .ts bundle to verify cross-format behavioral parity
@@ -234,7 +234,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
                     record(action: string) {
                         logger.logInfo("Action executed: {Action}", { Action: action });
                     },
-                    dispose() {
+                    [Disposable.dispose]() {
                         disposedCount++;
                     },
                 };
@@ -245,7 +245,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         const scope = scopeFactory.createScope();
         const audit = scope.provider.get(AuditServiceType);
         audit.record("BundleVerified");
-        scope.dispose();
+        Disposable.tryDispose(scope);
 
         Assert.equals(capturedLogs.length, 1);
         Assert.equals(capturedLogs[0], "[INF][Audit] Action executed: BundleVerified");

@@ -1,26 +1,37 @@
 export namespace Stb {
 
     /**
-     * Internal/extensible protocol for objects that support custom format specifiers
-     * via `[Formattable.symbol](format?)` when interpolated by {@link Format} or {@link Formatter}.
+     * Extensible protocol for objects that support custom format specifiers
+     * via `[Formattable.format](format?)` when interpolated by {@link Format} or {@link Formatter}.
      */
     export interface Formattable
     {
-        [Formattable.symbol](format?: string): string | undefined;
+        [Formattable.format](format?: string): string | undefined;
     }
 
     export namespace Formattable
     {
-        export const symbol = Symbol("Formattable");
+        /** Symbol key for custom object formatting (`Symbol("Formattable.format")`). */
+        export const format = Symbol("Formattable.format");
 
         /**
-         * Checks whether a value implements the {@link Formattable} (`[Formattable.symbol]`) protocol.
+         * Type guard checking whether `value` implements {@link Formattable}.
          */
         export function canFormat(value: unknown): value is Formattable
         {
             return value !== null &&
                 typeof value === "object" &&
-                typeof (value as Record<symbol, unknown>)[Formattable.symbol] === "function";
+                typeof (value as Record<symbol, unknown>)[Formattable.format] === "function";
+        }
+
+        /**
+         * Safely invokes `[Formattable.format](formatSpec)` if `formattable` implements {@link Formattable}.
+         */
+        export function tryFormat(formattable: unknown, formatSpec?: string): string | undefined
+        {
+            return canFormat(formattable)
+                ? formattable[Formattable.format](formatSpec)
+                : undefined;
         }
     }
 
@@ -150,10 +161,10 @@ export namespace Stb {
     {
         return (value: unknown, format: string): string | undefined =>
         {
-            // Delegate to objects implementing the Formattable.symbol protocol before numeric checks
+            // Delegate to objects implementing the Formattable.format protocol before numeric checks
             if (Formattable.canFormat(value))
             {
-                return value[Formattable.symbol](format);
+                return Formattable.tryFormat(value, format);
             }
 
             if (typeof value !== "number" || !Number.isFinite(value) || format.length === 0)
@@ -219,13 +230,10 @@ export namespace Stb {
         {
             return "";
         }
-        if (Formattable.canFormat(value))
+        const formatted = Formattable.tryFormat(value);
+        if (formatted !== undefined)
         {
-            const formatted = value[Formattable.symbol]();
-            if (formatted !== undefined)
-            {
-                return formatted;
-            }
+            return formatted;
         }
         if (typeof value === "object")
         {

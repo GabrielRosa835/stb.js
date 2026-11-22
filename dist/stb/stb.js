@@ -22,47 +22,32 @@ var ServiceTypeMetadata;
 function sequence_toArray() {
   return (seq) => {
     const result = [];
-    const iterator = seq.iterate();
-    try {
-      while (iterator.moveNext()) {
-        result.push(iterator.current);
-      }
-    } finally {
-      iterator.dispose();
+    for (const item of seq) {
+      result.push(item);
     }
     return result;
   };
 }
 function sequence_any(predicate) {
   return (seq) => {
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext()) {
-        if (!predicate || predicate(iterator.current, index++)) {
-          return true;
-        }
+    for (const item of seq) {
+      if (!predicate || predicate(item, index++)) {
+        return true;
       }
-      return false;
-    } finally {
-      iterator.dispose();
     }
+    return false;
   };
 }
 function sequence_all(predicate) {
   return (seq) => {
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext()) {
-        if (!predicate(iterator.current, index++)) {
-          return false;
-        }
+    for (const item of seq) {
+      if (!predicate(item, index++)) {
+        return false;
       }
-      return true;
-    } finally {
-      iterator.dispose();
     }
+    return true;
   };
 }
 function sequence_contains(target, comparer = EqualityComparer.Default()) {
@@ -71,16 +56,11 @@ function sequence_contains(target, comparer = EqualityComparer.Default()) {
 function sequence_count(predicate) {
   return (seq) => {
     let total = 0;
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext()) {
-        if (!predicate || predicate(iterator.current, index++)) {
-          total++;
-        }
+    for (const item of seq) {
+      if (!predicate || predicate(item, index++)) {
+        total++;
       }
-    } finally {
-      iterator.dispose();
     }
     return total;
   };
@@ -90,47 +70,32 @@ function sequence_elementAt(targetIndex) {
     if (!Number.isInteger(targetIndex) || targetIndex < 0) {
       return Maybe.None();
     }
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext()) {
-        if (index === targetIndex) {
-          return Maybe.Some(iterator.current);
-        }
-        index++;
+    for (const item of seq) {
+      if (index === targetIndex) {
+        return Maybe.Some(item);
       }
-      return Maybe.None();
-    } finally {
-      iterator.dispose();
+      index++;
     }
+    return Maybe.None();
   };
 }
 function sequence_first(predicate) {
   return (seq) => {
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext()) {
-        if (!predicate || predicate(iterator.current, index++)) {
-          return Maybe.Some(iterator.current);
-        }
+    for (const item of seq) {
+      if (!predicate || predicate(item, index++)) {
+        return Maybe.Some(item);
       }
-      return Maybe.None();
-    } finally {
-      iterator.dispose();
     }
+    return Maybe.None();
   };
 }
 function sequence_forEach(action) {
   return (seq) => {
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext()) {
-        action(iterator.current, index++);
-      }
-    } finally {
-      iterator.dispose();
+    for (const item of seq) {
+      action(item, index++);
     }
   };
 }
@@ -139,131 +104,98 @@ function sequence_join(separator = ",") {
 }
 function sequence_last(predicate) {
   return (seq) => {
-    const iterator = seq.iterate();
     let index = 0;
     let result = Maybe.None();
-    try {
-      while (iterator.moveNext()) {
-        if (!predicate || predicate(iterator.current, index++)) {
-          result = Maybe.Some(iterator.current);
-        }
+    for (const item of seq) {
+      if (!predicate || predicate(item, index++)) {
+        result = Maybe.Some(item);
       }
-      return result;
-    } finally {
-      iterator.dispose();
     }
+    return result;
   };
 }
 function sequence_max(comparer = Comparer.Default()) {
   return (seq) => {
-    const iterator = seq.iterate();
-    try {
-      if (!iterator.moveNext()) {
-        return Maybe.None();
+    let hasBest = false;
+    let best = undefined;
+    for (const item of seq) {
+      if (!hasBest || comparer(item, best) > 0) {
+        best = item;
+        hasBest = true;
       }
-      let best = iterator.current;
-      while (iterator.moveNext()) {
-        if (comparer(iterator.current, best) > 0) {
-          best = iterator.current;
-        }
-      }
-      return Maybe.Some(best);
-    } finally {
-      iterator.dispose();
     }
+    return hasBest ? Maybe.Some(best) : Maybe.None();
   };
 }
 function sequence_min(comparer = Comparer.Default()) {
   return (seq) => {
-    const iterator = seq.iterate();
-    try {
-      if (!iterator.moveNext()) {
-        return Maybe.None();
+    let hasBest = false;
+    let best = undefined;
+    for (const item of seq) {
+      if (!hasBest || comparer(item, best) < 0) {
+        best = item;
+        hasBest = true;
       }
-      let best = iterator.current;
-      while (iterator.moveNext()) {
-        if (comparer(iterator.current, best) < 0) {
-          best = iterator.current;
-        }
-      }
-      return Maybe.Some(best);
-    } finally {
-      iterator.dispose();
     }
+    return hasBest ? Maybe.Some(best) : Maybe.None();
   };
 }
 function sequence_reduce(reducer, initialValue) {
   return (seq) => {
     let acc = initialValue;
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext()) {
-        acc = reducer(acc, iterator.current, index++);
-      }
-    } finally {
-      iterator.dispose();
+    for (const item of seq) {
+      acc = reducer(acc, item, index++);
     }
     return acc;
   };
 }
 function sequence_sequenceEqual(other, comparer = EqualityComparer.Default()) {
   return (seq) => {
-    const left = seq.iterate();
-    const right = SequenceIterator(other);
+    const left = seq[Symbol.iterator]();
+    const right = other[Symbol.iterator]();
     try {
       while (true) {
-        const hasLeft = left.moveNext();
-        const hasRight = right.moveNext();
-        if (hasLeft !== hasRight) {
+        const leftNext = left.next();
+        const rightNext = right.next();
+        if (leftNext.done !== rightNext.done) {
           return false;
         }
-        if (!hasLeft) {
+        if (leftNext.done) {
           return true;
         }
-        if (!comparer(left.current, right.current)) {
+        if (!comparer(leftNext.value, rightNext.value)) {
           return false;
         }
       }
     } finally {
-      left.dispose();
-      right.dispose();
+      left.return?.();
+      right.return?.();
     }
   };
 }
 function sequence_single(predicate) {
   return (seq) => {
-    const iterator = seq.iterate();
     let index = 0;
     let found = false;
     let match = undefined;
-    try {
-      while (iterator.moveNext()) {
-        if (!predicate || predicate(iterator.current, index++)) {
-          if (found) {
-            throw new Error("Sequence contains more than one matching element.");
-          }
-          found = true;
-          match = iterator.current;
+    for (const item of seq) {
+      if (!predicate || predicate(item, index++)) {
+        if (found) {
+          throw new Error("Sequence contains more than one matching element.");
         }
+        found = true;
+        match = item;
       }
-      return found ? Maybe.Some(match) : Maybe.None();
-    } finally {
-      iterator.dispose();
     }
+    return found ? Maybe.Some(match) : Maybe.None();
   };
 }
 function sequence_toMap(keySelector, valueSelector = (item) => item) {
   return (seq) => {
     const result = new Map;
-    const iterator = seq.iterate();
-    try {
-      while (iterator.moveNext()) {
-        const item = iterator.current;
-        result.set(keySelector(item), valueSelector(item));
-      }
-    } finally {
-      iterator.dispose();
+    for (const item of seq) {
+      result.set(keySelector(item), valueSelector(item));
     }
     return result;
   };
@@ -271,13 +203,8 @@ function sequence_toMap(keySelector, valueSelector = (item) => item) {
 function sequence_toSet() {
   return (seq) => {
     const result = new Set;
-    const iterator = seq.iterate();
-    try {
-      while (iterator.moveNext()) {
-        result.add(iterator.current);
-      }
-    } finally {
-      iterator.dispose();
+    for (const item of seq) {
+      result.add(item);
     }
     return result;
   };
@@ -287,118 +214,78 @@ function sequence_chunk(size) {
     throw new Error(`Chunk size must be a positive integer, received ${size}.`);
   }
   return (seq) => Sequence(function* () {
-    const iterator = seq.iterate();
     let batch = [];
-    try {
-      while (iterator.moveNext()) {
-        batch.push(iterator.current);
-        if (batch.length === size) {
-          yield batch;
-          batch = [];
-        }
-      }
-      if (batch.length > 0) {
+    for (const item of seq) {
+      batch.push(item);
+      if (batch.length === size) {
         yield batch;
+        batch = [];
       }
-    } finally {
-      iterator.dispose();
+    }
+    if (batch.length > 0) {
+      yield batch;
     }
   });
 }
 function sequence_concat(...others) {
   return (seq) => Sequence(function* () {
-    const sources = [seq, ...others];
-    for (let i = 0;i < sources.length; i++) {
-      const iterator = SequenceIterator(sources[i]);
-      try {
-        while (iterator.moveNext()) {
-          yield iterator.current;
-        }
-      } finally {
-        iterator.dispose();
-      }
+    yield* seq;
+    for (let i = 0;i < others.length; i++) {
+      yield* others[i];
     }
   });
 }
 function sequence_distinct(comparer) {
   return (seq) => Sequence(function* () {
-    const iterator = seq.iterate();
-    try {
-      if (!comparer) {
-        const seen = new Set;
-        while (iterator.moveNext()) {
-          if (!seen.has(iterator.current)) {
-            seen.add(iterator.current);
-            yield iterator.current;
-          }
-        }
-      } else {
-        const seen = [];
-        while (iterator.moveNext()) {
-          const item = iterator.current;
-          let found = false;
-          for (let i = 0;i < seen.length; i++) {
-            if (comparer(item, seen[i])) {
-              found = true;
-              break;
-            }
-          }
-          if (!found) {
-            seen.push(item);
-            yield item;
-          }
+    if (!comparer) {
+      const seen = new Set;
+      for (const item of seq) {
+        if (!seen.has(item)) {
+          seen.add(item);
+          yield item;
         }
       }
-    } finally {
-      iterator.dispose();
+    } else {
+      const seen = [];
+      for (const item of seq) {
+        let found = false;
+        for (let i = 0;i < seen.length; i++) {
+          if (comparer(item, seen[i])) {
+            found = true;
+            break;
+          }
+        }
+        if (!found) {
+          seen.push(item);
+          yield item;
+        }
+      }
     }
   });
 }
 function sequence_filter(predicate) {
   return (seq) => Sequence(function* () {
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext()) {
-        if (predicate(iterator.current, index++)) {
-          yield iterator.current;
-        }
+    for (const item of seq) {
+      if (predicate(item, index++)) {
+        yield item;
       }
-    } finally {
-      iterator.dispose();
     }
   });
 }
 function sequence_flatMap(mapper) {
   return (seq) => Sequence(function* () {
-    const outer = seq.iterate();
     let index = 0;
-    try {
-      while (outer.moveNext()) {
-        const inner = SequenceIterator(mapper(outer.current, index++));
-        try {
-          while (inner.moveNext()) {
-            yield inner.current;
-          }
-        } finally {
-          inner.dispose();
-        }
-      }
-    } finally {
-      outer.dispose();
+    for (const item of seq) {
+      yield* mapper(item, index++);
     }
   });
 }
 function sequence_map(mapper) {
   return (seq) => Sequence(function* () {
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext()) {
-        yield mapper(iterator.current, index++);
-      }
-    } finally {
-      iterator.dispose();
+    for (const item of seq) {
+      yield mapper(item, index++);
     }
   });
 }
@@ -413,15 +300,10 @@ function sequence_orderBy(comparer = Comparer.Default()) {
 }
 function sequence_peek(action) {
   return (seq) => Sequence(function* () {
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext()) {
-        action(iterator.current, index++);
-        yield iterator.current;
-      }
-    } finally {
-      iterator.dispose();
+    for (const item of seq) {
+      action(item, index++);
+      yield item;
     }
   });
 }
@@ -435,37 +317,28 @@ function sequence_reverse() {
 }
 function sequence_skip(count) {
   return (seq) => Sequence(function* () {
-    const iterator = seq.iterate();
     let remaining = count;
-    try {
-      while (remaining > 0 && iterator.moveNext()) {
+    for (const item of seq) {
+      if (remaining > 0) {
         remaining--;
+        continue;
       }
-      while (iterator.moveNext()) {
-        yield iterator.current;
-      }
-    } finally {
-      iterator.dispose();
+      yield item;
     }
   });
 }
 function sequence_skipWhile(predicate) {
   return (seq) => Sequence(function* () {
-    const iterator = seq.iterate();
     let index = 0;
     let skipping = true;
-    try {
-      while (iterator.moveNext()) {
-        if (skipping) {
-          if (predicate(iterator.current, index++)) {
-            continue;
-          }
-          skipping = false;
+    for (const item of seq) {
+      if (skipping) {
+        if (predicate(item, index++)) {
+          continue;
         }
-        yield iterator.current;
+        skipping = false;
       }
-    } finally {
-      iterator.dispose();
+      yield item;
     }
   });
 }
@@ -474,42 +347,43 @@ function sequence_take(count) {
     if (count <= 0) {
       return;
     }
-    const iterator = seq.iterate();
     let remaining = count;
-    try {
-      while (remaining > 0 && iterator.moveNext()) {
-        yield iterator.current;
-        remaining--;
+    for (const item of seq) {
+      yield item;
+      remaining--;
+      if (remaining <= 0) {
+        break;
       }
-    } finally {
-      iterator.dispose();
     }
   });
 }
 function sequence_takeWhile(predicate) {
   return (seq) => Sequence(function* () {
-    const iterator = seq.iterate();
     let index = 0;
-    try {
-      while (iterator.moveNext() && predicate(iterator.current, index++)) {
-        yield iterator.current;
+    for (const item of seq) {
+      if (!predicate(item, index++)) {
+        break;
       }
-    } finally {
-      iterator.dispose();
+      yield item;
     }
   });
 }
 function sequence_zip(other, combiner = (left, right) => [left, right]) {
   return (seq) => Sequence(function* () {
-    const leftIter = seq.iterate();
-    const rightIter = SequenceIterator(other);
+    const leftIter = seq[Symbol.iterator]();
+    const rightIter = other[Symbol.iterator]();
     try {
-      while (leftIter.moveNext() && rightIter.moveNext()) {
-        yield combiner(leftIter.current, rightIter.current);
+      while (true) {
+        const left = leftIter.next();
+        const right = rightIter.next();
+        if (left.done || right.done) {
+          break;
+        }
+        yield combiner(left.value, right.value);
       }
     } finally {
-      leftIter.dispose();
-      rightIter.dispose();
+      leftIter.return?.();
+      rightIter.return?.();
     }
   });
 }
@@ -810,31 +684,33 @@ export var Stb;
   })(EqualityComparer = Stb.EqualityComparer ||= {});
   let Disposable;
   ((Disposable) => {
+    Disposable.dispose = Symbol("Disposable.dispose");
     function canDispose(value) {
-      return typeof value === "object" && value !== null && typeof value.dispose === "function";
+      return typeof value === "object" && value !== null && typeof value[Disposable.dispose] === "function";
     }
     Disposable.canDispose = canDispose;
-    function dispose(disposable) {
+    function tryDispose(disposable) {
       if (canDispose(disposable)) {
-        disposable.dispose();
+        disposable[Disposable.dispose]();
       }
     }
-    Disposable.dispose = dispose;
+    Disposable.tryDispose = tryDispose;
   })(Disposable = Stb.Disposable ||= {});
   let AsyncDisposable;
   ((AsyncDisposable) => {
+    AsyncDisposable.disposeAsync = Symbol("AsyncDisposable.disposeAsync");
     function canDispose(value) {
-      return typeof value === "object" && value !== null && typeof value.disposeAsync === "function";
+      return typeof value === "object" && value !== null && typeof value[AsyncDisposable.disposeAsync] === "function";
     }
     AsyncDisposable.canDispose = canDispose;
-    async function dispose(disposable) {
+    async function tryDisposeAsync(disposable) {
       if (canDispose(disposable)) {
-        await disposable.disposeAsync();
+        await disposable[AsyncDisposable.disposeAsync]();
       } else if (Disposable.canDispose(disposable)) {
-        disposable.dispose();
+        Disposable.tryDispose(disposable);
       }
     }
-    AsyncDisposable.dispose = dispose;
+    AsyncDisposable.tryDisposeAsync = tryDisposeAsync;
   })(AsyncDisposable = Stb.AsyncDisposable ||= {});
   function npTransform(value, name, key) {
     const valor = value;
@@ -1327,11 +1203,15 @@ export var Stb;
   })(Serialize = Stb.Serialize ||= {});
   let Formattable;
   ((Formattable) => {
-    Formattable.symbol = Symbol("Formattable");
+    Formattable.format = Symbol("Formattable.format");
     function canFormat(value) {
-      return value !== null && typeof value === "object" && typeof value[Formattable.symbol] === "function";
+      return value !== null && typeof value === "object" && typeof value[Formattable.format] === "function";
     }
     Formattable.canFormat = canFormat;
+    function tryFormat(formattable, formatSpec) {
+      return canFormat(formattable) ? formattable[Formattable.format](formatSpec) : undefined;
+    }
+    Formattable.tryFormat = tryFormat;
   })(Formattable = Stb.Formattable ||= {});
   const FORMAT_TOKEN_REGEX = /\{\{|\}\}|\{([^}]+)\}/g;
   const NUMERIC_PLACEHOLDER_REGEX = /^\d+$/;
@@ -1399,7 +1279,7 @@ export var Stb;
   function createDefaultFormatProvider(options) {
     return (value, format) => {
       if (Formattable.canFormat(value)) {
-        return value[Formattable.symbol](format);
+        return Formattable.tryFormat(value, format);
       }
       if (typeof value !== "number" || !Number.isFinite(value) || format.length === 0) {
         return;
@@ -1451,11 +1331,9 @@ export var Stb;
     if (value === undefined) {
       return "";
     }
-    if (Formattable.canFormat(value)) {
-      const formatted = value[Formattable.symbol]();
-      if (formatted !== undefined) {
-        return formatted;
-      }
+    const formatted = Formattable.tryFormat(value);
+    if (formatted !== undefined) {
+      return formatted;
     }
     if (typeof value === "object") {
       try {
@@ -2422,13 +2300,28 @@ export var Stb;
     }
     Results.perhaps = perhaps;
   })(Results = Stb.Results ||= {});
-  let SequenceIterators;
-  ((SequenceIterators) => {
-    function ArrayIterator(array) {
+  function toNativeIterator(enumerator) {
+    return {
+      next() {
+        if (enumerator.moveNext()) {
+          return { value: enumerator.current, done: false };
+        }
+        Disposable.tryDispose(enumerator);
+        return { value: undefined, done: true };
+      },
+      return() {
+        Disposable.tryDispose(enumerator);
+        return { value: undefined, done: true };
+      }
+    };
+  }
+  let Enumerators;
+  ((Enumerators) => {
+    function ArrayEnumerator(array) {
       let index = -1;
       let disposed = false;
       let currentValue = undefined;
-      return {
+      const enumerator = {
         moveNext() {
           if (disposed) {
             return false;
@@ -2444,13 +2337,17 @@ export var Stb;
         get current() {
           return currentValue;
         },
-        dispose() {
+        [Disposable.dispose]() {
           disposed = true;
+        },
+        [Symbol.iterator]() {
+          return toNativeIterator(enumerator);
         }
       };
+      return enumerator;
     }
-    SequenceIterators.ArrayIterator = ArrayIterator;
-    function IterableIterator(iterable) {
+    Enumerators.ArrayEnumerator = ArrayEnumerator;
+    function IterableEnumerator(iterable) {
       const jsIterator = iterable[Symbol.iterator]();
       let disposed = false;
       let currentValue = undefined;
@@ -2460,7 +2357,7 @@ export var Stb;
           jsIterator.return?.();
         }
       };
-      return {
+      const enumerator = {
         moveNext() {
           if (disposed) {
             return false;
@@ -2476,60 +2373,40 @@ export var Stb;
         get current() {
           return currentValue;
         },
-        dispose
+        [Disposable.dispose]: dispose,
+        [Symbol.iterator]() {
+          return toNativeIterator(enumerator);
+        }
       };
+      return enumerator;
     }
-    SequenceIterators.IterableIterator = IterableIterator;
-  })(SequenceIterators = Stb.SequenceIterators ||= {});
-  function isSequenceIterator(value) {
-    return typeof value === "object" && value !== null && typeof value.moveNext === "function" && typeof value.dispose === "function";
+    Enumerators.IterableEnumerator = IterableEnumerator;
+  })(Enumerators = Stb.Enumerators ||= {});
+  function isEnumerator(value) {
+    return typeof value === "object" && value !== null && typeof value.moveNext === "function" && Disposable.canDispose(value);
   }
-  function isSequence(value) {
-    return typeof value === "object" && value !== null && typeof value.iterate === "function";
-  }
-  function SequenceIterator(iterable) {
-    if (isSequenceIterator(iterable)) {
+  function Enumerator(iterable) {
+    if (isEnumerator(iterable)) {
       return iterable;
     }
-    if (isSequence(iterable)) {
-      return iterable.iterate();
-    }
     if (Array.isArray(iterable)) {
-      return SequenceIterators.ArrayIterator(iterable);
+      return Enumerators.ArrayEnumerator(iterable);
     }
-    return SequenceIterators.IterableIterator(iterable);
+    return Enumerators.IterableEnumerator(iterable);
   }
-  Stb.SequenceIterator = SequenceIterator;
+  Stb.Enumerator = Enumerator;
   function Sequence(source) {
-    const iterate = () => {
-      const iterable = typeof source === "function" ? source() : source;
-      return SequenceIterator(iterable);
-    };
     const seq = {
-      iterate,
       apply: (transformer) => transformer(seq),
       [Symbol.iterator]: () => {
-        const iterator = iterate();
-        return {
-          next() {
-            if (iterator.moveNext()) {
-              return { value: iterator.current, done: false };
-            }
-            iterator.dispose();
-            return { value: undefined, done: true };
-          },
-          return() {
-            iterator.dispose();
-            return { value: undefined, done: true };
-          }
-        };
+        const iterable = typeof source === "function" ? source() : source;
+        return iterable[Symbol.iterator]();
       }
     };
     return seq;
   }
   Stb.Sequence = Sequence;
   ((Sequence) => {
-    Sequence.Iterator = SequenceIterator;
     const EMPTY = Sequence([]);
     function empty() {
       return EMPTY;
@@ -2879,7 +2756,7 @@ export var Stb;
       return bytes;
     }
     function brandBytes(bytes) {
-      Object.defineProperty(bytes, Formattable.symbol, {
+      Object.defineProperty(bytes, Formattable.format, {
         value(format) {
           if (format === undefined) {
             return Guid.toString(this, "D");
@@ -4129,23 +4006,19 @@ ${error.stack ?? error.message}` : message;
       const provider = createProviderView(null);
       const dispose = () => {
         for (let i = _scopedInstances.length - 1;i >= 0; i--) {
-          const instance = _scopedInstances[i];
-          if (typeof instance?.dispose === "function") {
-            instance.dispose();
-          }
+          Disposable.tryDispose(_scopedInstances[i]);
         }
       };
       const disposeAsync = async () => {
         for (let i = _scopedInstances.length - 1;i >= 0; i--) {
-          const instance = _scopedInstances[i];
-          if (typeof instance?.disposeAsync === "function") {
-            await instance.disposeAsync();
-          } else if (typeof instance?.dispose === "function") {
-            instance.dispose();
-          }
+          await AsyncDisposable.tryDisposeAsync(_scopedInstances[i]);
         }
       };
-      scopeInstance = { provider, dispose, disposeAsync };
+      scopeInstance = {
+        provider,
+        [Disposable.dispose]: dispose,
+        [AsyncDisposable.disposeAsync]: disposeAsync
+      };
       return scopeInstance;
     }
     return createScope(true).provider;
@@ -4349,7 +4222,7 @@ export const StringBuffer = Stb.StringBuffer;
 export const StringBuilder = Stb.StringBuilder;
 export const Exception = Stb.Exception;
 export const CompositeException = Stb.CompositeException;
-export const SequenceIterator = Stb.SequenceIterator;
+export const Enumerator = Stb.Enumerator;
 export const Sequence = Stb.Sequence;
 export const HttpClient = Stb.HttpClient;
 export const IdentityService = Stb.IdentityService;
@@ -4380,7 +4253,7 @@ export const Format = Stb.Format;
 export const Maybe = Stb.Maybe;
 export const Attempt = Stb.Attempt;
 export const Results = Stb.Results;
-export const SequenceIterators = Stb.SequenceIterators;
+export const Enumerators = Stb.Enumerators;
 export const Seq = Stb.Seq;
 export const Nest = Stb.Nest;
 export const Schema = Stb.Schema;

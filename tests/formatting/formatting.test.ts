@@ -163,7 +163,7 @@ describe("Formatting Module — Contract & Integrated Pipeline Suite", () => {
         );
     });
 
-    test("Formattable.symbol protocol integrates Guid .NET format specifiers across indexed, positional, and named modes", () => {
+    test("Formattable.format protocol integrates Guid .NET format specifiers across indexed, positional, and named modes", () => {
         const guid = Guid.parse("a1b2c3d4-e5f6-4789-abcd-0123456789ef").unwrap();
 
         Assert.equals(Format.text("{0}", guid), "a1b2c3d4-e5f6-4789-abcd-0123456789ef");

@@ -54,46 +54,77 @@ namespace ServiceTypeMetadata
 
 export namespace Stb {
 
-    // TODO: Exchange for interface + symbol
-
-    export type Disposable = { dispose: () => void; };
+    /**
+     * Contract for objects that release synchronous resources via `[Disposable.dispose]()`.
+     */
+    export interface Disposable
+    {
+        [Disposable.dispose](): void;
+    }
 
     export namespace Disposable
     {
+        /** Symbol key for synchronous resource disposal (`Symbol("Disposable.dispose")`). */
+        export const dispose = Symbol("Disposable.dispose");
+
+        /**
+         * Type guard checking whether `value` implements {@link Disposable}.
+         */
         export function canDispose(value: unknown): value is Disposable
         {
-            return typeof value === "object" && value !== null && typeof (value as Disposable).dispose === "function";
+            return typeof value === "object" &&
+                value !== null &&
+                typeof (value as Record<symbol, unknown>)[Disposable.dispose] === "function";
         }
 
-        export function dispose(disposable: unknown): void
+        /**
+         * Safely invokes `[Disposable.dispose]()` if `disposable` implements {@link Disposable}.
+         */
+        export function tryDispose(disposable: unknown): void
         {
             if (canDispose(disposable))
             {
-                disposable.dispose();
+                disposable[Disposable.dispose]();
             }
         }
     }
 
-    // TODO: Exchange for interface + symbol
-
-    export type AsyncDisposable = { disposeAsync: () => Promise<void>; };
+    /**
+     * Contract for objects that release asynchronous resources via `[AsyncDisposable.disposeAsync]()`.
+     */
+    export interface AsyncDisposable
+    {
+        [AsyncDisposable.disposeAsync](): Promise<void>;
+    }
 
     export namespace AsyncDisposable
     {
+        /** Symbol key for asynchronous resource disposal (`Symbol("AsyncDisposable.disposeAsync")`). */
+        export const disposeAsync = Symbol("AsyncDisposable.disposeAsync");
+
+        /**
+         * Type guard checking whether `value` implements {@link AsyncDisposable}.
+         */
         export function canDispose(value: unknown): value is AsyncDisposable
         {
-            return typeof value === "object" && value !== null && typeof (value as AsyncDisposable).disposeAsync === "function";
+            return typeof value === "object" &&
+                value !== null &&
+                typeof (value as Record<symbol, unknown>)[AsyncDisposable.disposeAsync] === "function";
         }
 
-        export async function dispose(disposable: unknown): Promise<void>
+        /**
+         * Safely invokes `[AsyncDisposable.disposeAsync]()` if `disposable` implements {@link AsyncDisposable},
+         * falling back to {@link Disposable.tryDispose} for synchronous disposables.
+         */
+        export async function tryDisposeAsync(disposable: unknown): Promise<void>
         {
             if (canDispose(disposable))
             {
-                await disposable.disposeAsync();
+                await disposable[AsyncDisposable.disposeAsync]();
             }
             else if (Disposable.canDispose(disposable))
             {
-                disposable.dispose();
+                Disposable.tryDispose(disposable);
             }
         }
     }
@@ -918,29 +949,23 @@ export namespace Stb {
 
             const provider = createProviderView(null);
 
-            // TODO: Use Disposable.dispose
             const dispose = () => {
                 for (let i = _scopedInstances.length - 1; i >= 0; i--) {
-                    const instance = _scopedInstances[i] as Partial<Disposable>;
-                    if (typeof instance?.dispose === 'function') {
-                        instance.dispose();
-                    }
+                    Disposable.tryDispose(_scopedInstances[i]);
                 }
             };
 
-            // TODO: Use AsyncDisposable.dispose
             const disposeAsync = async () => {
                 for (let i = _scopedInstances.length - 1; i >= 0; i--) {
-                    const instance = _scopedInstances[i] as Partial<AsyncDisposable & Disposable>;
-                    if (typeof instance?.disposeAsync === 'function') {
-                        await instance.disposeAsync();
-                    } else if (typeof instance?.dispose === 'function') {
-                        instance.dispose();
-                    }
+                    await AsyncDisposable.tryDisposeAsync(_scopedInstances[i]);
                 }
             };
 
-            scopeInstance = { provider, dispose, disposeAsync };
+            scopeInstance = {
+                provider,
+                [Disposable.dispose]: dispose,
+                [AsyncDisposable.disposeAsync]: disposeAsync,
+            };
             return scopeInstance;
         }
 

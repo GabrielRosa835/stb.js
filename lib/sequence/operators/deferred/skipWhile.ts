@@ -5,28 +5,19 @@ export function sequence_skipWhile<T>(predicate: (value: T, index: number) => bo
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
         let index = 0;
         let skipping = true;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (skipping)
             {
-                if (skipping)
+                if (predicate(item, index++))
                 {
-                    if (predicate(iterator.current, index++))
-                    {
-                        continue;
-                    }
-                    skipping = false;
+                    continue;
                 }
-                yield iterator.current;
+                skipping = false;
             }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            yield item;
         }
     });
 }

@@ -6,23 +6,14 @@ export function sequence_first<T>(predicate?: (value: T, index: number) => boole
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate || predicate(item, index++))
             {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    return Maybe.Some(iterator.current);
-                }
+                return Maybe.Some(item);
             }
-            return Maybe.None<T>();
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return Maybe.None<T>();
     };
 }

@@ -6,24 +6,15 @@ export function sequence_last<T>(predicate?: (value: T, index: number) => boolea
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
         let result = Maybe.None<T>();
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate || predicate(item, index++))
             {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    result = Maybe.Some(iterator.current);
-                }
+                result = Maybe.Some(item);
             }
-            return result;
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return result;
     };
 }

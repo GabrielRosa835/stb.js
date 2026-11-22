@@ -5,19 +5,10 @@ export function sequence_map<T, U>(mapper: (value: T, index: number) => U): Sequ
 {
     return (seq) => Sequence<U>(function* ()
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                yield mapper(iterator.current, index++);
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            yield mapper(item, index++);
         }
     });
 }

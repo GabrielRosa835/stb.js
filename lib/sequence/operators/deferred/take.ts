@@ -9,20 +9,15 @@ export function sequence_take<T>(count: number): SequenceTransformer<T, Sequence
         {
             return;
         }
-        const iterator = seq.iterate();
         let remaining = count;
-        try
+        for (const item of seq)
         {
-            while (remaining > 0 && iterator.moveNext())
+            yield item;
+            remaining--;
+            if (remaining <= 0)
             {
-                yield iterator.current;
-                remaining--;
+                break;
             }
-        }
-
-        finally
-        {
-            iterator.dispose();
         }
     });
 }

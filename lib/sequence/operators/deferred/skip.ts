@@ -5,23 +5,15 @@ export function sequence_skip<T>(count: number): SequenceTransformer<T, Sequence
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
         let remaining = count;
-        try
+        for (const item of seq)
         {
-            while (remaining > 0 && iterator.moveNext())
+            if (remaining > 0)
             {
                 remaining--;
+                continue;
             }
-            while (iterator.moveNext())
-            {
-                yield iterator.current;
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            yield item;
         }
     });
 }

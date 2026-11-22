@@ -94,10 +94,10 @@ function createDefaultFormatProvider(options?: FormatOptions): FormatProvider
 {
     return (value: unknown, format: string): string | undefined =>
     {
-        // Delegate to objects implementing the Formattable.symbol protocol before numeric checks
+        // Delegate to objects implementing the Formattable.format protocol before numeric checks
         if (Formattable.canFormat(value))
         {
-            return value[Formattable.symbol](format);
+            return Formattable.tryFormat(value, format);
         }
 
         if (typeof value !== "number" || !Number.isFinite(value) || format.length === 0)
@@ -163,13 +163,10 @@ function defaultStringify(value: unknown): string
     {
         return "";
     }
-    if (Formattable.canFormat(value))
+    const formatted = Formattable.tryFormat(value);
+    if (formatted !== undefined)
     {
-        const formatted = value[Formattable.symbol]();
-        if (formatted !== undefined)
-        {
-            return formatted;
-        }
+        return formatted;
     }
     if (typeof value === "object")
     {

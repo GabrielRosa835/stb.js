@@ -1,6 +1,6 @@
 # Architecture Overview
 
-**Last Updated**: 22/11/2026 15:16
+**Last Updated**: 22/11/2026 17:48
 **Related Docs**: [`DEC_001`](../decisions/DEC_001-core-design-principles-and-philosophy.md), [`DEC_002`](../decisions/DEC_002-single-file-zero-dependency-distribution.md), [`DEC_003`](../decisions/DEC_003-contract-driven-integrated-testing-strategy.md), [`SRQ_001`](../requisites/system/SRQ_001-pure-js-ts-zero-external-dependencies.md), [`SRQ_002`](../requisites/system/SRQ_002-composable-functional-module-design.md), [`URQ_001`](../requisites/user/URQ_001-single-file-drop-in-consumption.md), [`URQ_002`](../requisites/user/URQ_002-per-submodule-standalone-bundles.md), [`PEN_001`](../pending/resolved/PEN_001-submodule-bundling-and-shared-dependencies.md)
 
 ---
@@ -34,7 +34,7 @@ Source code lives under `lib/`, organized by domain submodule and re-exported th
 ### Lightweight & Foundational Submodules
 These modules provide foundational types, primitives, and focused helpers that higher-level modules or consumers can build upon:
 - **`common/`**: Foundational cross-cutting contracts and branded primitives (`NonEmptyArray`, byte-backed `Guid` with `.NET` `N`/`D`/`B`/`P`/`X` formats, `Timestamp`).
-- **`disposing/`**: Deterministic resource cleanup contracts and helpers (`Disposable`, `AsyncDisposable`, `Disposal`).
+- **`disposing/`**: Symbol-based deterministic resource cleanup contracts and helpers (`Disposable.dispose`, `Disposable.tryDispose`, `AsyncDisposable.disposeAsync`, `AsyncDisposable.tryDisposeAsync`).
 - **`enum/`**: Type-safe enumeration utilities (`Enum`).
 - **`time/`**: Time and duration abstractions (`Time`).
 - **`toggle/`**: Boolean feature/state toggle utilities (`Toggle`).

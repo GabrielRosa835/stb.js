@@ -5,23 +5,14 @@ export function sequence_any<T>(predicate?: (value: T, index: number) => boolean
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate || predicate(item, index++))
             {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    return true;
-                }
+                return true;
             }
-            return false;
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return false;
     };
 }

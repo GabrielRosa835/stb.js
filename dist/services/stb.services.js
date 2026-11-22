@@ -23,31 +23,33 @@ export var Stb;
 ((Stb) => {
   let Disposable;
   ((Disposable) => {
+    Disposable.dispose = Symbol("Disposable.dispose");
     function canDispose(value) {
-      return typeof value === "object" && value !== null && typeof value.dispose === "function";
+      return typeof value === "object" && value !== null && typeof value[Disposable.dispose] === "function";
     }
     Disposable.canDispose = canDispose;
-    function dispose(disposable) {
+    function tryDispose(disposable) {
       if (canDispose(disposable)) {
-        disposable.dispose();
+        disposable[Disposable.dispose]();
       }
     }
-    Disposable.dispose = dispose;
+    Disposable.tryDispose = tryDispose;
   })(Disposable = Stb.Disposable ||= {});
   let AsyncDisposable;
   ((AsyncDisposable) => {
+    AsyncDisposable.disposeAsync = Symbol("AsyncDisposable.disposeAsync");
     function canDispose(value) {
-      return typeof value === "object" && value !== null && typeof value.disposeAsync === "function";
+      return typeof value === "object" && value !== null && typeof value[AsyncDisposable.disposeAsync] === "function";
     }
     AsyncDisposable.canDispose = canDispose;
-    async function dispose(disposable) {
+    async function tryDisposeAsync(disposable) {
       if (canDispose(disposable)) {
-        await disposable.disposeAsync();
+        await disposable[AsyncDisposable.disposeAsync]();
       } else if (Disposable.canDispose(disposable)) {
-        disposable.dispose();
+        Disposable.tryDispose(disposable);
       }
     }
-    AsyncDisposable.dispose = dispose;
+    AsyncDisposable.tryDisposeAsync = tryDisposeAsync;
   })(AsyncDisposable = Stb.AsyncDisposable ||= {});
   function ServiceType(optionsOrName) {
     const options = typeof optionsOrName === "string" ? { name: optionsOrName } : optionsOrName;
@@ -318,23 +320,19 @@ export var Stb;
       const provider = createProviderView(null);
       const dispose = () => {
         for (let i = _scopedInstances.length - 1;i >= 0; i--) {
-          const instance = _scopedInstances[i];
-          if (typeof instance?.dispose === "function") {
-            instance.dispose();
-          }
+          Disposable.tryDispose(_scopedInstances[i]);
         }
       };
       const disposeAsync = async () => {
         for (let i = _scopedInstances.length - 1;i >= 0; i--) {
-          const instance = _scopedInstances[i];
-          if (typeof instance?.disposeAsync === "function") {
-            await instance.disposeAsync();
-          } else if (typeof instance?.dispose === "function") {
-            instance.dispose();
-          }
+          await AsyncDisposable.tryDisposeAsync(_scopedInstances[i]);
         }
       };
-      scopeInstance = { provider, dispose, disposeAsync };
+      scopeInstance = {
+        provider,
+        [Disposable.dispose]: dispose,
+        [AsyncDisposable.disposeAsync]: disposeAsync
+      };
       return scopeInstance;
     }
     return createScope(true).provider;

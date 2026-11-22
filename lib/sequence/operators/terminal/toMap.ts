@@ -9,19 +9,9 @@ export function sequence_toMap<T, K, V = T>(
     return (seq) =>
     {
         const result = new Map<K, V>();
-        const iterator = seq.iterate();
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                const item = iterator.current;
-                result.set(keySelector(item), valueSelector(item));
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            result.set(keySelector(item), valueSelector(item));
         }
         return result;
     };

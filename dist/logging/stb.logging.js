@@ -1,10 +1,14 @@
 var Formattable;
 ((Formattable) => {
-  Formattable.symbol = Symbol("Formattable");
+  Formattable.format = Symbol("Formattable.format");
   function canFormat(value) {
-    return value !== null && typeof value === "object" && typeof value[Formattable.symbol] === "function";
+    return value !== null && typeof value === "object" && typeof value[Formattable.format] === "function";
   }
   Formattable.canFormat = canFormat;
+  function tryFormat(formattable, formatSpec) {
+    return canFormat(formattable) ? formattable[Formattable.format](formatSpec) : undefined;
+  }
+  Formattable.tryFormat = tryFormat;
 })(Formattable ||= {});
 const FORMAT_TOKEN_REGEX = /\{\{|\}\}|\{([^}]+)\}/g;
 const NUMERIC_PLACEHOLDER_REGEX = /^\d+$/;
@@ -72,7 +76,7 @@ function formatCurrency(value, precision, locale, currency = "USD") {
 function createDefaultFormatProvider(options) {
   return (value, format) => {
     if (Formattable.canFormat(value)) {
-      return value[Formattable.symbol](format);
+      return Formattable.tryFormat(value, format);
     }
     if (typeof value !== "number" || !Number.isFinite(value) || format.length === 0) {
       return;
@@ -124,11 +128,9 @@ function defaultStringify(value) {
   if (value === undefined) {
     return "";
   }
-  if (Formattable.canFormat(value)) {
-    const formatted = value[Formattable.symbol]();
-    if (formatted !== undefined) {
-      return formatted;
-    }
+  const formatted = Formattable.tryFormat(value);
+  if (formatted !== undefined) {
+    return formatted;
   }
   if (typeof value === "object") {
     try {

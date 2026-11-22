@@ -6,22 +6,13 @@ export function sequence_count<T>(predicate?: (value: T, index: number) => boole
     return (seq) =>
     {
         let total = 0;
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate || predicate(item, index++))
             {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    total++;
-                }
+                total++;
             }
-        }
-
-        finally
-        {
-            iterator.dispose();
         }
         return total;
     };

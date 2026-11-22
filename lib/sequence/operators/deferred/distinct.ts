@@ -6,49 +6,39 @@ export function sequence_distinct<T>(comparer?: EqualityComparer<T>): SequenceTr
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
-        try
+        if (!comparer)
         {
-            if (!comparer)
+            const seen = new Set<T>();
+            for (const item of seq)
             {
-                const seen = new Set<T>();
-                while (iterator.moveNext())
+                if (!seen.has(item))
                 {
-                    if (!seen.has(iterator.current))
-                    {
-                        seen.add(iterator.current);
-                        yield iterator.current;
-                    }
-                }
-            }
-
-            else
-            {
-                const seen: T[] = [];
-                while (iterator.moveNext())
-                {
-                    const item = iterator.current;
-                    let found = false;
-                    for (let i = 0; i < seen.length; i++)
-                    {
-                        if (comparer(item, seen[i]!))
-                        {
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found)
-                    {
-                        seen.push(item);
-                        yield item;
-                    }
+                    seen.add(item);
+                    yield item;
                 }
             }
         }
 
-        finally
+        else
         {
-            iterator.dispose();
+            const seen: T[] = [];
+            for (const item of seq)
+            {
+                let found = false;
+                for (let i = 0; i < seen.length; i++)
+                {
+                    if (comparer(item, seen[i]!))
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    seen.push(item);
+                    yield item;
+                }
+            }
         }
     });
 }

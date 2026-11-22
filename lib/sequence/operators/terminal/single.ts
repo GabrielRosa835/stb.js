@@ -9,30 +9,21 @@ export function sequence_single<T>(predicate?: (value: T, index: number) => bool
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
         let index = 0;
         let found = false;
         let match = undefined as T;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
+            if (!predicate || predicate(item, index++))
             {
-                if (!predicate || predicate(iterator.current, index++))
+                if (found)
                 {
-                    if (found)
-                    {
-                        throw new Error("Sequence contains more than one matching element.");
-                    }
-                    found = true;
-                    match = iterator.current;
+                    throw new Error("Sequence contains more than one matching element.");
                 }
+                found = true;
+                match = item;
             }
-            return found ? Maybe.Some(match) : Maybe.None<T>();
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return found ? Maybe.Some(match) : Maybe.None<T>();
     };
 }

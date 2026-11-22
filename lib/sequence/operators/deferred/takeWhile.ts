@@ -5,19 +5,14 @@ export function sequence_takeWhile<T>(predicate: (value: T, index: number) => bo
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext() && predicate(iterator.current, index++))
+            if (!predicate(item, index++))
             {
-                yield iterator.current;
+                break;
             }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            yield item;
         }
     });
 }

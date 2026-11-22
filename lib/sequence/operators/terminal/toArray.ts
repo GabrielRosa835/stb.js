@@ -6,18 +6,9 @@ export function sequence_toArray<T>(): SequenceTransformer<T, T[]>
     return (seq) =>
     {
         const result: T[] = [];
-        const iterator = seq.iterate();
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                result.push(iterator.current);
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            result.push(item);
         }
         return result;
     };

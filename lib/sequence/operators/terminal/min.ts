@@ -7,27 +7,16 @@ export function sequence_min<T>(comparer: Comparer<T> = Comparer.Default<T>()): 
 {
     return (seq) =>
     {
-        const iterator = seq.iterate();
-        try
+        let hasBest = false;
+        let best = undefined as T;
+        for (const item of seq)
         {
-            if (!iterator.moveNext())
+            if (!hasBest || comparer(item, best) < 0)
             {
-                return Maybe.None<T>();
+                best = item;
+                hasBest = true;
             }
-            let best = iterator.current;
-            while (iterator.moveNext())
-            {
-                if (comparer(iterator.current, best) < 0)
-                {
-                    best = iterator.current;
-                }
-            }
-            return Maybe.Some(best);
         }
-
-        finally
-        {
-            iterator.dispose();
-        }
+        return hasBest ? Maybe.Some(best) : Maybe.None<T>();
     };
 }

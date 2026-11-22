@@ -9,19 +9,10 @@ export function sequence_reduce<T, Acc>(
     return (seq) =>
     {
         let acc = initialValue;
-        const iterator = seq.iterate();
         let index = 0;
-        try
+        for (const item of seq)
         {
-            while (iterator.moveNext())
-            {
-                acc = reducer(acc, iterator.current, index++);
-            }
-        }
-
-        finally
-        {
-            iterator.dispose();
+            acc = reducer(acc, item, index++);
         }
         return acc;
     };
