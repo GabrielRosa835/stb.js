@@ -1,4 +1,4 @@
-import { EqualityComparer } from "../common/EqualityComparer";
+import { EqualityComparer } from "../comparisons/EqualityComparer";
 import { assert } from "./asserts";
 import { Check } from "./Check";
 

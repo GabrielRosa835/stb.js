@@ -1,4 +1,4 @@
-import { EqualityComparer } from "../common/EqualityComparer";
+import { EqualityComparer } from "../comparisons/EqualityComparer";
 
 /**
  * A framework-agnostic namespace containing pure boolean validation functions.

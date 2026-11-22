@@ -1,4 +1,4 @@
-import { EqualityComparer } from "../../../common/EqualityComparer";
+import { EqualityComparer } from "../../../comparisons/EqualityComparer";
 import { SequenceIterable, SequenceIterator } from "../../Iterator";
 import type { SequenceTransformer } from "../../Sequence";
 

@@ -1,4 +1,4 @@
-import { EqualityComparer } from '../common/EqualityComparer';
+import { EqualityComparer } from '../comparisons/EqualityComparer';
 
 /**
  * A type that cannot have inner fields and are compared by value

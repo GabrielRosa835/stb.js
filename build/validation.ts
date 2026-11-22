@@ -3,7 +3,7 @@ import { Bundler, type BundleDefinition, type BundleResult } from "./Bundler";
 export const validationBundle: BundleDefinition = {
     name: "stb.validation",
     dependencies: [
-        "lib/common/EqualityComparer.ts",
+        "lib/comparisons/EqualityComparer.ts",
         "lib/validation/Validators/all.ts",
         "lib/validation/Validators/email.ts",
         "lib/validation/Validators/field.ts",

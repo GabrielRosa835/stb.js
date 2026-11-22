@@ -1,4 +1,4 @@
-import { Comparer } from "../../../common/Comparer";
+import { Comparer } from "../../../comparisons/Comparer";
 import { Sequence, type SequenceTransformer } from "../../Sequence";
 import { sequence_toArray } from "../terminal/toArray";
 

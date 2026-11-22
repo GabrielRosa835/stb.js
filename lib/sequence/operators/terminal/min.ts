@@ -1,4 +1,4 @@
-import { Comparer } from "../../../common/Comparer";
+import { Comparer } from "../../../comparisons/Comparer";
 import { Maybe } from "../../../results/Maybe";
 import type { SequenceTransformer } from "../../Sequence";
 

@@ -1,4 +1,4 @@
-import { EqualityComparer } from "../../../common/EqualityComparer";
+import { EqualityComparer } from "../../../comparisons/EqualityComparer";
 import type { SequenceTransformer } from "../../Sequence";
 import { sequence_any } from "./any";
 

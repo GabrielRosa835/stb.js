@@ -1,6 +1,7 @@
 export * from "./aspects";
 export * from "./assertions";
 export * from "./common";
+export * from "./comparisons";
 export * from "./disposing";
 export * from "./enum";
 export * from "./formatting";

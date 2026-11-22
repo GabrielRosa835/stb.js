@@ -1,4 +1,4 @@
-import type { EqualityComparer } from "../../../common/EqualityComparer";
+import type { EqualityComparer } from "../../../comparisons/EqualityComparer";
 import { Sequence, type SequenceTransformer } from "../../Sequence";
 
 /** Yields distinct elements from a sequence using an optional {@link EqualityComparer}. */

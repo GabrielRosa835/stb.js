@@ -1,5 +1,5 @@
 import { Validation } from "../Validation";
-import { EqualityComparer } from "../../common/EqualityComparer";
+import { EqualityComparer } from "../../comparisons/EqualityComparer";
 
 export const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
 
