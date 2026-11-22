@@ -1,8 +1,8 @@
 import type { EqualityComparer } from "../../../common/EqualityComparer";
-import { Transformer, Sequence } from "../Sequence";
+import { Sequence, type SequenceTransformer } from "../../Sequence";
 
 /** Yields distinct elements from a sequence using an optional {@link EqualityComparer}. */
-export function distinct<T>(comparer?: EqualityComparer<T>): Transformer<T, Sequence<T>>
+export function sequence_distinct<T>(comparer?: EqualityComparer<T>): SequenceTransformer<T, Sequence<T>>
 {
     return (seq) => Sequence<T>(function* ()
     {

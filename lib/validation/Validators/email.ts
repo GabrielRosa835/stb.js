@@ -3,7 +3,7 @@ import { Validation } from "../Validation";
 const EMAIL_REGEX = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/i;
 export const EMAIL_VALIDATION_ERROR_CODE = "VALIDATION_EMAIL";
 
-export function email(): Validation<string> {
+export function validation_email(): Validation<string> {
     return (entry, entryContext) => {
 
         const ctx = entryContext ?? Validation;

@@ -5,7 +5,7 @@ const IPV6_REGEX = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(([0-9a-fA-F]{1,4}:
 
 export const IP_ADDRESS_VALIDATION_ERROR_CODE = "VALIDATION_IP_ADDRESS"
 
-export function ipAddress(): Validation<string> {
+export function validation_ipAddress(): Validation<string> {
     return (entry, entryContext) => {
 
         const ctx = entryContext ?? Validation;

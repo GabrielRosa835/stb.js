@@ -1,2 +1,4 @@
 export { SequenceIterator, type SequenceIterable } from "./Iterator";
-export { Sequence } from "./Sequence";
+export { SequenceIterators } from "./SequenceIterators";
+export { Sequence, type SequenceTransformer } from "./Sequence";
+export { Seq } from "./operators/Seq";

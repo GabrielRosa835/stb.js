@@ -1,11 +1,12 @@
-import { Transformer, Sequence, toArray } from "../Sequence";
+import { Sequence, type SequenceTransformer } from "../../Sequence";
+import { sequence_toArray } from "../terminal/toArray";
 
 /** Lazily buffers and reverses the order of elements on iteration. */
-export function reverse<T>(): Transformer<T, Sequence<T>>
+export function sequence_reverse<T>(): SequenceTransformer<T, Sequence<T>>
 {
     return (seq) => Sequence<T>(function* ()
     {
-        const items = seq.apply(toArray<T>());
+        const items = seq.apply(sequence_toArray<T>());
         for (let i = items.length - 1; i >= 0; i--)
         {
             yield items[i]!;

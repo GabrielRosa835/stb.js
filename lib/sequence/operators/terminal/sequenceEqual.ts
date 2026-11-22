@@ -1,12 +1,12 @@
-import type { EqualityComparer } from "../../../common/EqualityComparer";
+import { EqualityComparer } from "../../../common/EqualityComparer";
 import { SequenceIterable, SequenceIterator } from "../../Iterator";
-import { defaultEquals, Transformer } from "../Sequence";
+import type { SequenceTransformer } from "../../Sequence";
 
 /** Determines whether two sequences have identical length and equal elements in order. */
-export function sequenceEqual<T>(
+export function sequence_sequenceEqual<T>(
     other: SequenceIterable<T>,
-    comparer: EqualityComparer<T> = defaultEquals
-): Transformer<T, boolean>
+    comparer: EqualityComparer<T> = EqualityComparer.Default<T>()
+): SequenceTransformer<T, boolean>
 {
     return (seq) =>
     {

@@ -1,7 +1,7 @@
-import { Transformer, Sequence } from "../Sequence";
+import { Sequence, type SequenceTransformer } from "../../Sequence";
 
 /** Bypasses up to `count` elements at the start of a sequence and yields the remaining elements. */
-export function skip<T>(count: number): Transformer<T, Sequence<T>>
+export function sequence_skip<T>(count: number): SequenceTransformer<T, Sequence<T>>
 {
     return (seq) => Sequence<T>(function* ()
     {

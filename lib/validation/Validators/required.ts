@@ -2,7 +2,7 @@ import { Validation } from "../Validation";
 
 export const REQUIRED_VALIDATION_ERROR_CODE = "VALIDATION_REQUIRED";
 
-export const required = <T>(): Validation<T> => (entry, entryContext) => {
+export const validation_required = <T>(): Validation<T> => (entry, entryContext) => {
 
     const ctx = entryContext ?? Validation;
 

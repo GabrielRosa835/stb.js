@@ -1,5 +1,4 @@
 import { SequenceIterable, SequenceIterator } from "./Iterator";
-import { SequenceIterators } from "./SequenceIterators";
 
 /**
  * A composable operator that transforms a {@link Sequence} into a new {@link Sequence}
@@ -13,20 +12,6 @@ export type SequenceTransformer<T, U> = (sequence: Sequence<T>) => U;
 export type Sequence<T = unknown> = {
     iterate: () => SequenceIterator<T>;
     apply: <U>(transformer: SequenceTransformer<T, U>) => U;
-    // Pipe didn't turn out in a ergonomic way, we should remove it
-    // Maybe turn it into a single transformer instead?
-    pipe: {
-        (): Sequence<T>;
-        <A>(t1: SequenceTransformer<T, A>): A;
-        <A, B>(t1: SequenceTransformer<T, A>, t2: SequenceTransformer<A, B>): B;
-        <A, B, C>(t1: SequenceTransformer<T, A>, t2: SequenceTransformer<A, B>, t3: SequenceTransformer<B, C>): C;
-        <A, B, C, D>(t1: SequenceTransformer<T, A>, t2: SequenceTransformer<A, B>, t3: SequenceTransformer<B, C>, t4: SequenceTransformer<C, D>): D;
-        <A, B, C, D, E>(t1: SequenceTransformer<T, A>, t2: SequenceTransformer<A, B>, t3: SequenceTransformer<B, C>, t4: SequenceTransformer<C, D>, t5: SequenceTransformer<D, E>): E;
-        <A, B, C, D, E, F>(t1: SequenceTransformer<T, A>, t2: SequenceTransformer<A, B>, t3: SequenceTransformer<B, C>, t4: SequenceTransformer<C, D>, t5: SequenceTransformer<D, E>, t6: SequenceTransformer<E, F>): F;
-        <A, B, C, D, E, F, G>(t1: SequenceTransformer<T, A>, t2: SequenceTransformer<A, B>, t3: SequenceTransformer<B, C>, t4: SequenceTransformer<C, D>, t5: SequenceTransformer<D, E>, t6: SequenceTransformer<E, F>, t7: SequenceTransformer<F, G>): G;
-        <A, B, C, D, E, F, G, H>(t1: SequenceTransformer<T, A>, t2: SequenceTransformer<A, B>, t3: SequenceTransformer<B, C>, t4: SequenceTransformer<C, D>, t5: SequenceTransformer<D, E>, t6: SequenceTransformer<E, F>, t7: SequenceTransformer<F, G>, t8: SequenceTransformer<G, H>): H;
-        (...transformers: SequenceTransformer<any, any>[]): unknown;
-    };
     [Symbol.iterator]: () => globalThis.Iterator<T>;
 };
 
@@ -43,16 +28,7 @@ export function Sequence<T = unknown>(source: SequenceIterable<T> | (() => Seque
 
     const seq: Sequence<T> = {
         iterate,
-        apply: <U>(transformer: SequenceTransformer<T, U>): U => transformer(seq),    
-        pipe: ((...transformers: SequenceTransformer<any, any>[]): unknown =>
-        {
-            let current: unknown = seq;
-            for (let i = 0; i < transformers.length; i++)
-            {
-                current = transformers[i]!(current);
-            }
-            return current;
-        }) as Sequence<T>["pipe"],
+        apply: <U>(transformer: SequenceTransformer<T, U>): U => transformer(seq),
         [Symbol.iterator]: (): globalThis.Iterator<T> =>
         {
             const iterator = iterate();

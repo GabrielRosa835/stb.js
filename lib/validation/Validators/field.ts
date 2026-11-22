@@ -1,6 +1,6 @@
 import { Validation } from "../Validation";
 
-export function field<T extends object, K extends keyof T>(field: K, validator: Validation<T[K]>): Validation<T> {
+export function validation_field<T extends object, K extends keyof T>(field: K, validator: Validation<T[K]>): Validation<T> {
     return (entry, entryContext) => {
 
         const ctx = entryContext ?? Validation;

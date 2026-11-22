@@ -1,6 +1,6 @@
 import { Validation } from "../Validation";
 
-export function select<T, V>(
+export function validation_select<T, V>(
     accessor: (entry: T) => V, 
     validator: Validation<V>,
     /** Optional pathing as the 'property' identifier */

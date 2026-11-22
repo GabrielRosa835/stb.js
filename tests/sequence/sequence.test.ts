@@ -1,6 +1,6 @@
 import { describe, test } from "bun:test";
 import { Assert, assert, assertFalse } from "../../lib/assertions";
-import { Sequence } from "../../lib/sequence";
+import { Seq, Sequence } from "../../lib/sequence";
 
 const {
     all,
@@ -34,7 +34,7 @@ const {
     toMap,
     toSet,
     zip,
-} = Sequence;
+} = Seq;
 
 describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
 
@@ -42,16 +42,14 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
         Assert.equals(JSON.stringify(actual), JSON.stringify(expected));
     };
 
-    test("Deferred execution, single-pass evaluation, and re-iterability via .apply() and .pipe()", () => {
+    test("Deferred execution, single-pass evaluation, and re-iterability via chained .apply()", () => {
         const trace: string[] = [];
 
         const pipeline = Sequence(["1,2", "", "3,4,5"])
-            .pipe(
-                flatMap((text) => text.split(",")),
-                filter((text) => text !== ""),
-                map((text) => Number(text)),
-                peek((n) => trace.push(`seen:${n}`))
-            );
+            .apply(flatMap((text) => text.split(",")))
+            .apply(filter((text) => text !== ""))
+            .apply(map((text) => Number(text)))
+            .apply(peek((n) => trace.push(`seen:${n}`)));
 
         // Zero work performed before a terminal operator or iteration
         Assert.equals(trace.length, 0);
@@ -68,15 +66,14 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
 
     test("Unbounded Sequence.generate, Sequence.repeat, and Sequence.range with short-circuiting and disposal", () => {
         // 1. Sequence.generate capped with take()
-        const powers = Sequence.generate(1, (n) => n * 2).pipe(
-            take(5),
-            toArray()
-        );
+        const powers = Sequence.generate(1, (n) => n * 2)
+            .apply(take(5))
+            .apply(toArray());
         assertDeepEquals(powers, [1, 2, 4, 8, 16]);
 
         // 2. Sequence.repeat (infinite vs finite)
         assertDeepEquals(Sequence.repeat("x", 3).apply(toArray()), ["x", "x", "x"]);
-        assertDeepEquals(Sequence.repeat("y").pipe(take(2), toArray()), ["y", "y"]);
+        assertDeepEquals(Sequence.repeat("y").apply(take(2)).apply(toArray()), ["y", "y"]);
 
         // 3. Sequence.range with custom step
         assertDeepEquals(Sequence.range(10, 4, -2).apply(toArray()), [10, 8, 6, 4]);
@@ -99,13 +96,12 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
             }
         });
 
-        assertDeepEquals(trackedSource.pipe(take(3), toArray()), [0, 1, 2]);
+        assertDeepEquals(trackedSource.apply(take(3)).apply(toArray()), [0, 1, 2]);
         Assert.equals(disposedCount, 1);
 
-        const firstOverFive = trackedSource.pipe(
-            filter((n) => n > 5),
-            first()
-        );
+        const firstOverFive = trackedSource
+            .apply(filter((n) => n > 5))
+            .apply(first());
         Assert.equals(firstOverFive.unwrap(), 6);
         Assert.equals(disposedCount, 2);
 
@@ -120,20 +116,18 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
     });
 
     test("Partitioning, combining, deduplication, and ordering operators", () => {
-        const partitioned = Sequence.range(1, 10).pipe(
-            skip(2),
-            takeWhile((n) => n < 8),
-            skipWhile((n) => n < 5),
-            toArray()
-        );
+        const partitioned = Sequence.range(1, 10)
+            .apply(skip(2))
+            .apply(takeWhile((n) => n < 8))
+            .apply(skipWhile((n) => n < 5))
+            .apply(toArray());
         assertDeepEquals(partitioned, [5, 6, 7]);
 
-        const combined = Sequence.of(1, 2).pipe(
-            concat([3, 4], new Set([4, 5])),
-            distinct(),
-            chunk(2),
-            toArray()
-        );
+        const combined = Sequence.of(1, 2)
+            .apply(concat([3, 4], new Set([4, 5])))
+            .apply(distinct())
+            .apply(chunk(2))
+            .apply(toArray());
         assertDeepEquals(combined, [[1, 2], [3, 4], [5]]);
 
         // Custom EqualityComparer with distinct
@@ -143,22 +137,20 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
             { id: 1, name: "Alice-dup" }
         ).apply(distinct((a, b) => a.id === b.id));
         assertDeepEquals(
-            users.pipe(map((u) => u.name), toArray()),
+            users.apply(map((u) => u.name)).apply(toArray()),
             ["Alice", "Bob"]
         );
 
         // zip, orderBy, reverse
-        const zipped = Sequence.of("a", "b", "c").pipe(
-            zip(Sequence.range(1, 5), (ch, num) => `${ch}${num}`),
-            reverse(),
-            toArray()
-        );
+        const zipped = Sequence.of("a", "b", "c")
+            .apply(zip(Sequence.range(1, 5), (ch, num) => `${ch}${num}`))
+            .apply(reverse())
+            .apply(toArray());
         assertDeepEquals(zipped, ["c3", "b2", "a1"]);
 
-        const sorted = Sequence.of(3, 1, 4, 1, 5).pipe(
-            orderBy(),
-            toArray()
-        );
+        const sorted = Sequence.of(3, 1, 4, 1, 5)
+            .apply(orderBy())
+            .apply(toArray());
         assertDeepEquals(sorted, [1, 1, 3, 4, 5]);
     });
 

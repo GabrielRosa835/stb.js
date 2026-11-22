@@ -1,9 +1,9 @@
-import { Sequence } from "./index";
-import { Seq } from "./operators/Seq";
+import { Seq, Sequence } from "../../lib/sequence/index";
 
+// Destructure operators from Seq for fluent, concise pipelines
 const { flatMap, filter, map, peek, toArray, take, first } = Seq;
 
-// 1. Lazy pipeline with .apply() and .pipe()
+// 1. Lazy pipeline with chained .apply(...)
 const numbers = Sequence(["1,2", "", "3,4,5"])
     .apply(flatMap((text) => text.split(",")))
     .apply(filter((text) => text !== ""))
@@ -16,8 +16,8 @@ console.log("Materialized:", materialized);
 
 // 2. Unbounded Sequence.generate capped with take()
 const powersOfTwo = Sequence.generate(1, (n) => n * 2)
-    .apply(Seq.take(5))
-    .apply(Seq.toArray());
+    .apply(take(5))
+    .apply(toArray());
 console.log("Powers of two:", powersOfTwo);
 
 // 3. Safe terminal operator returning Maybe<T> and native for..of interop

@@ -1,6 +1,6 @@
 import { Validation } from "../Validation";
 
-export const first = <T>(...validations: Validation<T>[]): Validation<T> => (entry, entryContext) => {
+export const validation_first = <T>(...validations: Validation<T>[]): Validation<T> => (entry, entryContext) => {
 
     const ctx = entryContext ?? Validation;
 

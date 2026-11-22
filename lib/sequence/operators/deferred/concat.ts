@@ -1,8 +1,8 @@
 import { SequenceIterable, SequenceIterator } from "../../Iterator";
-import { Transformer, Sequence } from "../Sequence";
+import { Sequence, type SequenceTransformer } from "../../Sequence";
 
 /** Concatenates additional iterables onto the end of the sequence. */
-export function concat<T>(...others: SequenceIterable<T>[]): Transformer<T, Sequence<T>>
+export function sequence_concat<T>(...others: SequenceIterable<T>[]): SequenceTransformer<T, Sequence<T>>
 {
     return (seq) => Sequence<T>(function* ()
     {

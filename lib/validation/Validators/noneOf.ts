@@ -3,7 +3,7 @@ import { EqualityComparer } from "../../common/EqualityComparer";
 
 export const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
 
-export function noneOf<T>(forbiddenValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
+export function validation_noneOf<T>(forbiddenValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
     return (entry, entryContext) => {
 
         const ctx = entryContext ?? Validation;

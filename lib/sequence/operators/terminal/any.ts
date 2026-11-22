@@ -1,7 +1,7 @@
-import { Transformer } from "../Sequence";
+import type { SequenceTransformer } from "../../Sequence";
 
 /** Determines whether any element exists (or satisfies `predicate`), short-circuiting on the first match. */
-export function any<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, boolean>
+export function sequence_any<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, boolean>
 {
     return (seq) =>
     {

@@ -1,10 +1,10 @@
-import { Transformer } from "../Sequence";
+import type { SequenceTransformer } from "../../Sequence";
 
 /** Accumulates a single value over the sequence starting from `initialValue`. */
-export function reduce<T, Acc>(
+export function sequence_reduce<T, Acc>(
     reducer: (accumulator: Acc, value: T, index: number) => Acc,
     initialValue: Acc
-): Transformer<T, Acc>
+): SequenceTransformer<T, Acc>
 {
     return (seq) =>
     {

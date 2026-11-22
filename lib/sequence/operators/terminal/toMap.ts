@@ -1,10 +1,10 @@
-import { Transformer } from "../Sequence";
+import type { SequenceTransformer } from "../../Sequence";
 
 /** Materializes the sequence into a `Map` using `keySelector` and optional `valueSelector`. */
-export function toMap<T, K, V = T>(
+export function sequence_toMap<T, K, V = T>(
     keySelector: (item: T) => K,
     valueSelector: (item: T) => V = (item) => item as unknown as V
-): Transformer<T, Map<K, V>>
+): SequenceTransformer<T, Map<K, V>>
 {
     return (seq) =>
     {

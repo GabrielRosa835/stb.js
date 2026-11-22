@@ -7,7 +7,7 @@ type LengthDefinition = {
 
 export const LENGTH_VALIDATION_ERROR_CODE = "VALIDATION_LENGTH";
 
-export function length<T extends string | unknown[] | undefined | null>({ min, max }: LengthDefinition): Validation<T> {
+export function validation_length<T extends string | unknown[] | undefined | null>({ min, max }: LengthDefinition): Validation<T> {
     return (entry, entryContext) => {
 
         const ctx = entryContext ?? Validation;

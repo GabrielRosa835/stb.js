@@ -1,1 +1,14 @@
-export { map } from "./map";
+export { sequence_chunk as chunk } from "./chunk";
+export { sequence_concat as concat } from "./concat";
+export { sequence_distinct as distinct } from "./distinct";
+export { sequence_filter as filter } from "./filter";
+export { sequence_flatMap as flatMap } from "./flatMap";
+export { sequence_map as map } from "./map";
+export { sequence_orderBy as orderBy } from "./orderBy";
+export { sequence_peek as peek } from "./peek";
+export { sequence_reverse as reverse } from "./reverse";
+export { sequence_skip as skip } from "./skip";
+export { sequence_skipWhile as skipWhile } from "./skipWhile";
+export { sequence_take as take } from "./take";
+export { sequence_takeWhile as takeWhile } from "./takeWhile";
+export { sequence_zip as zip } from "./zip";

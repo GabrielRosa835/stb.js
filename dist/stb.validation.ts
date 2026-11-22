@@ -1,5 +1,415 @@
 type EqualityComparer<T> = (left: T, right: T) => boolean;
 
+namespace EqualityComparer
+{
+    export function Default<T>(): EqualityComparer<T>
+    {
+        return (left: T, right: T) => left === right || (Number.isNaN(left) && Number.isNaN(right));
+    }
+}
+
+function validation_all<T>(...validators: Validation<T>[]): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const errors: Validation.Error[] = [];
+
+        for (const validate of validators) {
+            const result = validate(entry, ctx);
+            if (!result.isValid) {
+                errors.push(...result.errors);
+            }
+        }
+
+        if (errors.length > 0) {
+            return ctx.failure(errors);
+        }
+        return ctx.success();
+    };
+}
+
+const EMAIL_REGEX = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/i;
+const EMAIL_VALIDATION_ERROR_CODE = "VALIDATION_EMAIL";
+
+function validation_email(): Validation<string> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        if (EMAIL_REGEX.test(entry)) {
+            return ctx.success();
+        }
+
+        return ctx.failure({
+            message: "", // TODO: Create a default message
+            attempted: entry,
+            code: EMAIL_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+function validation_field<T extends object, K extends keyof T>(field: K, validator: Validation<T[K]>): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const propertyValue = entry[field];
+        const result = validator(propertyValue, ctx);
+
+        if (result.isValid) {
+            return result;
+        }
+
+        // Map errors to build the path chain (e.g., "parent.child.grandchild")
+        const mappedErrors = result.errors.map(err => ({
+            ...err,
+            property: err.property ? `${String(field)}.${err.property}` : String(field),
+            attempted: err.attempted !== undefined ? err.attempted : propertyValue,
+        }));
+
+        return ctx.failure(mappedErrors);
+    };
+}
+
+type ErrorPredicate = (value: Validation.Error, index?: number, array?: Validation.Error[]) => boolean;
+
+function validation_filter<T>(predicate: ErrorPredicate, ...validators: Validation<T>[]): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const errors: Validation.Error[] = [];
+
+        for (const validate of validators) {
+            const result = validate(entry, ctx);
+            if (!result.isValid) {
+                const filteredErrors = result.errors.filter(predicate);
+                errors.push(...filteredErrors);
+            }
+        }
+
+        if (errors.length > 0) {
+            return ctx.failure(errors);
+        }
+        return ctx.success();
+    };
+}
+
+const validation_first = <T>(...validations: Validation<T>[]): Validation<T> => (entry, entryContext) => {
+
+    const ctx = entryContext ?? Validation;
+
+    if (entry === null || entry === undefined) {
+        return ctx.success();
+    }
+
+    for (const validate of validations) {
+        const result = validate(entry, ctx);
+        if (!result.isValid) {
+            return ctx.failure(result.errors[0]);
+        }
+    }
+
+    return ctx.success();
+};
+
+function validation_forEach<T>(validator: Validation<T>): Validation<T[]> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined || !Array.isArray(entry)) {
+            return ctx.success();
+        }
+
+        const errors: Validation.ErrorLike[] = [];
+
+        entry.forEach((item, index) => {
+            const result = validator(item, ctx);
+
+            if (!result.isValid) {
+
+                // Map the errors to inject the array index into the property path
+                const mappedErrors = result.errors.map(err => ({
+                    ...err,
+                    property: err.property ? `[${index}].${err.property}` : `[${index}]`,
+                    attempted: err.attempted !== undefined ? err.attempted : item,
+                }));
+
+                errors.push(...mappedErrors);
+            }
+        });
+
+        if (errors.length > 0) {
+            return ctx.failure(errors);
+        }
+        return ctx.success();
+    };
+}
+
+type InRangeDefinition = {
+    min?: number,
+    max?: number,
+}
+
+const IN_RANGE_VALIDATION_ERROR_CODE = "VALIDATION_IN_RANGE";
+
+function validation_inRange({ min, max }: InRangeDefinition): Validation<number> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined || Number.isNaN(entry)) {
+            return ctx.success();
+        }
+
+        const tooSmall = min !== undefined && entry < min;
+        const tooLarge = max !== undefined && entry > max;
+
+        if (!tooSmall && !tooLarge) {
+            return ctx.success();
+        }
+
+        let defaultMsg = "Valor fora do limite permitido.";
+        if (min !== undefined && max !== undefined) {
+            defaultMsg = `O valor deve estar entre ${min} e ${max}.`;
+        } else if (min !== undefined) {
+            defaultMsg = `O valor deve ser no mínimo ${min}.`;
+        } else if (max !== undefined) {
+            defaultMsg = `O valor deve ser no máximo ${max}.`;
+        }
+
+        return ctx.failure({
+            message: defaultMsg, // TODO: default message
+            attempted: entry,
+            code: IN_RANGE_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}$/;
+const IPV6_REGEX = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(([0-9a-fA-F]{1,4}:){1,7}:)|(([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4})|(([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2})|(([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3})|(([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4})|(([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5})|([0-9a-fA-F]{1,4}:)((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
+
+const IP_ADDRESS_VALIDATION_ERROR_CODE = "VALIDATION_IP_ADDRESS"
+
+function validation_ipAddress(): Validation<string> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        if (IPV4_REGEX.test(entry) || IPV6_REGEX.test(entry)) {
+            return ctx.success();
+        }
+
+        return ctx.failure({
+            message: "", // TODO: default message
+            attempted: entry,
+            code: IP_ADDRESS_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+type LengthDefinition = {
+    min?: number,
+    max?: number,
+}
+
+const LENGTH_VALIDATION_ERROR_CODE = "VALIDATION_LENGTH";
+
+function validation_length<T extends string | unknown[] | undefined | null>({ min, max }: LengthDefinition): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const len = entry.length;
+        const tooShort = min !== undefined && len < min;
+        const tooLong = max !== undefined && len > max;
+
+        if (!tooShort && !tooLong) {
+            return ctx.success();
+        }
+
+        // Construct a sensible default message based on provided arguments
+        let defaultMsg = "Tamanho inválido.";
+        if (min !== undefined && max !== undefined) {
+            defaultMsg = `O tamanho deve estar entre ${min} e ${max}.`;
+        } else if (min !== undefined) {
+            defaultMsg = `O tamanho mínimo é ${min}.`;
+        } else if (max !== undefined) {
+            defaultMsg = `O tamanho máximo é ${max}.`;
+        }
+
+        return ctx.failure({
+            message: defaultMsg,
+            attempted: entry,
+            code: LENGTH_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
+
+function validation_noneOf<T>(forbiddenValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const isForbidden = comparer
+            ? forbiddenValues.some(t => comparer(entry, t))
+            : forbiddenValues.includes(entry);
+
+        if (!isForbidden) {
+            return ctx.success();
+        }
+
+        const defaultMsg = `O valor não pode ser um dos seguintes: ${forbiddenValues.join(", ")}.`;
+
+        return ctx.failure({
+            message: defaultMsg,
+            attempted: entry,
+            code: NONE_OF_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const NOT_EMTPY_VALIDATION_ERROR_CODE = "VALIDATION_NOT_EMPTY";
+
+function validation_notEmpty<T extends string | unknown[]>(): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        let isEmpty = false;
+
+        if (typeof entry === "string") {
+            isEmpty = entry.trim() === "";
+        } else if (Array.isArray(entry)) {
+            isEmpty = entry.length === 0;
+        }
+
+        if (!isEmpty) {
+            return ctx.success();
+        }
+
+        return ctx.failure({
+            message: "", // TODO: default message
+            attempted: entry,
+            code: NOT_EMTPY_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const ONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_ONE_OF";
+
+function validation_oneOf<T>(allowedValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const isAllowed = comparer
+            ? allowedValues.some(t => comparer(entry, t))
+            : allowedValues.includes(entry);
+
+        if (isAllowed) {
+            return ctx.success();
+        }
+
+        const defaultMsg = `O valor deve ser um dos seguintes: ${allowedValues.join(", ")}.`;
+
+        return ctx.failure({
+            message: defaultMsg,
+            attempted: entry,
+            code: ONE_OF_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const REQUIRED_VALIDATION_ERROR_CODE = "VALIDATION_REQUIRED";
+
+const validation_required = <T>(): Validation<T> => (entry, entryContext) => {
+
+    const ctx = entryContext ?? Validation;
+
+    if (entry !== null && entry !== undefined) {
+        return ctx.success();
+    }
+    
+    return ctx.failure({
+        message: "", // TODO: default message
+        attempted: entry,
+        code: REQUIRED_VALIDATION_ERROR_CODE,
+    });
+};
+
+function validation_select<T, V>(
+    accessor: (entry: T) => V, 
+    validator: Validation<V>,
+    /** Optional pathing as the 'property' identifier */
+    pathName?: string
+): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const selectedValue = accessor(entry);
+        const result = validator(selectedValue, ctx);
+
+        if (result.isValid) {
+            return result;
+        }
+
+        // Map errors using the provided pathName
+        const errors = result.errors.map(err => ({
+            ...err,
+            property: pathName ? err.property ? `${pathName}.${err.property}` : pathName : undefined,
+            attempted: err.attempted !== undefined ? err.attempted : selectedValue,
+        }));
+
+        return ctx.failure(errors);
+    };
+}
+
 export type Validation<T> = (entry: T, context?: Validation.Context) => Validation.Result;
 
 export namespace Validation {
@@ -198,439 +608,38 @@ export const Validation: Validation.GlobalContext = {
     createContext,
 } as const;
 
-export function all<T>(...validators: Validation<T>[]): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const errors: Validation.Error[] = [];
-
-        for (const validate of validators) {
-            const result = validate(entry, ctx);
-            if (!result.isValid) {
-                errors.push(...result.errors);
-            }
-        }
-
-        if (errors.length > 0) {
-            return ctx.failure(errors);
-        }
-        return ctx.success();
-    };
-}
-
-const EMAIL_REGEX = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/i;
-export const EMAIL_VALIDATION_ERROR_CODE = "VALIDATION_EMAIL";
-
-export function email(): Validation<string> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        if (EMAIL_REGEX.test(entry)) {
-            return ctx.success();
-        }
-
-        return ctx.failure({
-            message: "", // TODO: Create a default message
-            attempted: entry,
-            code: EMAIL_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-export function field<T extends object, K extends keyof T>(field: K, validator: Validation<T[K]>): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const propertyValue = entry[field];
-        const result = validator(propertyValue, ctx);
-
-        if (result.isValid) {
-            return result;
-        }
-
-        // Map errors to build the path chain (e.g., "parent.child.grandchild")
-        const mappedErrors = result.errors.map(err => ({
-            ...err,
-            property: err.property ? `${String(field)}.${err.property}` : String(field),
-            attempted: err.attempted !== undefined ? err.attempted : propertyValue,
-        }));
-
-        return ctx.failure(mappedErrors);
-    };
-}
-
-type ErrorPredicate = (value: Validation.Error, index?: number, array?: Validation.Error[]) => boolean;
-
-export function filter<T>(predicate: ErrorPredicate, ...validators: Validation<T>[]): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const errors: Validation.Error[] = [];
-
-        for (const validate of validators) {
-            const result = validate(entry, ctx);
-            if (!result.isValid) {
-                const filteredErrors = result.errors.filter(predicate);
-                errors.push(...filteredErrors);
-            }
-        }
-
-        if (errors.length > 0) {
-            return ctx.failure(errors);
-        }
-        return ctx.success();
-    };
-}
-
-export const first = <T>(...validations: Validation<T>[]): Validation<T> => (entry, entryContext) => {
-
-    const ctx = entryContext ?? Validation;
-
-    if (entry === null || entry === undefined) {
-        return ctx.success();
-    }
-
-    for (const validate of validations) {
-        const result = validate(entry, ctx);
-        if (!result.isValid) {
-            return ctx.failure(result.errors[0]);
-        }
-    }
-
-    return ctx.success();
-};
-
-export function forEach<T>(validator: Validation<T>): Validation<T[]> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined || !Array.isArray(entry)) {
-            return ctx.success();
-        }
-
-        const errors: Validation.ErrorLike[] = [];
-
-        entry.forEach((item, index) => {
-            const result = validator(item, ctx);
-
-            if (!result.isValid) {
-
-                // Map the errors to inject the array index into the property path
-                const mappedErrors = result.errors.map(err => ({
-                    ...err,
-                    property: err.property ? `[${index}].${err.property}` : `[${index}]`,
-                    attempted: err.attempted !== undefined ? err.attempted : item,
-                }));
-
-                errors.push(...mappedErrors);
-            }
-        });
-
-        if (errors.length > 0) {
-            return ctx.failure(errors);
-        }
-        return ctx.success();
-    };
-}
-
-type InRangeDefinition = {
-    min?: number,
-    max?: number,
-}
-
-export const IN_RANGE_VALIDATION_ERROR_CODE = "VALIDATION_IN_RANGE";
-
-export function inRange({ min, max }: InRangeDefinition): Validation<number> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined || Number.isNaN(entry)) {
-            return ctx.success();
-        }
-
-        const tooSmall = min !== undefined && entry < min;
-        const tooLarge = max !== undefined && entry > max;
-
-        if (!tooSmall && !tooLarge) {
-            return ctx.success();
-        }
-
-        let defaultMsg = "Valor fora do limite permitido.";
-        if (min !== undefined && max !== undefined) {
-            defaultMsg = `O valor deve estar entre ${min} e ${max}.`;
-        } else if (min !== undefined) {
-            defaultMsg = `O valor deve ser no mínimo ${min}.`;
-        } else if (max !== undefined) {
-            defaultMsg = `O valor deve ser no máximo ${max}.`;
-        }
-
-        return ctx.failure({
-            message: defaultMsg, // TODO: default message
-            attempted: entry,
-            code: IN_RANGE_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}$/;
-const IPV6_REGEX = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(([0-9a-fA-F]{1,4}:){1,7}:)|(([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4})|(([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2})|(([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3})|(([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4})|(([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5})|([0-9a-fA-F]{1,4}:)((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
-
-export const IP_ADDRESS_VALIDATION_ERROR_CODE = "VALIDATION_IP_ADDRESS"
-
-export function ipAddress(): Validation<string> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        if (IPV4_REGEX.test(entry) || IPV6_REGEX.test(entry)) {
-            return ctx.success();
-        }
-
-        return ctx.failure({
-            message: "", // TODO: default message
-            attempted: entry,
-            code: IP_ADDRESS_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-type LengthDefinition = {
-    min?: number,
-    max?: number,
-}
-
-export const LENGTH_VALIDATION_ERROR_CODE = "VALIDATION_LENGTH";
-
-export function length<T extends string | unknown[] | undefined | null>({ min, max }: LengthDefinition): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const len = entry.length;
-        const tooShort = min !== undefined && len < min;
-        const tooLong = max !== undefined && len > max;
-
-        if (!tooShort && !tooLong) {
-            return ctx.success();
-        }
-
-        // Construct a sensible default message based on provided arguments
-        let defaultMsg = "Tamanho inválido.";
-        if (min !== undefined && max !== undefined) {
-            defaultMsg = `O tamanho deve estar entre ${min} e ${max}.`;
-        } else if (min !== undefined) {
-            defaultMsg = `O tamanho mínimo é ${min}.`;
-        } else if (max !== undefined) {
-            defaultMsg = `O tamanho máximo é ${max}.`;
-        }
-
-        return ctx.failure({
-            message: defaultMsg,
-            attempted: entry,
-            code: LENGTH_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-export const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
-
-export function noneOf<T>(forbiddenValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const isForbidden = comparer
-            ? forbiddenValues.some(t => comparer(entry, t))
-            : forbiddenValues.includes(entry);
-
-        if (!isForbidden) {
-            return ctx.success();
-        }
-
-        const defaultMsg = `O valor não pode ser um dos seguintes: ${forbiddenValues.join(", ")}.`;
-
-        return ctx.failure({
-            message: defaultMsg,
-            attempted: entry,
-            code: NONE_OF_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-export const NOT_EMTPY_VALIDATION_ERROR_CODE = "VALIDATION_NOT_EMPTY";
-
-export function notEmpty<T extends string | unknown[]>(): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        let isEmpty = false;
-
-        if (typeof entry === "string") {
-            isEmpty = entry.trim() === "";
-        } else if (Array.isArray(entry)) {
-            isEmpty = entry.length === 0;
-        }
-
-        if (!isEmpty) {
-            return ctx.success();
-        }
-
-        return ctx.failure({
-            message: "", // TODO: default message
-            attempted: entry,
-            code: NOT_EMTPY_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-export const ONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_ONE_OF";
-
-export function oneOf<T>(allowedValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const isAllowed = comparer
-            ? allowedValues.some(t => comparer(entry, t))
-            : allowedValues.includes(entry);
-
-        if (isAllowed) {
-            return ctx.success();
-        }
-
-        const defaultMsg = `O valor deve ser um dos seguintes: ${allowedValues.join(", ")}.`;
-
-        return ctx.failure({
-            message: defaultMsg,
-            attempted: entry,
-            code: ONE_OF_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-export const REQUIRED_VALIDATION_ERROR_CODE = "VALIDATION_REQUIRED";
-
-export const required = <T>(): Validation<T> => (entry, entryContext) => {
-
-    const ctx = entryContext ?? Validation;
-
-    if (entry !== null && entry !== undefined) {
-        return ctx.success();
-    }
-    
-    return ctx.failure({
-        message: "", // TODO: default message
-        attempted: entry,
-        code: REQUIRED_VALIDATION_ERROR_CODE,
-    });
-};
-
-export function select<T, V>(
-    accessor: (entry: T) => V, 
-    validator: Validation<V>,
-    /** Optional pathing as the 'property' identifier */
-    pathName?: string
-): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const selectedValue = accessor(entry);
-        const result = validator(selectedValue, ctx);
-
-        if (result.isValid) {
-            return result;
-        }
-
-        // Map errors using the provided pathName
-        const errors = result.errors.map(err => ({
-            ...err,
-            property: pathName ? err.property ? `${pathName}.${err.property}` : pathName : undefined,
-            attempted: err.attempted !== undefined ? err.attempted : selectedValue,
-        }));
-
-        return ctx.failure(errors);
-    };
-}
-
 type ValidatorComplement = {
     readonly CODE: string;
-}
+};
 
 function withCode<T extends Function>(
-    validator: T, 
+    validator: T,
     code: string
 ): T & ValidatorComplement {
-    return Object.defineProperty(validator, 'CODE', {
+    return Object.defineProperty(validator, "CODE", {
         value: code,
         writable: false,
-        enumerable: true
+        enumerable: true,
     }) as T & ValidatorComplement;
 }
 
-export type Validate = never;
+/**
+ * Aggregated namespace of all built-in {@link Validation} validators and combinators.
+ */
+export namespace Validate {
+    export const email = withCode(validation_email, EMAIL_VALIDATION_ERROR_CODE);
+    export const inRange = withCode(validation_inRange, IN_RANGE_VALIDATION_ERROR_CODE);
+    export const ipAddress = withCode(validation_ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE);
+    export const length = withCode(validation_length, LENGTH_VALIDATION_ERROR_CODE);
+    export const noneOf = withCode(validation_noneOf, NONE_OF_VALIDATION_ERROR_CODE);
+    export const notEmpty = withCode(validation_notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE);
+    export const oneOf = withCode(validation_oneOf, ONE_OF_VALIDATION_ERROR_CODE);
+    export const required = withCode(validation_required, REQUIRED_VALIDATION_ERROR_CODE);
 
-export const Validate = {
-    email: withCode(email, EMAIL_VALIDATION_ERROR_CODE),
-    inRange: withCode(inRange, IN_RANGE_VALIDATION_ERROR_CODE),
-    ipAddress: withCode(ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE),
-    length: withCode(length, LENGTH_VALIDATION_ERROR_CODE),
-    noneOf: withCode(noneOf, NONE_OF_VALIDATION_ERROR_CODE),
-    notEmpty: withCode(notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE),
-    oneOf: withCode(oneOf, ONE_OF_VALIDATION_ERROR_CODE),
-    required: withCode(required, REQUIRED_VALIDATION_ERROR_CODE),
-
-    all,
-    filter,
-    first,
-    forEach,
-    field,
-    select,
-} as const;
+    export const all = validation_all;
+    export const filter = validation_filter;
+    export const first = validation_first;
+    export const forEach = validation_forEach;
+    export const field = validation_field;
+    export const select = validation_select;
+}

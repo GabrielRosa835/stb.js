@@ -3,7 +3,7 @@ import { EqualityComparer } from "../../common/EqualityComparer";
 
 export const ONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_ONE_OF";
 
-export function oneOf<T>(allowedValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
+export function validation_oneOf<T>(allowedValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
     return (entry, entryContext) => {
 
         const ctx = entryContext ?? Validation;

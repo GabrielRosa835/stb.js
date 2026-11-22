@@ -1,7 +1,7 @@
-import { Transformer, Sequence } from "../Sequence";
+import { Sequence, type SequenceTransformer } from "../../Sequence";
 
 /** Groups elements into arrays of at most `size` items. */
-export function chunk<T>(size: number): Transformer<T, Sequence<T[]>>
+export function sequence_chunk<T>(size: number): SequenceTransformer<T, Sequence<T[]>>
 {
     if (!Number.isInteger(size) || size <= 0)
     {

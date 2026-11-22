@@ -52,7 +52,1235 @@ namespace ServiceTypeMetadata
     }
 }
 
+/** Materializes the sequence into an array. */
+function sequence_toArray<T>(): SequenceTransformer<T, T[]>
+{
+    return (seq) =>
+    {
+        const result: T[] = [];
+        const iterator = seq.iterate();
+        try
+        {
+            while (iterator.moveNext())
+            {
+                result.push(iterator.current);
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+        return result;
+    };
+}
+
+/** Determines whether any element exists (or satisfies `predicate`), short-circuiting on the first match. */
+function sequence_any<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, boolean>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate || predicate(iterator.current, index++))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Determines whether all elements satisfy `predicate`, short-circuiting on the first failure. */
+function sequence_all<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, boolean>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate(iterator.current, index++))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Determines whether the sequence contains `target` using an optional {@link EqualityComparer}. */
+function sequence_contains<T>(target: T, comparer: EqualityComparer<T> = EqualityComparer.Default<T>()): SequenceTransformer<T, boolean>
+{
+    return (seq) => seq.apply(sequence_any((item) => comparer(item, target)));
+}
+
+/** Counts elements in the sequence, optionally matching `predicate`. */
+function sequence_count<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, number>
+{
+    return (seq) =>
+    {
+        let total = 0;
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate || predicate(iterator.current, index++))
+                {
+                    total++;
+                }
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+        return total;
+    };
+}
+
+/** Returns the element at `targetIndex` wrapped in {@link Maybe}, short-circuiting once reached. */
+function sequence_elementAt<T>(targetIndex: number): SequenceTransformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        if (!Number.isInteger(targetIndex) || targetIndex < 0)
+        {
+            return Maybe.None<T>();
+        }
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (index === targetIndex)
+                {
+                    return Maybe.Some(iterator.current);
+                }
+                index++;
+            }
+            return Maybe.None<T>();
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Returns the first element (optionally matching `predicate`) wrapped in {@link Maybe}, short-circuiting on match. */
+function sequence_first<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate || predicate(iterator.current, index++))
+                {
+                    return Maybe.Some(iterator.current);
+                }
+            }
+            return Maybe.None<T>();
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Invokes `action` for each element in the sequence. */
+function sequence_forEach<T>(action: (value: T, index: number) => void): SequenceTransformer<T, void>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                action(iterator.current, index++);
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Concatenates string representations of all elements using `separator`. */
+function sequence_join<T>(separator = ","): SequenceTransformer<T, string>
+{
+    return (seq) => seq.apply(sequence_toArray<T>()).join(separator);
+}
+
+/** Returns the last element (optionally matching `predicate`) wrapped in {@link Maybe}. */
+function sequence_last<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        let result = Maybe.None<T>();
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate || predicate(iterator.current, index++))
+                {
+                    result = Maybe.Some(iterator.current);
+                }
+            }
+            return result;
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Returns the maximum element according to `comparer` wrapped in {@link Maybe}. */
+function sequence_max<T>(comparer: Comparer<T> = Comparer.Default<T>()): SequenceTransformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        try
+        {
+            if (!iterator.moveNext())
+            {
+                return Maybe.None<T>();
+            }
+            let best = iterator.current;
+            while (iterator.moveNext())
+            {
+                if (comparer(iterator.current, best) > 0)
+                {
+                    best = iterator.current;
+                }
+            }
+            return Maybe.Some(best);
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Returns the minimum element according to `comparer` wrapped in {@link Maybe}. */
+function sequence_min<T>(comparer: Comparer<T> = Comparer.Default<T>()): SequenceTransformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        try
+        {
+            if (!iterator.moveNext())
+            {
+                return Maybe.None<T>();
+            }
+            let best = iterator.current;
+            while (iterator.moveNext())
+            {
+                if (comparer(iterator.current, best) < 0)
+                {
+                    best = iterator.current;
+                }
+            }
+            return Maybe.Some(best);
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Accumulates a single value over the sequence starting from `initialValue`. */
+function sequence_reduce<T, Acc>(
+    reducer: (accumulator: Acc, value: T, index: number) => Acc,
+    initialValue: Acc
+): SequenceTransformer<T, Acc>
+{
+    return (seq) =>
+    {
+        let acc = initialValue;
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                acc = reducer(acc, iterator.current, index++);
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+        return acc;
+    };
+}
+
+/** Determines whether two sequences have identical length and equal elements in order. */
+function sequence_sequenceEqual<T>(
+    other: SequenceIterable<T>,
+    comparer: EqualityComparer<T> = EqualityComparer.Default<T>()
+): SequenceTransformer<T, boolean>
+{
+    return (seq) =>
+    {
+        const left = seq.iterate();
+        const right = SequenceIterator(other);
+        try
+        {
+            while (true)
+            {
+                const hasLeft = left.moveNext();
+                const hasRight = right.moveNext();
+                if (hasLeft !== hasRight)
+                {
+                    return false;
+                }
+                if (!hasLeft)
+                {
+                    return true;
+                }
+                if (!comparer(left.current, right.current))
+                {
+                    return false;
+                }
+            }
+        }
+
+        finally
+        {
+            left.dispose();
+            right.dispose();
+        }
+    };
+}
+
+/**
+ * Returns the only element (optionally matching `predicate`) wrapped in {@link Maybe}.
+ * Throws if more than one matching element exists.
+ */
+function sequence_single<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, Maybe<T>>
+{
+    return (seq) =>
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        let found = false;
+        let match = undefined as T;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (!predicate || predicate(iterator.current, index++))
+                {
+                    if (found)
+                    {
+                        throw new Error("Sequence contains more than one matching element.");
+                    }
+                    found = true;
+                    match = iterator.current;
+                }
+            }
+            return found ? Maybe.Some(match) : Maybe.None<T>();
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    };
+}
+
+/** Materializes the sequence into a `Map` using `keySelector` and optional `valueSelector`. */
+function sequence_toMap<T, K, V = T>(
+    keySelector: (item: T) => K,
+    valueSelector: (item: T) => V = (item) => item as unknown as V
+): SequenceTransformer<T, Map<K, V>>
+{
+    return (seq) =>
+    {
+        const result = new Map<K, V>();
+        const iterator = seq.iterate();
+        try
+        {
+            while (iterator.moveNext())
+            {
+                const item = iterator.current;
+                result.set(keySelector(item), valueSelector(item));
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+        return result;
+    };
+}
+
+/** Materializes the sequence into a `Set`. */
+function sequence_toSet<T>(): SequenceTransformer<T, Set<T>>
+{
+    return (seq) =>
+    {
+        const result = new Set<T>();
+        const iterator = seq.iterate();
+        try
+        {
+            while (iterator.moveNext())
+            {
+                result.add(iterator.current);
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+        return result;
+    };
+}
+
+/** Groups elements into arrays of at most `size` items. */
+function sequence_chunk<T>(size: number): SequenceTransformer<T, Sequence<T[]>>
+{
+    if (!Number.isInteger(size) || size <= 0)
+    {
+        throw new Error(`Chunk size must be a positive integer, received ${size}.`);
+    }
+
+    return (seq) => Sequence<T[]>(function* ()
+    {
+        const iterator = seq.iterate();
+        let batch: T[] = [];
+        try
+        {
+            while (iterator.moveNext())
+            {
+                batch.push(iterator.current);
+                if (batch.length === size)
+                {
+                    yield batch;
+                    batch = [];
+                }
+            }
+            if (batch.length > 0)
+            {
+                yield batch;
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Concatenates additional iterables onto the end of the sequence. */
+function sequence_concat<T>(...others: SequenceIterable<T>[]): SequenceTransformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const sources: SequenceIterable<T>[] = [seq, ...others];
+        for (let i = 0; i < sources.length; i++)
+        {
+            const iterator = SequenceIterator(sources[i]!);
+            try
+            {
+                while (iterator.moveNext())
+                {
+                    yield iterator.current;
+                }
+            }
+
+            finally
+            {
+                iterator.dispose();
+            }
+        }
+    });
+}
+
+/** Yields distinct elements from a sequence using an optional {@link EqualityComparer}. */
+function sequence_distinct<T>(comparer?: EqualityComparer<T>): SequenceTransformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        try
+        {
+            if (!comparer)
+            {
+                const seen = new Set<T>();
+                while (iterator.moveNext())
+                {
+                    if (!seen.has(iterator.current))
+                    {
+                        seen.add(iterator.current);
+                        yield iterator.current;
+                    }
+                }
+            }
+
+            else
+            {
+                const seen: T[] = [];
+                while (iterator.moveNext())
+                {
+                    const item = iterator.current;
+                    let found = false;
+                    for (let i = 0; i < seen.length; i++)
+                    {
+                        if (comparer(item, seen[i]!))
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found)
+                    {
+                        seen.push(item);
+                        yield item;
+                    }
+                }
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Filters elements of a sequence based on a predicate. */
+function sequence_filter<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (predicate(iterator.current, index++))
+                {
+                    yield iterator.current;
+                }
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Projects each element to an iterable and flattens the resulting sequences into one sequence. */
+function sequence_flatMap<T, U>(mapper: (value: T, index: number) => SequenceIterable<U>): SequenceTransformer<T, Sequence<U>>
+{
+    return (seq) => Sequence<U>(function* ()
+    {
+        const outer = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (outer.moveNext())
+            {
+                const inner = SequenceIterator(mapper(outer.current, index++));
+                try
+                {
+                    while (inner.moveNext())
+                    {
+                        yield inner.current;
+                    }
+                }
+
+                finally
+                {
+                    inner.dispose();
+                }
+            }
+        }
+
+        finally
+        {
+            outer.dispose();
+        }
+    });
+}
+
+/** Projects each element of a sequence into a new form. */
+function sequence_map<T, U>(mapper: (value: T, index: number) => U): SequenceTransformer<T, Sequence<U>>
+{
+    return (seq) => Sequence<U>(function* ()
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                yield mapper(iterator.current, index++);
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Lazily buffers and sorts elements of a sequence on iteration. */
+function sequence_orderBy<T>(comparer: Comparer<T> = Comparer.Default<T>()): SequenceTransformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const items = seq.apply(sequence_toArray<T>());
+        items.sort(comparer);
+        for (let i = 0; i < items.length; i++)
+        {
+            yield items[i]!;
+        }
+    });
+}
+
+/** Executes a side-effect action on each element as it is pulled through the pipeline. */
+function sequence_peek<T>(action: (value: T, index: number) => void): SequenceTransformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                action(iterator.current, index++);
+                yield iterator.current;
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Lazily buffers and reverses the order of elements on iteration. */
+function sequence_reverse<T>(): SequenceTransformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const items = seq.apply(sequence_toArray<T>());
+        for (let i = items.length - 1; i >= 0; i--)
+        {
+            yield items[i]!;
+        }
+    });
+}
+
+/** Bypasses up to `count` elements at the start of a sequence and yields the remaining elements. */
+function sequence_skip<T>(count: number): SequenceTransformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        let remaining = count;
+        try
+        {
+            while (remaining > 0 && iterator.moveNext())
+            {
+                remaining--;
+            }
+            while (iterator.moveNext())
+            {
+                yield iterator.current;
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Bypasses elements as long as a specified condition is true and yields the remaining elements. */
+function sequence_skipWhile<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        let skipping = true;
+        try
+        {
+            while (iterator.moveNext())
+            {
+                if (skipping)
+                {
+                    if (predicate(iterator.current, index++))
+                    {
+                        continue;
+                    }
+                    skipping = false;
+                }
+                yield iterator.current;
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Yields up to `count` contiguous elements from the start of a sequence. */
+function sequence_take<T>(count: number): SequenceTransformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        if (count <= 0)
+        {
+            return;
+        }
+        const iterator = seq.iterate();
+        let remaining = count;
+        try
+        {
+            while (remaining > 0 && iterator.moveNext())
+            {
+                yield iterator.current;
+                remaining--;
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Yields elements from a sequence as long as a specified condition is true. */
+function sequence_takeWhile<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, Sequence<T>>
+{
+    return (seq) => Sequence<T>(function* ()
+    {
+        const iterator = seq.iterate();
+        let index = 0;
+        try
+        {
+            while (iterator.moveNext() && predicate(iterator.current, index++))
+            {
+                yield iterator.current;
+            }
+        }
+
+        finally
+        {
+            iterator.dispose();
+        }
+    });
+}
+
+/** Combines elements of two sequences pairwise until either sequence ends. */
+function sequence_zip<T, U, R = [T, U]>(
+    other: SequenceIterable<U>,
+    combiner: (left: T, right: U) => R = (left, right) => [left, right] as unknown as R
+): SequenceTransformer<T, Sequence<R>>
+{
+    return (seq) => Sequence<R>(function* ()
+    {
+        const leftIter = seq.iterate();
+        const rightIter = SequenceIterator(other);
+        try
+        {
+            while (leftIter.moveNext() && rightIter.moveNext())
+            {
+                yield combiner(leftIter.current, rightIter.current);
+            }
+        }
+
+        finally
+        {
+            leftIter.dispose();
+            rightIter.dispose();
+        }
+    });
+}
+
+function validation_all<T>(...validators: Validation<T>[]): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const errors: Validation.Error[] = [];
+
+        for (const validate of validators) {
+            const result = validate(entry, ctx);
+            if (!result.isValid) {
+                errors.push(...result.errors);
+            }
+        }
+
+        if (errors.length > 0) {
+            return ctx.failure(errors);
+        }
+        return ctx.success();
+    };
+}
+
+const EMAIL_REGEX = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/i;
+const EMAIL_VALIDATION_ERROR_CODE = "VALIDATION_EMAIL";
+
+function validation_email(): Validation<string> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        if (EMAIL_REGEX.test(entry)) {
+            return ctx.success();
+        }
+
+        return ctx.failure({
+            message: "", // TODO: Create a default message
+            attempted: entry,
+            code: EMAIL_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+function validation_field<T extends object, K extends keyof T>(field: K, validator: Validation<T[K]>): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const propertyValue = entry[field];
+        const result = validator(propertyValue, ctx);
+
+        if (result.isValid) {
+            return result;
+        }
+
+        // Map errors to build the path chain (e.g., "parent.child.grandchild")
+        const mappedErrors = result.errors.map(err => ({
+            ...err,
+            property: err.property ? `${String(field)}.${err.property}` : String(field),
+            attempted: err.attempted !== undefined ? err.attempted : propertyValue,
+        }));
+
+        return ctx.failure(mappedErrors);
+    };
+}
+
+type ErrorPredicate = (value: Validation.Error, index?: number, array?: Validation.Error[]) => boolean;
+
+function validation_filter<T>(predicate: ErrorPredicate, ...validators: Validation<T>[]): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const errors: Validation.Error[] = [];
+
+        for (const validate of validators) {
+            const result = validate(entry, ctx);
+            if (!result.isValid) {
+                const filteredErrors = result.errors.filter(predicate);
+                errors.push(...filteredErrors);
+            }
+        }
+
+        if (errors.length > 0) {
+            return ctx.failure(errors);
+        }
+        return ctx.success();
+    };
+}
+
+const validation_first = <T>(...validations: Validation<T>[]): Validation<T> => (entry, entryContext) => {
+
+    const ctx = entryContext ?? Validation;
+
+    if (entry === null || entry === undefined) {
+        return ctx.success();
+    }
+
+    for (const validate of validations) {
+        const result = validate(entry, ctx);
+        if (!result.isValid) {
+            return ctx.failure(result.errors[0]);
+        }
+    }
+
+    return ctx.success();
+};
+
+function validation_forEach<T>(validator: Validation<T>): Validation<T[]> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined || !Array.isArray(entry)) {
+            return ctx.success();
+        }
+
+        const errors: Validation.ErrorLike[] = [];
+
+        entry.forEach((item, index) => {
+            const result = validator(item, ctx);
+
+            if (!result.isValid) {
+
+                // Map the errors to inject the array index into the property path
+                const mappedErrors = result.errors.map(err => ({
+                    ...err,
+                    property: err.property ? `[${index}].${err.property}` : `[${index}]`,
+                    attempted: err.attempted !== undefined ? err.attempted : item,
+                }));
+
+                errors.push(...mappedErrors);
+            }
+        });
+
+        if (errors.length > 0) {
+            return ctx.failure(errors);
+        }
+        return ctx.success();
+    };
+}
+
+type InRangeDefinition = {
+    min?: number,
+    max?: number,
+}
+
+const IN_RANGE_VALIDATION_ERROR_CODE = "VALIDATION_IN_RANGE";
+
+function validation_inRange({ min, max }: InRangeDefinition): Validation<number> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined || Number.isNaN(entry)) {
+            return ctx.success();
+        }
+
+        const tooSmall = min !== undefined && entry < min;
+        const tooLarge = max !== undefined && entry > max;
+
+        if (!tooSmall && !tooLarge) {
+            return ctx.success();
+        }
+
+        let defaultMsg = "Valor fora do limite permitido.";
+        if (min !== undefined && max !== undefined) {
+            defaultMsg = `O valor deve estar entre ${min} e ${max}.`;
+        } else if (min !== undefined) {
+            defaultMsg = `O valor deve ser no mínimo ${min}.`;
+        } else if (max !== undefined) {
+            defaultMsg = `O valor deve ser no máximo ${max}.`;
+        }
+
+        return ctx.failure({
+            message: defaultMsg, // TODO: default message
+            attempted: entry,
+            code: IN_RANGE_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}$/;
+const IPV6_REGEX = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(([0-9a-fA-F]{1,4}:){1,7}:)|(([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4})|(([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2})|(([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3})|(([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4})|(([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5})|([0-9a-fA-F]{1,4}:)((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
+
+const IP_ADDRESS_VALIDATION_ERROR_CODE = "VALIDATION_IP_ADDRESS"
+
+function validation_ipAddress(): Validation<string> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        if (IPV4_REGEX.test(entry) || IPV6_REGEX.test(entry)) {
+            return ctx.success();
+        }
+
+        return ctx.failure({
+            message: "", // TODO: default message
+            attempted: entry,
+            code: IP_ADDRESS_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+type LengthDefinition = {
+    min?: number,
+    max?: number,
+}
+
+const LENGTH_VALIDATION_ERROR_CODE = "VALIDATION_LENGTH";
+
+function validation_length<T extends string | unknown[] | undefined | null>({ min, max }: LengthDefinition): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const len = entry.length;
+        const tooShort = min !== undefined && len < min;
+        const tooLong = max !== undefined && len > max;
+
+        if (!tooShort && !tooLong) {
+            return ctx.success();
+        }
+
+        // Construct a sensible default message based on provided arguments
+        let defaultMsg = "Tamanho inválido.";
+        if (min !== undefined && max !== undefined) {
+            defaultMsg = `O tamanho deve estar entre ${min} e ${max}.`;
+        } else if (min !== undefined) {
+            defaultMsg = `O tamanho mínimo é ${min}.`;
+        } else if (max !== undefined) {
+            defaultMsg = `O tamanho máximo é ${max}.`;
+        }
+
+        return ctx.failure({
+            message: defaultMsg,
+            attempted: entry,
+            code: LENGTH_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
+
+function validation_noneOf<T>(forbiddenValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const isForbidden = comparer
+            ? forbiddenValues.some(t => comparer(entry, t))
+            : forbiddenValues.includes(entry);
+
+        if (!isForbidden) {
+            return ctx.success();
+        }
+
+        const defaultMsg = `O valor não pode ser um dos seguintes: ${forbiddenValues.join(", ")}.`;
+
+        return ctx.failure({
+            message: defaultMsg,
+            attempted: entry,
+            code: NONE_OF_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const NOT_EMTPY_VALIDATION_ERROR_CODE = "VALIDATION_NOT_EMPTY";
+
+function validation_notEmpty<T extends string | unknown[]>(): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        let isEmpty = false;
+
+        if (typeof entry === "string") {
+            isEmpty = entry.trim() === "";
+        } else if (Array.isArray(entry)) {
+            isEmpty = entry.length === 0;
+        }
+
+        if (!isEmpty) {
+            return ctx.success();
+        }
+
+        return ctx.failure({
+            message: "", // TODO: default message
+            attempted: entry,
+            code: NOT_EMTPY_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const ONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_ONE_OF";
+
+function validation_oneOf<T>(allowedValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const isAllowed = comparer
+            ? allowedValues.some(t => comparer(entry, t))
+            : allowedValues.includes(entry);
+
+        if (isAllowed) {
+            return ctx.success();
+        }
+
+        const defaultMsg = `O valor deve ser um dos seguintes: ${allowedValues.join(", ")}.`;
+
+        return ctx.failure({
+            message: defaultMsg,
+            attempted: entry,
+            code: ONE_OF_VALIDATION_ERROR_CODE,
+        });
+    };
+}
+
+const REQUIRED_VALIDATION_ERROR_CODE = "VALIDATION_REQUIRED";
+
+const validation_required = <T>(): Validation<T> => (entry, entryContext) => {
+
+    const ctx = entryContext ?? Validation;
+
+    if (entry !== null && entry !== undefined) {
+        return ctx.success();
+    }
+    
+    return ctx.failure({
+        message: "", // TODO: default message
+        attempted: entry,
+        code: REQUIRED_VALIDATION_ERROR_CODE,
+    });
+};
+
+function validation_select<T, V>(
+    accessor: (entry: T) => V, 
+    validator: Validation<V>,
+    /** Optional pathing as the 'property' identifier */
+    pathName?: string
+): Validation<T> {
+    return (entry, entryContext) => {
+
+        const ctx = entryContext ?? Validation;
+
+        if (entry === null || entry === undefined) {
+            return ctx.success();
+        }
+
+        const selectedValue = accessor(entry);
+        const result = validator(selectedValue, ctx);
+
+        if (result.isValid) {
+            return result;
+        }
+
+        // Map errors using the provided pathName
+        const errors = result.errors.map(err => ({
+            ...err,
+            property: pathName ? err.property ? `${pathName}.${err.property}` : pathName : undefined,
+            attempted: err.attempted !== undefined ? err.attempted : selectedValue,
+        }));
+
+        return ctx.failure(errors);
+    };
+}
+
+export type Comparer<T> = (left: T, right: T) => number;
+
+export namespace Comparer
+{
+    export function Default<T>(): Comparer<T>
+    {
+        return (left: T, right: T): number => left < right ? -1 : left > right ? 1 : 0;
+    }
+}
+
 export type EqualityComparer<T> = (left: T, right: T) => boolean;
+
+export namespace EqualityComparer
+{
+    export function Default<T>(): EqualityComparer<T>
+    {
+        return (left: T, right: T) => left === right || (Number.isNaN(left) && Number.isNaN(right));
+    }
+}
 
 export type NonEmptyArray<T> = [T, ...T[]];
 
@@ -3256,6 +4484,85 @@ export namespace Results
     }
 }
 
+export namespace SequenceIterators
+{
+    export type ArrayIterator<T> = SequenceIterator<T>;
+
+    export function ArrayIterator<T>(array: Array<T>): ArrayIterator<T>
+    {
+        let index = -1;
+        let disposed = false;
+        let currentValue = undefined as T;
+
+        return {
+            moveNext(): boolean
+            {
+                if (disposed)
+                {
+                    return false;
+                }
+                index++;
+                if (index < array.length)
+                {
+                    currentValue = array[index]!;
+                    return true;
+                }
+                disposed = true;
+                return false;
+            },
+            get current(): T
+            {
+                return currentValue;
+            },
+            dispose(): void
+            {
+                disposed = true;
+            },
+        };
+    }
+
+    export type IterableIterator<T> = SequenceIterator<T>;
+
+    export function IterableIterator<T>(iterable: Iterable<T>): IterableIterator<T>
+    {
+        const jsIterator = iterable[Symbol.iterator]();
+        let disposed = false;
+        let currentValue = undefined as T;
+
+        const dispose = (): void =>
+        {
+            if (!disposed)
+            {
+                disposed = true;
+                jsIterator.return?.();
+            }
+        };
+
+        return {
+            moveNext(): boolean
+            {
+                if (disposed)
+                {
+                    return false;
+                }
+                const next = jsIterator.next();
+                if (next.done)
+                {
+                    disposed = true;
+                    return false;
+                }
+                currentValue = next.value;
+                return true;
+            },
+            get current(): T
+            {
+                return currentValue;
+            },
+            dispose,
+        };
+    }
+}
+
 /**
  * Any source that can be iterated by {@link SequenceIterator} and {@link Sequence}.
  */
@@ -3266,7 +4573,7 @@ export type SequenceIterable<T = unknown> =
     | globalThis.Iterable<T>;
 
 /**
- * Pull-based, disposable cursor over a sequence of values, inspired by .NET's `IEnumerator<T>`.
+ * Pull-based, disposable cursor over a sequence of values
  */
 export type SequenceIterator<T> = Disposable & {
     moveNext(): boolean;
@@ -3301,112 +4608,29 @@ export function SequenceIterator<T>(iterable: SequenceIterable<T>): SequenceIter
     {
         return iterable;
     }
-
     if (isSequence<T>(iterable))
     {
         return iterable.iterate();
     }
-
     if (Array.isArray(iterable))
     {
-        let index = -1;
-        let disposed = false;
-        let currentValue = undefined as T;
-
-        return {
-            moveNext(): boolean
-            {
-                if (disposed)
-                {
-                    return false;
-                }
-                index++;
-                if (index < iterable.length)
-                {
-                    currentValue = iterable[index]!;
-                    return true;
-                }
-                disposed = true;
-                return false;
-            },
-            get current(): T
-            {
-                return currentValue;
-            },
-            dispose(): void
-            {
-                disposed = true;
-            },
-        };
+        return SequenceIterators.ArrayIterator(iterable);
     }
-
-    const jsIterator = iterable[Symbol.iterator]();
-    let disposed = false;
-    let currentValue = undefined as T;
-
-    const dispose = (): void =>
-    {
-        if (!disposed)
-        {
-            disposed = true;
-            jsIterator.return?.();
-        }
-    };
-
-    return {
-        moveNext(): boolean
-        {
-            if (disposed)
-            {
-                return false;
-            }
-            const next = jsIterator.next();
-            if (next.done)
-            {
-                disposed = true;
-                return false;
-            }
-            currentValue = next.value;
-            return true;
-        },
-        get current(): T
-        {
-            return currentValue;
-        },
-        dispose,
-    };
+    return SequenceIterators.IterableIterator<T>(iterable);
 }
-
-const defaultEquals = <T>(left: T, right: T): boolean =>
-    left === right || (Number.isNaN(left) && Number.isNaN(right));
-
-const defaultCompare = <T>(left: T, right: T): number =>
-    left < right ? -1 : left > right ? 1 : 0;
 
 /**
  * A composable operator that transforms a {@link Sequence} into a new {@link Sequence}
  * (deferred) or a materialized value (terminal).
  */
-export type Transformer<T, U> = (sequence: Sequence<T>) => U;
+export type SequenceTransformer<T, U> = (sequence: Sequence<T>) => U;
 
 /**
  * A lazily evaluated, re-iterable pipeline of elements, inspired by .NET's `IEnumerable<T>`.
  */
 export type Sequence<T = unknown> = {
     iterate: () => SequenceIterator<T>;
-    apply: <U>(transformer: Transformer<T, U>) => U;
-    pipe: {
-        (): Sequence<T>;
-        <A>(t1: Transformer<T, A>): A;
-        <A, B>(t1: Transformer<T, A>, t2: Transformer<A, B>): B;
-        <A, B, C>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>): C;
-        <A, B, C, D>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>, t4: Transformer<C, D>): D;
-        <A, B, C, D, E>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>, t4: Transformer<C, D>, t5: Transformer<D, E>): E;
-        <A, B, C, D, E, F>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>, t4: Transformer<C, D>, t5: Transformer<D, E>, t6: Transformer<E, F>): F;
-        <A, B, C, D, E, F, G>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>, t4: Transformer<C, D>, t5: Transformer<D, E>, t6: Transformer<E, F>, t7: Transformer<F, G>): G;
-        <A, B, C, D, E, F, G, H>(t1: Transformer<T, A>, t2: Transformer<A, B>, t3: Transformer<B, C>, t4: Transformer<C, D>, t5: Transformer<D, E>, t6: Transformer<E, F>, t7: Transformer<F, G>, t8: Transformer<G, H>): H;
-        (...transformers: Transformer<any, any>[]): unknown;
-    };
+    apply: <U>(transformer: SequenceTransformer<T, U>) => U;
     [Symbol.iterator]: () => globalThis.Iterator<T>;
 };
 
@@ -3423,16 +4647,7 @@ export function Sequence<T = unknown>(source: SequenceIterable<T> | (() => Seque
 
     const seq: Sequence<T> = {
         iterate,
-        apply: <U>(transformer: Transformer<T, U>): U => transformer(seq),
-        pipe: ((...transformers: Transformer<any, any>[]): unknown =>
-        {
-            let current: unknown = seq;
-            for (let i = 0; i < transformers.length; i++)
-            {
-                current = transformers[i]!(current);
-            }
-            return current;
-        }) as Sequence<T>["pipe"],
+        apply: <U>(transformer: SequenceTransformer<T, U>): U => transformer(seq),
         [Symbol.iterator]: (): globalThis.Iterator<T> =>
         {
             const iterator = iterate();
@@ -3460,6 +4675,7 @@ export function Sequence<T = unknown>(source: SequenceIterable<T> | (() => Seque
 
 export namespace Sequence
 {
+    export type Transformer<T, U> = SequenceTransformer<T, U>;
     export type Iterable<T = unknown> = SequenceIterable<T>;
     export type Iterator<T> = SequenceIterator<T>;
     export const Iterator = SequenceIterator;
@@ -3485,7 +4701,7 @@ export namespace Sequence
         {
             for (let i = 0; i < count; i++)
             {
-                yield start + i * step;
+                yield start + (i * step);
             }
         });
     }
@@ -3525,794 +4741,48 @@ export namespace Sequence
             }
         });
     }
-
-
-    // ============================================================================
-    // Deferred (Lazy) Operators
-    // ============================================================================
-
-    /** Projects each element of a sequence into a new form. */
-    export function map<T, U>(mapper: (value: T, index: number) => U): Transformer<T, Sequence<U>>
-    {
-        return (seq) => Sequence<U>(function* ()
-        {
-            const iterator = seq.iterate();
-            let index = 0;
-            try
-            {
-                while (iterator.moveNext())
-                {
-                    yield mapper(iterator.current, index++);
-                }
-            }
-            finally
-            {
-                iterator.dispose();
-            }
-        });
-    }
-
-/** Projects each element to an iterable and flattens the resulting sequences into one sequence. */
-export function flatMap<T, U>(mapper: (value: T, index: number) => SequenceIterable<U>): Transformer<T, Sequence<U>>
-{
-    return (seq) => Sequence<U>(function* ()
-    {
-        const outer = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (outer.moveNext())
-            {
-                const inner = SequenceIterator(mapper(outer.current, index++));
-                try
-                {
-                    while (inner.moveNext())
-                    {
-                        yield inner.current;
-                    }
-                }
-                finally
-                {
-                    inner.dispose();
-                }
-            }
-        }
-        finally
-        {
-            outer.dispose();
-        }
-    });
-}
-
-/** Filters elements of a sequence based on a predicate. */
-export function filter<T>(predicate: (value: T, index: number) => boolean): Transformer<T, Sequence<T>>
-{
-    return (seq) => Sequence<T>(function* ()
-    {
-        const iterator = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                if (predicate(iterator.current, index++))
-                {
-                    yield iterator.current;
-                }
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    });
-}
-
-/** Executes a side-effect action on each element as it is pulled through the pipeline. */
-export function peek<T>(action: (value: T, index: number) => void): Transformer<T, Sequence<T>>
-{
-    return (seq) => Sequence<T>(function* ()
-    {
-        const iterator = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                action(iterator.current, index++);
-                yield iterator.current;
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    });
-}
-
-/** Yields up to `count` contiguous elements from the start of a sequence. */
-export function take<T>(count: number): Transformer<T, Sequence<T>>
-{
-    return (seq) => Sequence<T>(function* ()
-    {
-        if (count <= 0)
-        {
-            return;
-        }
-        const iterator = seq.iterate();
-        let remaining = count;
-        try
-        {
-            while (remaining > 0 && iterator.moveNext())
-            {
-                yield iterator.current;
-                remaining--;
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    });
-}
-
-/** Bypasses up to `count` elements at the start of a sequence and yields the remaining elements. */
-export function skip<T>(count: number): Transformer<T, Sequence<T>>
-{
-    return (seq) => Sequence<T>(function* ()
-    {
-        const iterator = seq.iterate();
-        let remaining = count;
-        try
-        {
-            while (remaining > 0 && iterator.moveNext())
-            {
-                remaining--;
-            }
-            while (iterator.moveNext())
-            {
-                yield iterator.current;
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    });
-}
-
-/** Yields elements from a sequence as long as a specified condition is true. */
-export function takeWhile<T>(predicate: (value: T, index: number) => boolean): Transformer<T, Sequence<T>>
-{
-    return (seq) => Sequence<T>(function* ()
-    {
-        const iterator = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (iterator.moveNext() && predicate(iterator.current, index++))
-            {
-                yield iterator.current;
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    });
-}
-
-/** Bypasses elements as long as a specified condition is true and yields the remaining elements. */
-export function skipWhile<T>(predicate: (value: T, index: number) => boolean): Transformer<T, Sequence<T>>
-{
-    return (seq) => Sequence<T>(function* ()
-    {
-        const iterator = seq.iterate();
-        let index = 0;
-        let skipping = true;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                if (skipping)
-                {
-                    if (predicate(iterator.current, index++))
-                    {
-                        continue;
-                    }
-                    skipping = false;
-                }
-                yield iterator.current;
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    });
-}
-
-/** Concatenates additional iterables onto the end of the sequence. */
-export function concat<T>(...others: SequenceIterable<T>[]): Transformer<T, Sequence<T>>
-{
-    return (seq) => Sequence<T>(function* ()
-    {
-        const sources: SequenceIterable<T>[] = [seq, ...others];
-        for (let i = 0; i < sources.length; i++)
-        {
-            const iterator = SequenceIterator(sources[i]!);
-            try
-            {
-                while (iterator.moveNext())
-                {
-                    yield iterator.current;
-                }
-            }
-            finally
-            {
-                iterator.dispose();
-            }
-        }
-    });
-}
-
-/** Combines elements of two sequences pairwise until either sequence ends. */
-export function zip<T, U, R = [T, U]>(
-    other: SequenceIterable<U>,
-    combiner: (left: T, right: U) => R = (left, right) => [left, right] as unknown as R
-): Transformer<T, Sequence<R>>
-{
-    return (seq) => Sequence<R>(function* ()
-    {
-        const leftIter = seq.iterate();
-        const rightIter = SequenceIterator(other);
-        try
-        {
-            while (leftIter.moveNext() && rightIter.moveNext())
-            {
-                yield combiner(leftIter.current, rightIter.current);
-            }
-        }
-        finally
-        {
-            leftIter.dispose();
-            rightIter.dispose();
-        }
-    });
-}
-
-/** Groups elements into arrays of at most `size` items. */
-export function chunk<T>(size: number): Transformer<T, Sequence<T[]>>
-{
-    if (!Number.isInteger(size) || size <= 0)
-    {
-        throw new Error(`Chunk size must be a positive integer, received ${size}.`);
-    }
-
-    return (seq) => Sequence<T[]>(function* ()
-    {
-        const iterator = seq.iterate();
-        let batch: T[] = [];
-        try
-        {
-            while (iterator.moveNext())
-            {
-                batch.push(iterator.current);
-                if (batch.length === size)
-                {
-                    yield batch;
-                    batch = [];
-                }
-            }
-            if (batch.length > 0)
-            {
-                yield batch;
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    });
-}
-
-/** Yields distinct elements from a sequence using an optional {@link EqualityComparer}. */
-export function distinct<T>(comparer?: EqualityComparer<T>): Transformer<T, Sequence<T>>
-{
-    return (seq) => Sequence<T>(function* ()
-    {
-        const iterator = seq.iterate();
-        try
-        {
-            if (!comparer)
-            {
-                const seen = new Set<T>();
-                while (iterator.moveNext())
-                {
-                    if (!seen.has(iterator.current))
-                    {
-                        seen.add(iterator.current);
-                        yield iterator.current;
-                    }
-                }
-            }
-            else
-            {
-                const seen: T[] = [];
-                while (iterator.moveNext())
-                {
-                    const item = iterator.current;
-                    let found = false;
-                    for (let i = 0; i < seen.length; i++)
-                    {
-                        if (comparer(item, seen[i]!))
-                        {
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found)
-                    {
-                        seen.push(item);
-                        yield item;
-                    }
-                }
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    });
-}
-
-/** Lazily buffers and sorts elements of a sequence on iteration. */
-export function orderBy<T>(comparer: (left: T, right: T) => number = defaultCompare): Transformer<T, Sequence<T>>
-{
-    return (seq) => Sequence<T>(function* ()
-    {
-        const items = seq.apply(toArray<T>());
-        items.sort(comparer);
-        for (let i = 0; i < items.length; i++)
-        {
-            yield items[i]!;
-        }
-    });
-}
-
-/** Lazily buffers and reverses the order of elements on iteration. */
-export function reverse<T>(): Transformer<T, Sequence<T>>
-{
-    return (seq) => Sequence<T>(function* ()
-    {
-        const items = seq.apply(toArray<T>());
-        for (let i = items.length - 1; i >= 0; i--)
-        {
-            yield items[i]!;
-        }
-    });
-}
-
-// ============================================================================
-// Terminal (Eager) Operators
-// ============================================================================
-
-/** Materializes the sequence into an array. */
-export function toArray<T>(): Transformer<T, T[]>
-{
-    return (seq) =>
-    {
-        const result: T[] = [];
-        const iterator = seq.iterate();
-        try
-        {
-            while (iterator.moveNext())
-            {
-                result.push(iterator.current);
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-        return result;
-    };
-}
-
-/** Materializes the sequence into a `Set`. */
-export function toSet<T>(): Transformer<T, Set<T>>
-{
-    return (seq) =>
-    {
-        const result = new Set<T>();
-        const iterator = seq.iterate();
-        try
-        {
-            while (iterator.moveNext())
-            {
-                result.add(iterator.current);
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-        return result;
-    };
-}
-
-/** Materializes the sequence into a `Map` using `keySelector` and optional `valueSelector`. */
-export function toMap<T, K, V = T>(
-    keySelector: (item: T) => K,
-    valueSelector: (item: T) => V = (item) => item as unknown as V
-): Transformer<T, Map<K, V>>
-{
-    return (seq) =>
-    {
-        const result = new Map<K, V>();
-        const iterator = seq.iterate();
-        try
-        {
-            while (iterator.moveNext())
-            {
-                const item = iterator.current;
-                result.set(keySelector(item), valueSelector(item));
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-        return result;
-    };
-}
-
-/** Concatenates string representations of all elements using `separator`. */
-export function join<T>(separator = ","): Transformer<T, string>
-{
-    return (seq) => seq.apply(toArray<T>()).join(separator);
-}
-
-/** Invokes `action` for each element in the sequence. */
-export function forEach<T>(action: (value: T, index: number) => void): Transformer<T, void>
-{
-    return (seq) =>
-    {
-        const iterator = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                action(iterator.current, index++);
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    };
-}
-
-/** Accumulates a single value over the sequence starting from `initialValue`. */
-export function reduce<T, Acc>(
-    reducer: (accumulator: Acc, value: T, index: number) => Acc,
-    initialValue: Acc
-): Transformer<T, Acc>
-{
-    return (seq) =>
-    {
-        let acc = initialValue;
-        const iterator = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                acc = reducer(acc, iterator.current, index++);
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-        return acc;
-    };
-}
-
-/** Counts elements in the sequence, optionally matching `predicate`. */
-export function count<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, number>
-{
-    return (seq) =>
-    {
-        let total = 0;
-        const iterator = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    total++;
-                }
-            }
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-        return total;
-    };
-}
-
-/** Determines whether any element exists (or satisfies `predicate`), short-circuiting on the first match. */
-export function any<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, boolean>
-{
-    return (seq) =>
-    {
-        const iterator = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    };
-}
-
-/** Determines whether all elements satisfy `predicate`, short-circuiting on the first failure. */
-export function all<T>(predicate: (value: T, index: number) => boolean): Transformer<T, boolean>
-{
-    return (seq) =>
-    {
-        const iterator = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                if (!predicate(iterator.current, index++))
-                {
-                    return false;
-                }
-            }
-            return true;
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    };
-}
-
-/** Determines whether the sequence contains `target` using an optional {@link EqualityComparer}. */
-export function contains<T>(target: T, comparer: EqualityComparer<T> = defaultEquals): Transformer<T, boolean>
-{
-    return (seq) => seq.apply(any((item) => comparer(item, target)));
-}
-
-/** Determines whether two sequences have identical length and equal elements in order. */
-export function sequenceEqual<T>(
-    other: SequenceIterable<T>,
-    comparer: EqualityComparer<T> = defaultEquals
-): Transformer<T, boolean>
-{
-    return (seq) =>
-    {
-        const left = seq.iterate();
-        const right = SequenceIterator(other);
-        try
-        {
-            while (true)
-            {
-                const hasLeft = left.moveNext();
-                const hasRight = right.moveNext();
-                if (hasLeft !== hasRight)
-                {
-                    return false;
-                }
-                if (!hasLeft)
-                {
-                    return true;
-                }
-                if (!comparer(left.current, right.current))
-                {
-                    return false;
-                }
-            }
-        }
-        finally
-        {
-            left.dispose();
-            right.dispose();
-        }
-    };
-}
-
-/** Returns the first element (optionally matching `predicate`) wrapped in {@link Maybe}, short-circuiting on match. */
-export function first<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, Maybe<T>>
-{
-    return (seq) =>
-    {
-        const iterator = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    return Maybe.Some(iterator.current);
-                }
-            }
-            return Maybe.None<T>();
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    };
-}
-
-/** Returns the last element (optionally matching `predicate`) wrapped in {@link Maybe}. */
-export function last<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, Maybe<T>>
-{
-    return (seq) =>
-    {
-        const iterator = seq.iterate();
-        let index = 0;
-        let result = Maybe.None<T>();
-        try
-        {
-            while (iterator.moveNext())
-            {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    result = Maybe.Some(iterator.current);
-                }
-            }
-            return result;
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    };
 }
 
 /**
- * Returns the only element (optionally matching `predicate`) wrapped in {@link Maybe}.
- * Throws if more than one matching element exists.
+ * Aggregated namespace of all {@link Sequence} composition, deferred, and terminal operators.
+ * Can be destructured (e.g., `const { map, filter, toArray } = Seq;`) for fluent pipelines.
  */
-export function single<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, Maybe<T>>
+export namespace Seq
 {
-    return (seq) =>
-    {
-        const iterator = seq.iterate();
-        let index = 0;
-        let found = false;
-        let match = undefined as T;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                if (!predicate || predicate(iterator.current, index++))
-                {
-                    if (found)
-                    {
-                        throw new Error("Sequence contains more than one matching element.");
-                    }
-                    found = true;
-                    match = iterator.current;
-                }
-            }
-            return found ? Maybe.Some(match) : Maybe.None<T>();
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    };
-}
+    // Deferred
+    export const chunk = sequence_chunk;
+    export const concat = sequence_concat;
+    export const distinct = sequence_distinct;
+    export const filter = sequence_filter;
+    export const flatMap = sequence_flatMap;
+    export const map = sequence_map;
+    export const orderBy = sequence_orderBy;
+    export const peek = sequence_peek;
+    export const reverse = sequence_reverse;
+    export const skip = sequence_skip;
+    export const skipWhile = sequence_skipWhile;
+    export const take = sequence_take;
+    export const takeWhile = sequence_takeWhile;
+    export const zip = sequence_zip;
 
-/** Returns the element at `targetIndex` wrapped in {@link Maybe}, short-circuiting once reached. */
-export function elementAt<T>(targetIndex: number): Transformer<T, Maybe<T>>
-{
-    return (seq) =>
-    {
-        if (!Number.isInteger(targetIndex) || targetIndex < 0)
-        {
-            return Maybe.None<T>();
-        }
-        const iterator = seq.iterate();
-        let index = 0;
-        try
-        {
-            while (iterator.moveNext())
-            {
-                if (index === targetIndex)
-                {
-                    return Maybe.Some(iterator.current);
-                }
-                index++;
-            }
-            return Maybe.None<T>();
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    };
-}
-
-/** Returns the minimum element according to `comparer` wrapped in {@link Maybe}. */
-export function min<T>(comparer: (left: T, right: T) => number = defaultCompare): Transformer<T, Maybe<T>>
-{
-    return (seq) =>
-    {
-        const iterator = seq.iterate();
-        try
-        {
-            if (!iterator.moveNext())
-            {
-                return Maybe.None<T>();
-            }
-            let best = iterator.current;
-            while (iterator.moveNext())
-            {
-                if (comparer(iterator.current, best) < 0)
-                {
-                    best = iterator.current;
-                }
-            }
-            return Maybe.Some(best);
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    };
-}
-
-/** Returns the maximum element according to `comparer` wrapped in {@link Maybe}. */
-export function max<T>(comparer: (left: T, right: T) => number = defaultCompare): Transformer<T, Maybe<T>>
-{
-    return (seq) =>
-    {
-        const iterator = seq.iterate();
-        try
-        {
-            if (!iterator.moveNext())
-            {
-                return Maybe.None<T>();
-            }
-            let best = iterator.current;
-            while (iterator.moveNext())
-            {
-                if (comparer(iterator.current, best) > 0)
-                {
-                    best = iterator.current;
-                }
-            }
-            return Maybe.Some(best);
-        }
-        finally
-        {
-            iterator.dispose();
-        }
-    };
-}
+    // Terminal
+    export const all = sequence_all;
+    export const any = sequence_any;
+    export const contains = sequence_contains;
+    export const count = sequence_count;
+    export const elementAt = sequence_elementAt;
+    export const first = sequence_first;
+    export const forEach = sequence_forEach;
+    export const join = sequence_join;
+    export const last = sequence_last;
+    export const max = sequence_max;
+    export const min = sequence_min;
+    export const reduce = sequence_reduce;
+    export const sequenceEqual = sequence_sequenceEqual;
+    export const single = sequence_single;
+    export const toArray = sequence_toArray;
+    export const toMap = sequence_toMap;
+    export const toSet = sequence_toSet;
 }
 
 export type Brand<TOriginal, TGeneric = unknown> = TOriginal &
@@ -7761,439 +8231,38 @@ export const Validation: Validation.GlobalContext = {
     createContext,
 } as const;
 
-export function all<T>(...validators: Validation<T>[]): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const errors: Validation.Error[] = [];
-
-        for (const validate of validators) {
-            const result = validate(entry, ctx);
-            if (!result.isValid) {
-                errors.push(...result.errors);
-            }
-        }
-
-        if (errors.length > 0) {
-            return ctx.failure(errors);
-        }
-        return ctx.success();
-    };
-}
-
-const EMAIL_REGEX = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/i;
-export const EMAIL_VALIDATION_ERROR_CODE = "VALIDATION_EMAIL";
-
-export function email(): Validation<string> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        if (EMAIL_REGEX.test(entry)) {
-            return ctx.success();
-        }
-
-        return ctx.failure({
-            message: "", // TODO: Create a default message
-            attempted: entry,
-            code: EMAIL_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-export function field<T extends object, K extends keyof T>(field: K, validator: Validation<T[K]>): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const propertyValue = entry[field];
-        const result = validator(propertyValue, ctx);
-
-        if (result.isValid) {
-            return result;
-        }
-
-        // Map errors to build the path chain (e.g., "parent.child.grandchild")
-        const mappedErrors = result.errors.map(err => ({
-            ...err,
-            property: err.property ? `${String(field)}.${err.property}` : String(field),
-            attempted: err.attempted !== undefined ? err.attempted : propertyValue,
-        }));
-
-        return ctx.failure(mappedErrors);
-    };
-}
-
-type ErrorPredicate = (value: Validation.Error, index?: number, array?: Validation.Error[]) => boolean;
-
-export function filter<T>(predicate: ErrorPredicate, ...validators: Validation<T>[]): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const errors: Validation.Error[] = [];
-
-        for (const validate of validators) {
-            const result = validate(entry, ctx);
-            if (!result.isValid) {
-                const filteredErrors = result.errors.filter(predicate);
-                errors.push(...filteredErrors);
-            }
-        }
-
-        if (errors.length > 0) {
-            return ctx.failure(errors);
-        }
-        return ctx.success();
-    };
-}
-
-export const first = <T>(...validations: Validation<T>[]): Validation<T> => (entry, entryContext) => {
-
-    const ctx = entryContext ?? Validation;
-
-    if (entry === null || entry === undefined) {
-        return ctx.success();
-    }
-
-    for (const validate of validations) {
-        const result = validate(entry, ctx);
-        if (!result.isValid) {
-            return ctx.failure(result.errors[0]);
-        }
-    }
-
-    return ctx.success();
-};
-
-export function forEach<T>(validator: Validation<T>): Validation<T[]> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined || !Array.isArray(entry)) {
-            return ctx.success();
-        }
-
-        const errors: Validation.ErrorLike[] = [];
-
-        entry.forEach((item, index) => {
-            const result = validator(item, ctx);
-
-            if (!result.isValid) {
-
-                // Map the errors to inject the array index into the property path
-                const mappedErrors = result.errors.map(err => ({
-                    ...err,
-                    property: err.property ? `[${index}].${err.property}` : `[${index}]`,
-                    attempted: err.attempted !== undefined ? err.attempted : item,
-                }));
-
-                errors.push(...mappedErrors);
-            }
-        });
-
-        if (errors.length > 0) {
-            return ctx.failure(errors);
-        }
-        return ctx.success();
-    };
-}
-
-type InRangeDefinition = {
-    min?: number,
-    max?: number,
-}
-
-export const IN_RANGE_VALIDATION_ERROR_CODE = "VALIDATION_IN_RANGE";
-
-export function inRange({ min, max }: InRangeDefinition): Validation<number> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined || Number.isNaN(entry)) {
-            return ctx.success();
-        }
-
-        const tooSmall = min !== undefined && entry < min;
-        const tooLarge = max !== undefined && entry > max;
-
-        if (!tooSmall && !tooLarge) {
-            return ctx.success();
-        }
-
-        let defaultMsg = "Valor fora do limite permitido.";
-        if (min !== undefined && max !== undefined) {
-            defaultMsg = `O valor deve estar entre ${min} e ${max}.`;
-        } else if (min !== undefined) {
-            defaultMsg = `O valor deve ser no mínimo ${min}.`;
-        } else if (max !== undefined) {
-            defaultMsg = `O valor deve ser no máximo ${max}.`;
-        }
-
-        return ctx.failure({
-            message: defaultMsg, // TODO: default message
-            attempted: entry,
-            code: IN_RANGE_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}$/;
-const IPV6_REGEX = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(([0-9a-fA-F]{1,4}:){1,7}:)|(([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4})|(([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2})|(([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3})|(([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4})|(([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5})|([0-9a-fA-F]{1,4}:)((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
-
-export const IP_ADDRESS_VALIDATION_ERROR_CODE = "VALIDATION_IP_ADDRESS"
-
-export function ipAddress(): Validation<string> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        if (IPV4_REGEX.test(entry) || IPV6_REGEX.test(entry)) {
-            return ctx.success();
-        }
-
-        return ctx.failure({
-            message: "", // TODO: default message
-            attempted: entry,
-            code: IP_ADDRESS_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-type LengthDefinition = {
-    min?: number,
-    max?: number,
-}
-
-export const LENGTH_VALIDATION_ERROR_CODE = "VALIDATION_LENGTH";
-
-export function length<T extends string | unknown[] | undefined | null>({ min, max }: LengthDefinition): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const len = entry.length;
-        const tooShort = min !== undefined && len < min;
-        const tooLong = max !== undefined && len > max;
-
-        if (!tooShort && !tooLong) {
-            return ctx.success();
-        }
-
-        // Construct a sensible default message based on provided arguments
-        let defaultMsg = "Tamanho inválido.";
-        if (min !== undefined && max !== undefined) {
-            defaultMsg = `O tamanho deve estar entre ${min} e ${max}.`;
-        } else if (min !== undefined) {
-            defaultMsg = `O tamanho mínimo é ${min}.`;
-        } else if (max !== undefined) {
-            defaultMsg = `O tamanho máximo é ${max}.`;
-        }
-
-        return ctx.failure({
-            message: defaultMsg,
-            attempted: entry,
-            code: LENGTH_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-export const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
-
-export function noneOf<T>(forbiddenValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const isForbidden = comparer
-            ? forbiddenValues.some(t => comparer(entry, t))
-            : forbiddenValues.includes(entry);
-
-        if (!isForbidden) {
-            return ctx.success();
-        }
-
-        const defaultMsg = `O valor não pode ser um dos seguintes: ${forbiddenValues.join(", ")}.`;
-
-        return ctx.failure({
-            message: defaultMsg,
-            attempted: entry,
-            code: NONE_OF_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-export const NOT_EMTPY_VALIDATION_ERROR_CODE = "VALIDATION_NOT_EMPTY";
-
-export function notEmpty<T extends string | unknown[]>(): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        let isEmpty = false;
-
-        if (typeof entry === "string") {
-            isEmpty = entry.trim() === "";
-        } else if (Array.isArray(entry)) {
-            isEmpty = entry.length === 0;
-        }
-
-        if (!isEmpty) {
-            return ctx.success();
-        }
-
-        return ctx.failure({
-            message: "", // TODO: default message
-            attempted: entry,
-            code: NOT_EMTPY_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-export const ONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_ONE_OF";
-
-export function oneOf<T>(allowedValues: T[], comparer?: EqualityComparer<T>): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const isAllowed = comparer
-            ? allowedValues.some(t => comparer(entry, t))
-            : allowedValues.includes(entry);
-
-        if (isAllowed) {
-            return ctx.success();
-        }
-
-        const defaultMsg = `O valor deve ser um dos seguintes: ${allowedValues.join(", ")}.`;
-
-        return ctx.failure({
-            message: defaultMsg,
-            attempted: entry,
-            code: ONE_OF_VALIDATION_ERROR_CODE,
-        });
-    };
-}
-
-export const REQUIRED_VALIDATION_ERROR_CODE = "VALIDATION_REQUIRED";
-
-export const required = <T>(): Validation<T> => (entry, entryContext) => {
-
-    const ctx = entryContext ?? Validation;
-
-    if (entry !== null && entry !== undefined) {
-        return ctx.success();
-    }
-    
-    return ctx.failure({
-        message: "", // TODO: default message
-        attempted: entry,
-        code: REQUIRED_VALIDATION_ERROR_CODE,
-    });
-};
-
-export function select<T, V>(
-    accessor: (entry: T) => V, 
-    validator: Validation<V>,
-    /** Optional pathing as the 'property' identifier */
-    pathName?: string
-): Validation<T> {
-    return (entry, entryContext) => {
-
-        const ctx = entryContext ?? Validation;
-
-        if (entry === null || entry === undefined) {
-            return ctx.success();
-        }
-
-        const selectedValue = accessor(entry);
-        const result = validator(selectedValue, ctx);
-
-        if (result.isValid) {
-            return result;
-        }
-
-        // Map errors using the provided pathName
-        const errors = result.errors.map(err => ({
-            ...err,
-            property: pathName ? err.property ? `${pathName}.${err.property}` : pathName : undefined,
-            attempted: err.attempted !== undefined ? err.attempted : selectedValue,
-        }));
-
-        return ctx.failure(errors);
-    };
-}
-
 type ValidatorComplement = {
     readonly CODE: string;
-}
+};
 
 function withCode<T extends Function>(
-    validator: T, 
+    validator: T,
     code: string
 ): T & ValidatorComplement {
-    return Object.defineProperty(validator, 'CODE', {
+    return Object.defineProperty(validator, "CODE", {
         value: code,
         writable: false,
-        enumerable: true
+        enumerable: true,
     }) as T & ValidatorComplement;
 }
 
-export type Validate = never;
+/**
+ * Aggregated namespace of all built-in {@link Validation} validators and combinators.
+ */
+export namespace Validate {
+    export const email = withCode(validation_email, EMAIL_VALIDATION_ERROR_CODE);
+    export const inRange = withCode(validation_inRange, IN_RANGE_VALIDATION_ERROR_CODE);
+    export const ipAddress = withCode(validation_ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE);
+    export const length = withCode(validation_length, LENGTH_VALIDATION_ERROR_CODE);
+    export const noneOf = withCode(validation_noneOf, NONE_OF_VALIDATION_ERROR_CODE);
+    export const notEmpty = withCode(validation_notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE);
+    export const oneOf = withCode(validation_oneOf, ONE_OF_VALIDATION_ERROR_CODE);
+    export const required = withCode(validation_required, REQUIRED_VALIDATION_ERROR_CODE);
 
-export const Validate = {
-    email: withCode(email, EMAIL_VALIDATION_ERROR_CODE),
-    inRange: withCode(inRange, IN_RANGE_VALIDATION_ERROR_CODE),
-    ipAddress: withCode(ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE),
-    length: withCode(length, LENGTH_VALIDATION_ERROR_CODE),
-    noneOf: withCode(noneOf, NONE_OF_VALIDATION_ERROR_CODE),
-    notEmpty: withCode(notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE),
-    oneOf: withCode(oneOf, ONE_OF_VALIDATION_ERROR_CODE),
-    required: withCode(required, REQUIRED_VALIDATION_ERROR_CODE),
-
-    all,
-    filter,
-    first,
-    forEach,
-    field,
-    select,
-} as const;
+    export const all = validation_all;
+    export const filter = validation_filter;
+    export const first = validation_first;
+    export const forEach = validation_forEach;
+    export const field = validation_field;
+    export const select = validation_select;
+}

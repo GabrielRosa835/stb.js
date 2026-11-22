@@ -1,7 +1,7 @@
-import { Transformer, Sequence } from "../Sequence";
+import { Sequence, type SequenceTransformer } from "../../Sequence";
 
 /** Yields up to `count` contiguous elements from the start of a sequence. */
-export function take<T>(count: number): Transformer<T, Sequence<T>>
+export function sequence_take<T>(count: number): SequenceTransformer<T, Sequence<T>>
 {
     return (seq) => Sequence<T>(function* ()
     {

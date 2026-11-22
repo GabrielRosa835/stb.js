@@ -1,5 +1,5 @@
 import type { Disposable } from "../disposing/Disposable";
-import type { Sequence } from "./operators/Sequence";
+import type { Sequence } from "./Sequence";
 import { SequenceIterators } from "./SequenceIterators";
 
 /**

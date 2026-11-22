@@ -1,7 +1,7 @@
-import { Transformer } from "../Sequence";
+import type { SequenceTransformer } from "../../Sequence";
 
 /** Materializes the sequence into a `Set`. */
-export function toSet<T>(): Transformer<T, Set<T>>
+export function sequence_toSet<T>(): SequenceTransformer<T, Set<T>>
 {
     return (seq) =>
     {

@@ -1,1 +1,17 @@
-export { all } from "./all";
+export { sequence_all as all } from "./all";
+export { sequence_any as any } from "./any";
+export { sequence_contains as contains } from "./contains";
+export { sequence_count as count } from "./count";
+export { sequence_elementAt as elementAt } from "./elementAt";
+export { sequence_first as first } from "./first";
+export { sequence_forEach as forEach } from "./forEach";
+export { sequence_join as join } from "./join";
+export { sequence_last as last } from "./last";
+export { sequence_max as max } from "./max";
+export { sequence_min as min } from "./min";
+export { sequence_reduce as reduce } from "./reduce";
+export { sequence_sequenceEqual as sequenceEqual } from "./sequenceEqual";
+export { sequence_single as single } from "./single";
+export { sequence_toArray as toArray } from "./toArray";
+export { sequence_toMap as toMap } from "./toMap";
+export { sequence_toSet as toSet } from "./toSet";

@@ -1,8 +1,9 @@
+import { Comparer } from "../../../common/Comparer";
 import { Maybe } from "../../../results/Maybe";
-import { defaultCompare, Transformer } from "../Sequence";
+import type { SequenceTransformer } from "../../Sequence";
 
 /** Returns the maximum element according to `comparer` wrapped in {@link Maybe}. */
-export function max<T>(comparer: (left: T, right: T) => number = defaultCompare): Transformer<T, Maybe<T>>
+export function sequence_max<T>(comparer: Comparer<T> = Comparer.Default<T>()): SequenceTransformer<T, Maybe<T>>
 {
     return (seq) =>
     {

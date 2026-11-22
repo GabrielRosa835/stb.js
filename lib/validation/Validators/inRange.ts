@@ -7,7 +7,7 @@ type InRangeDefinition = {
 
 export const IN_RANGE_VALIDATION_ERROR_CODE = "VALIDATION_IN_RANGE";
 
-export function inRange({ min, max }: InRangeDefinition): Validation<number> {
+export function validation_inRange({ min, max }: InRangeDefinition): Validation<number> {
     return (entry, entryContext) => {
 
         const ctx = entryContext ?? Validation;

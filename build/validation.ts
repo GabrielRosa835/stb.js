@@ -4,9 +4,6 @@ export const validationBundle: BundleDefinition = {
     name: "stb.validation",
     dependencies: [
         "lib/common/EqualityComparer.ts",
-    ],
-    files: [
-        "lib/validation/Validation.ts",
         "lib/validation/Validators/all.ts",
         "lib/validation/Validators/email.ts",
         "lib/validation/Validators/field.ts",
@@ -21,6 +18,9 @@ export const validationBundle: BundleDefinition = {
         "lib/validation/Validators/oneOf.ts",
         "lib/validation/Validators/required.ts",
         "lib/validation/Validators/select.ts",
+    ],
+    files: [
+        "lib/validation/Validation.ts",
         "lib/validation/Validate.ts",
     ],
 };

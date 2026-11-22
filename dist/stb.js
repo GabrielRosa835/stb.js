@@ -19,6 +19,793 @@ var ServiceTypeMetadata;
   }
   ServiceTypeMetadata.all = all;
 })(ServiceTypeMetadata ||= {});
+function sequence_toArray() {
+  return (seq) => {
+    const result = [];
+    const iterator = seq.iterate();
+    try {
+      while (iterator.moveNext()) {
+        result.push(iterator.current);
+      }
+    } finally {
+      iterator.dispose();
+    }
+    return result;
+  };
+}
+function sequence_any(predicate) {
+  return (seq) => {
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext()) {
+        if (!predicate || predicate(iterator.current, index++)) {
+          return true;
+        }
+      }
+      return false;
+    } finally {
+      iterator.dispose();
+    }
+  };
+}
+function sequence_all(predicate) {
+  return (seq) => {
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext()) {
+        if (!predicate(iterator.current, index++)) {
+          return false;
+        }
+      }
+      return true;
+    } finally {
+      iterator.dispose();
+    }
+  };
+}
+function sequence_contains(target, comparer = EqualityComparer.Default()) {
+  return (seq) => seq.apply(sequence_any((item) => comparer(item, target)));
+}
+function sequence_count(predicate) {
+  return (seq) => {
+    let total = 0;
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext()) {
+        if (!predicate || predicate(iterator.current, index++)) {
+          total++;
+        }
+      }
+    } finally {
+      iterator.dispose();
+    }
+    return total;
+  };
+}
+function sequence_elementAt(targetIndex) {
+  return (seq) => {
+    if (!Number.isInteger(targetIndex) || targetIndex < 0) {
+      return Maybe.None();
+    }
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext()) {
+        if (index === targetIndex) {
+          return Maybe.Some(iterator.current);
+        }
+        index++;
+      }
+      return Maybe.None();
+    } finally {
+      iterator.dispose();
+    }
+  };
+}
+function sequence_first(predicate) {
+  return (seq) => {
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext()) {
+        if (!predicate || predicate(iterator.current, index++)) {
+          return Maybe.Some(iterator.current);
+        }
+      }
+      return Maybe.None();
+    } finally {
+      iterator.dispose();
+    }
+  };
+}
+function sequence_forEach(action) {
+  return (seq) => {
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext()) {
+        action(iterator.current, index++);
+      }
+    } finally {
+      iterator.dispose();
+    }
+  };
+}
+function sequence_join(separator = ",") {
+  return (seq) => seq.apply(sequence_toArray()).join(separator);
+}
+function sequence_last(predicate) {
+  return (seq) => {
+    const iterator = seq.iterate();
+    let index = 0;
+    let result = Maybe.None();
+    try {
+      while (iterator.moveNext()) {
+        if (!predicate || predicate(iterator.current, index++)) {
+          result = Maybe.Some(iterator.current);
+        }
+      }
+      return result;
+    } finally {
+      iterator.dispose();
+    }
+  };
+}
+function sequence_max(comparer = Comparer.Default()) {
+  return (seq) => {
+    const iterator = seq.iterate();
+    try {
+      if (!iterator.moveNext()) {
+        return Maybe.None();
+      }
+      let best = iterator.current;
+      while (iterator.moveNext()) {
+        if (comparer(iterator.current, best) > 0) {
+          best = iterator.current;
+        }
+      }
+      return Maybe.Some(best);
+    } finally {
+      iterator.dispose();
+    }
+  };
+}
+function sequence_min(comparer = Comparer.Default()) {
+  return (seq) => {
+    const iterator = seq.iterate();
+    try {
+      if (!iterator.moveNext()) {
+        return Maybe.None();
+      }
+      let best = iterator.current;
+      while (iterator.moveNext()) {
+        if (comparer(iterator.current, best) < 0) {
+          best = iterator.current;
+        }
+      }
+      return Maybe.Some(best);
+    } finally {
+      iterator.dispose();
+    }
+  };
+}
+function sequence_reduce(reducer, initialValue) {
+  return (seq) => {
+    let acc = initialValue;
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext()) {
+        acc = reducer(acc, iterator.current, index++);
+      }
+    } finally {
+      iterator.dispose();
+    }
+    return acc;
+  };
+}
+function sequence_sequenceEqual(other, comparer = EqualityComparer.Default()) {
+  return (seq) => {
+    const left = seq.iterate();
+    const right = SequenceIterator(other);
+    try {
+      while (true) {
+        const hasLeft = left.moveNext();
+        const hasRight = right.moveNext();
+        if (hasLeft !== hasRight) {
+          return false;
+        }
+        if (!hasLeft) {
+          return true;
+        }
+        if (!comparer(left.current, right.current)) {
+          return false;
+        }
+      }
+    } finally {
+      left.dispose();
+      right.dispose();
+    }
+  };
+}
+function sequence_single(predicate) {
+  return (seq) => {
+    const iterator = seq.iterate();
+    let index = 0;
+    let found = false;
+    let match = undefined;
+    try {
+      while (iterator.moveNext()) {
+        if (!predicate || predicate(iterator.current, index++)) {
+          if (found) {
+            throw new Error("Sequence contains more than one matching element.");
+          }
+          found = true;
+          match = iterator.current;
+        }
+      }
+      return found ? Maybe.Some(match) : Maybe.None();
+    } finally {
+      iterator.dispose();
+    }
+  };
+}
+function sequence_toMap(keySelector, valueSelector = (item) => item) {
+  return (seq) => {
+    const result = new Map;
+    const iterator = seq.iterate();
+    try {
+      while (iterator.moveNext()) {
+        const item = iterator.current;
+        result.set(keySelector(item), valueSelector(item));
+      }
+    } finally {
+      iterator.dispose();
+    }
+    return result;
+  };
+}
+function sequence_toSet() {
+  return (seq) => {
+    const result = new Set;
+    const iterator = seq.iterate();
+    try {
+      while (iterator.moveNext()) {
+        result.add(iterator.current);
+      }
+    } finally {
+      iterator.dispose();
+    }
+    return result;
+  };
+}
+function sequence_chunk(size) {
+  if (!Number.isInteger(size) || size <= 0) {
+    throw new Error(`Chunk size must be a positive integer, received ${size}.`);
+  }
+  return (seq) => Sequence(function* () {
+    const iterator = seq.iterate();
+    let batch = [];
+    try {
+      while (iterator.moveNext()) {
+        batch.push(iterator.current);
+        if (batch.length === size) {
+          yield batch;
+          batch = [];
+        }
+      }
+      if (batch.length > 0) {
+        yield batch;
+      }
+    } finally {
+      iterator.dispose();
+    }
+  });
+}
+function sequence_concat(...others) {
+  return (seq) => Sequence(function* () {
+    const sources = [seq, ...others];
+    for (let i = 0;i < sources.length; i++) {
+      const iterator = SequenceIterator(sources[i]);
+      try {
+        while (iterator.moveNext()) {
+          yield iterator.current;
+        }
+      } finally {
+        iterator.dispose();
+      }
+    }
+  });
+}
+function sequence_distinct(comparer) {
+  return (seq) => Sequence(function* () {
+    const iterator = seq.iterate();
+    try {
+      if (!comparer) {
+        const seen = new Set;
+        while (iterator.moveNext()) {
+          if (!seen.has(iterator.current)) {
+            seen.add(iterator.current);
+            yield iterator.current;
+          }
+        }
+      } else {
+        const seen = [];
+        while (iterator.moveNext()) {
+          const item = iterator.current;
+          let found = false;
+          for (let i = 0;i < seen.length; i++) {
+            if (comparer(item, seen[i])) {
+              found = true;
+              break;
+            }
+          }
+          if (!found) {
+            seen.push(item);
+            yield item;
+          }
+        }
+      }
+    } finally {
+      iterator.dispose();
+    }
+  });
+}
+function sequence_filter(predicate) {
+  return (seq) => Sequence(function* () {
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext()) {
+        if (predicate(iterator.current, index++)) {
+          yield iterator.current;
+        }
+      }
+    } finally {
+      iterator.dispose();
+    }
+  });
+}
+function sequence_flatMap(mapper) {
+  return (seq) => Sequence(function* () {
+    const outer = seq.iterate();
+    let index = 0;
+    try {
+      while (outer.moveNext()) {
+        const inner = SequenceIterator(mapper(outer.current, index++));
+        try {
+          while (inner.moveNext()) {
+            yield inner.current;
+          }
+        } finally {
+          inner.dispose();
+        }
+      }
+    } finally {
+      outer.dispose();
+    }
+  });
+}
+function sequence_map(mapper) {
+  return (seq) => Sequence(function* () {
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext()) {
+        yield mapper(iterator.current, index++);
+      }
+    } finally {
+      iterator.dispose();
+    }
+  });
+}
+function sequence_orderBy(comparer = Comparer.Default()) {
+  return (seq) => Sequence(function* () {
+    const items = seq.apply(sequence_toArray());
+    items.sort(comparer);
+    for (let i = 0;i < items.length; i++) {
+      yield items[i];
+    }
+  });
+}
+function sequence_peek(action) {
+  return (seq) => Sequence(function* () {
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext()) {
+        action(iterator.current, index++);
+        yield iterator.current;
+      }
+    } finally {
+      iterator.dispose();
+    }
+  });
+}
+function sequence_reverse() {
+  return (seq) => Sequence(function* () {
+    const items = seq.apply(sequence_toArray());
+    for (let i = items.length - 1;i >= 0; i--) {
+      yield items[i];
+    }
+  });
+}
+function sequence_skip(count) {
+  return (seq) => Sequence(function* () {
+    const iterator = seq.iterate();
+    let remaining = count;
+    try {
+      while (remaining > 0 && iterator.moveNext()) {
+        remaining--;
+      }
+      while (iterator.moveNext()) {
+        yield iterator.current;
+      }
+    } finally {
+      iterator.dispose();
+    }
+  });
+}
+function sequence_skipWhile(predicate) {
+  return (seq) => Sequence(function* () {
+    const iterator = seq.iterate();
+    let index = 0;
+    let skipping = true;
+    try {
+      while (iterator.moveNext()) {
+        if (skipping) {
+          if (predicate(iterator.current, index++)) {
+            continue;
+          }
+          skipping = false;
+        }
+        yield iterator.current;
+      }
+    } finally {
+      iterator.dispose();
+    }
+  });
+}
+function sequence_take(count) {
+  return (seq) => Sequence(function* () {
+    if (count <= 0) {
+      return;
+    }
+    const iterator = seq.iterate();
+    let remaining = count;
+    try {
+      while (remaining > 0 && iterator.moveNext()) {
+        yield iterator.current;
+        remaining--;
+      }
+    } finally {
+      iterator.dispose();
+    }
+  });
+}
+function sequence_takeWhile(predicate) {
+  return (seq) => Sequence(function* () {
+    const iterator = seq.iterate();
+    let index = 0;
+    try {
+      while (iterator.moveNext() && predicate(iterator.current, index++)) {
+        yield iterator.current;
+      }
+    } finally {
+      iterator.dispose();
+    }
+  });
+}
+function sequence_zip(other, combiner = (left, right) => [left, right]) {
+  return (seq) => Sequence(function* () {
+    const leftIter = seq.iterate();
+    const rightIter = SequenceIterator(other);
+    try {
+      while (leftIter.moveNext() && rightIter.moveNext()) {
+        yield combiner(leftIter.current, rightIter.current);
+      }
+    } finally {
+      leftIter.dispose();
+      rightIter.dispose();
+    }
+  });
+}
+function validation_all(...validators) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const errors = [];
+    for (const validate of validators) {
+      const result = validate(entry, ctx);
+      if (!result.isValid) {
+        errors.push(...result.errors);
+      }
+    }
+    if (errors.length > 0) {
+      return ctx.failure(errors);
+    }
+    return ctx.success();
+  };
+}
+const EMAIL_REGEX = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/i;
+const EMAIL_VALIDATION_ERROR_CODE = "VALIDATION_EMAIL";
+function validation_email() {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    if (EMAIL_REGEX.test(entry)) {
+      return ctx.success();
+    }
+    return ctx.failure({
+      message: "",
+      attempted: entry,
+      code: EMAIL_VALIDATION_ERROR_CODE
+    });
+  };
+}
+function validation_field(field, validator) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const propertyValue = entry[field];
+    const result = validator(propertyValue, ctx);
+    if (result.isValid) {
+      return result;
+    }
+    const mappedErrors = result.errors.map((err) => ({
+      ...err,
+      property: err.property ? `${String(field)}.${err.property}` : String(field),
+      attempted: err.attempted !== undefined ? err.attempted : propertyValue
+    }));
+    return ctx.failure(mappedErrors);
+  };
+}
+function validation_filter(predicate, ...validators) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const errors = [];
+    for (const validate of validators) {
+      const result = validate(entry, ctx);
+      if (!result.isValid) {
+        const filteredErrors = result.errors.filter(predicate);
+        errors.push(...filteredErrors);
+      }
+    }
+    if (errors.length > 0) {
+      return ctx.failure(errors);
+    }
+    return ctx.success();
+  };
+}
+const validation_first = (...validations) => (entry, entryContext) => {
+  const ctx = entryContext ?? Validation;
+  if (entry === null || entry === undefined) {
+    return ctx.success();
+  }
+  for (const validate of validations) {
+    const result = validate(entry, ctx);
+    if (!result.isValid) {
+      return ctx.failure(result.errors[0]);
+    }
+  }
+  return ctx.success();
+};
+function validation_forEach(validator) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined || !Array.isArray(entry)) {
+      return ctx.success();
+    }
+    const errors = [];
+    entry.forEach((item, index) => {
+      const result = validator(item, ctx);
+      if (!result.isValid) {
+        const mappedErrors = result.errors.map((err) => ({
+          ...err,
+          property: err.property ? `[${index}].${err.property}` : `[${index}]`,
+          attempted: err.attempted !== undefined ? err.attempted : item
+        }));
+        errors.push(...mappedErrors);
+      }
+    });
+    if (errors.length > 0) {
+      return ctx.failure(errors);
+    }
+    return ctx.success();
+  };
+}
+const IN_RANGE_VALIDATION_ERROR_CODE = "VALIDATION_IN_RANGE";
+function validation_inRange({ min, max }) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined || Number.isNaN(entry)) {
+      return ctx.success();
+    }
+    const tooSmall = min !== undefined && entry < min;
+    const tooLarge = max !== undefined && entry > max;
+    if (!tooSmall && !tooLarge) {
+      return ctx.success();
+    }
+    let defaultMsg = "Valor fora do limite permitido.";
+    if (min !== undefined && max !== undefined) {
+      defaultMsg = `O valor deve estar entre ${min} e ${max}.`;
+    } else if (min !== undefined) {
+      defaultMsg = `O valor deve ser no mínimo ${min}.`;
+    } else if (max !== undefined) {
+      defaultMsg = `O valor deve ser no máximo ${max}.`;
+    }
+    return ctx.failure({
+      message: defaultMsg,
+      attempted: entry,
+      code: IN_RANGE_VALIDATION_ERROR_CODE
+    });
+  };
+}
+const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}$/;
+const IPV6_REGEX = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(([0-9a-fA-F]{1,4}:){1,7}:)|(([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4})|(([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2})|(([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3})|(([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4})|(([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5})|([0-9a-fA-F]{1,4}:)((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
+const IP_ADDRESS_VALIDATION_ERROR_CODE = "VALIDATION_IP_ADDRESS";
+function validation_ipAddress() {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    if (IPV4_REGEX.test(entry) || IPV6_REGEX.test(entry)) {
+      return ctx.success();
+    }
+    return ctx.failure({
+      message: "",
+      attempted: entry,
+      code: IP_ADDRESS_VALIDATION_ERROR_CODE
+    });
+  };
+}
+const LENGTH_VALIDATION_ERROR_CODE = "VALIDATION_LENGTH";
+function validation_length({ min, max }) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const len = entry.length;
+    const tooShort = min !== undefined && len < min;
+    const tooLong = max !== undefined && len > max;
+    if (!tooShort && !tooLong) {
+      return ctx.success();
+    }
+    let defaultMsg = "Tamanho inválido.";
+    if (min !== undefined && max !== undefined) {
+      defaultMsg = `O tamanho deve estar entre ${min} e ${max}.`;
+    } else if (min !== undefined) {
+      defaultMsg = `O tamanho mínimo é ${min}.`;
+    } else if (max !== undefined) {
+      defaultMsg = `O tamanho máximo é ${max}.`;
+    }
+    return ctx.failure({
+      message: defaultMsg,
+      attempted: entry,
+      code: LENGTH_VALIDATION_ERROR_CODE
+    });
+  };
+}
+const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
+function validation_noneOf(forbiddenValues, comparer) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const isForbidden = comparer ? forbiddenValues.some((t) => comparer(entry, t)) : forbiddenValues.includes(entry);
+    if (!isForbidden) {
+      return ctx.success();
+    }
+    const defaultMsg = `O valor não pode ser um dos seguintes: ${forbiddenValues.join(", ")}.`;
+    return ctx.failure({
+      message: defaultMsg,
+      attempted: entry,
+      code: NONE_OF_VALIDATION_ERROR_CODE
+    });
+  };
+}
+const NOT_EMTPY_VALIDATION_ERROR_CODE = "VALIDATION_NOT_EMPTY";
+function validation_notEmpty() {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    let isEmpty = false;
+    if (typeof entry === "string") {
+      isEmpty = entry.trim() === "";
+    } else if (Array.isArray(entry)) {
+      isEmpty = entry.length === 0;
+    }
+    if (!isEmpty) {
+      return ctx.success();
+    }
+    return ctx.failure({
+      message: "",
+      attempted: entry,
+      code: NOT_EMTPY_VALIDATION_ERROR_CODE
+    });
+  };
+}
+const ONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_ONE_OF";
+function validation_oneOf(allowedValues, comparer) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const isAllowed = comparer ? allowedValues.some((t) => comparer(entry, t)) : allowedValues.includes(entry);
+    if (isAllowed) {
+      return ctx.success();
+    }
+    const defaultMsg = `O valor deve ser um dos seguintes: ${allowedValues.join(", ")}.`;
+    return ctx.failure({
+      message: defaultMsg,
+      attempted: entry,
+      code: ONE_OF_VALIDATION_ERROR_CODE
+    });
+  };
+}
+const REQUIRED_VALIDATION_ERROR_CODE = "VALIDATION_REQUIRED";
+const validation_required = () => (entry, entryContext) => {
+  const ctx = entryContext ?? Validation;
+  if (entry !== null && entry !== undefined) {
+    return ctx.success();
+  }
+  return ctx.failure({
+    message: "",
+    attempted: entry,
+    code: REQUIRED_VALIDATION_ERROR_CODE
+  });
+};
+function validation_select(accessor, validator, pathName) {
+  return (entry, entryContext) => {
+    const ctx = entryContext ?? Validation;
+    if (entry === null || entry === undefined) {
+      return ctx.success();
+    }
+    const selectedValue = accessor(entry);
+    const result = validator(selectedValue, ctx);
+    if (result.isValid) {
+      return result;
+    }
+    const errors = result.errors.map((err) => ({
+      ...err,
+      property: pathName ? err.property ? `${pathName}.${err.property}` : pathName : undefined,
+      attempted: err.attempted !== undefined ? err.attempted : selectedValue
+    }));
+    return ctx.failure(errors);
+  };
+}
+export var Comparer;
+((Comparer) => {
+  function Default() {
+    return (left, right) => left < right ? -1 : left > right ? 1 : 0;
+  }
+  Comparer.Default = Default;
+})(Comparer ||= {});
+export var EqualityComparer;
+((EqualityComparer) => {
+  function Default() {
+    return (left, right) => left === right || Number.isNaN(left) && Number.isNaN(right);
+  }
+  EqualityComparer.Default = Default;
+})(EqualityComparer ||= {});
 export var Disposable;
 ((Disposable) => {
   function canDispose(value) {
@@ -1604,6 +2391,65 @@ export var Results;
   }
   Results.perhaps = perhaps;
 })(Results ||= {});
+export var SequenceIterators;
+((SequenceIterators) => {
+  function ArrayIterator(array) {
+    let index = -1;
+    let disposed = false;
+    let currentValue = undefined;
+    return {
+      moveNext() {
+        if (disposed) {
+          return false;
+        }
+        index++;
+        if (index < array.length) {
+          currentValue = array[index];
+          return true;
+        }
+        disposed = true;
+        return false;
+      },
+      get current() {
+        return currentValue;
+      },
+      dispose() {
+        disposed = true;
+      }
+    };
+  }
+  SequenceIterators.ArrayIterator = ArrayIterator;
+  function IterableIterator(iterable) {
+    const jsIterator = iterable[Symbol.iterator]();
+    let disposed = false;
+    let currentValue = undefined;
+    const dispose = () => {
+      if (!disposed) {
+        disposed = true;
+        jsIterator.return?.();
+      }
+    };
+    return {
+      moveNext() {
+        if (disposed) {
+          return false;
+        }
+        const next = jsIterator.next();
+        if (next.done) {
+          disposed = true;
+          return false;
+        }
+        currentValue = next.value;
+        return true;
+      },
+      get current() {
+        return currentValue;
+      },
+      dispose
+    };
+  }
+  SequenceIterators.IterableIterator = IterableIterator;
+})(SequenceIterators ||= {});
 function isSequenceIterator(value) {
   return typeof value === "object" && value !== null && typeof value.moveNext === "function" && typeof value.dispose === "function";
 }
@@ -1618,60 +2464,10 @@ export function SequenceIterator(iterable) {
     return iterable.iterate();
   }
   if (Array.isArray(iterable)) {
-    let index = -1;
-    let disposed = false;
-    let currentValue = undefined;
-    return {
-      moveNext() {
-        if (disposed) {
-          return false;
-        }
-        index++;
-        if (index < iterable.length) {
-          currentValue = iterable[index];
-          return true;
-        }
-        disposed = true;
-        return false;
-      },
-      get current() {
-        return currentValue;
-      },
-      dispose() {
-        disposed = true;
-      }
-    };
+    return SequenceIterators.ArrayIterator(iterable);
   }
-  const jsIterator = iterable[Symbol.iterator]();
-  let disposed = false;
-  let currentValue = undefined;
-  const dispose = () => {
-    if (!disposed) {
-      disposed = true;
-      jsIterator.return?.();
-    }
-  };
-  return {
-    moveNext() {
-      if (disposed) {
-        return false;
-      }
-      const next = jsIterator.next();
-      if (next.done) {
-        disposed = true;
-        return false;
-      }
-      currentValue = next.value;
-      return true;
-    },
-    get current() {
-      return currentValue;
-    },
-    dispose
-  };
+  return SequenceIterators.IterableIterator(iterable);
 }
-const defaultEquals = (left, right) => left === right || Number.isNaN(left) && Number.isNaN(right);
-const defaultCompare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 export function Sequence(source) {
   const iterate = () => {
     const iterable = typeof source === "function" ? source() : source;
@@ -1680,13 +2476,6 @@ export function Sequence(source) {
   const seq = {
     iterate,
     apply: (transformer) => transformer(seq),
-    pipe: (...transformers) => {
-      let current = seq;
-      for (let i = 0;i < transformers.length; i++) {
-        current = transformers[i](current);
-      }
-      return current;
-    },
     [Symbol.iterator]: () => {
       const iterator = iterate();
       return {
@@ -1749,532 +2538,41 @@ export function Sequence(source) {
     });
   }
   Sequence.generate = generate;
-  function map(mapper) {
-    return (seq) => Sequence(function* () {
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext()) {
-          yield mapper(iterator.current, index++);
-        }
-      } finally {
-        iterator.dispose();
-      }
-    });
-  }
-  Sequence.map = map;
-  function flatMap(mapper) {
-    return (seq) => Sequence(function* () {
-      const outer = seq.iterate();
-      let index = 0;
-      try {
-        while (outer.moveNext()) {
-          const inner = SequenceIterator(mapper(outer.current, index++));
-          try {
-            while (inner.moveNext()) {
-              yield inner.current;
-            }
-          } finally {
-            inner.dispose();
-          }
-        }
-      } finally {
-        outer.dispose();
-      }
-    });
-  }
-  Sequence.flatMap = flatMap;
-  function filter(predicate) {
-    return (seq) => Sequence(function* () {
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext()) {
-          if (predicate(iterator.current, index++)) {
-            yield iterator.current;
-          }
-        }
-      } finally {
-        iterator.dispose();
-      }
-    });
-  }
-  Sequence.filter = filter;
-  function peek(action) {
-    return (seq) => Sequence(function* () {
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext()) {
-          action(iterator.current, index++);
-          yield iterator.current;
-        }
-      } finally {
-        iterator.dispose();
-      }
-    });
-  }
-  Sequence.peek = peek;
-  function take(count) {
-    return (seq) => Sequence(function* () {
-      if (count <= 0) {
-        return;
-      }
-      const iterator = seq.iterate();
-      let remaining = count;
-      try {
-        while (remaining > 0 && iterator.moveNext()) {
-          yield iterator.current;
-          remaining--;
-        }
-      } finally {
-        iterator.dispose();
-      }
-    });
-  }
-  Sequence.take = take;
-  function skip(count) {
-    return (seq) => Sequence(function* () {
-      const iterator = seq.iterate();
-      let remaining = count;
-      try {
-        while (remaining > 0 && iterator.moveNext()) {
-          remaining--;
-        }
-        while (iterator.moveNext()) {
-          yield iterator.current;
-        }
-      } finally {
-        iterator.dispose();
-      }
-    });
-  }
-  Sequence.skip = skip;
-  function takeWhile(predicate) {
-    return (seq) => Sequence(function* () {
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext() && predicate(iterator.current, index++)) {
-          yield iterator.current;
-        }
-      } finally {
-        iterator.dispose();
-      }
-    });
-  }
-  Sequence.takeWhile = takeWhile;
-  function skipWhile(predicate) {
-    return (seq) => Sequence(function* () {
-      const iterator = seq.iterate();
-      let index = 0;
-      let skipping = true;
-      try {
-        while (iterator.moveNext()) {
-          if (skipping) {
-            if (predicate(iterator.current, index++)) {
-              continue;
-            }
-            skipping = false;
-          }
-          yield iterator.current;
-        }
-      } finally {
-        iterator.dispose();
-      }
-    });
-  }
-  Sequence.skipWhile = skipWhile;
-  function concat(...others) {
-    return (seq) => Sequence(function* () {
-      const sources = [seq, ...others];
-      for (let i = 0;i < sources.length; i++) {
-        const iterator = SequenceIterator(sources[i]);
-        try {
-          while (iterator.moveNext()) {
-            yield iterator.current;
-          }
-        } finally {
-          iterator.dispose();
-        }
-      }
-    });
-  }
-  Sequence.concat = concat;
-  function zip(other, combiner = (left, right) => [left, right]) {
-    return (seq) => Sequence(function* () {
-      const leftIter = seq.iterate();
-      const rightIter = SequenceIterator(other);
-      try {
-        while (leftIter.moveNext() && rightIter.moveNext()) {
-          yield combiner(leftIter.current, rightIter.current);
-        }
-      } finally {
-        leftIter.dispose();
-        rightIter.dispose();
-      }
-    });
-  }
-  Sequence.zip = zip;
-  function chunk(size) {
-    if (!Number.isInteger(size) || size <= 0) {
-      throw new Error(`Chunk size must be a positive integer, received ${size}.`);
-    }
-    return (seq) => Sequence(function* () {
-      const iterator = seq.iterate();
-      let batch = [];
-      try {
-        while (iterator.moveNext()) {
-          batch.push(iterator.current);
-          if (batch.length === size) {
-            yield batch;
-            batch = [];
-          }
-        }
-        if (batch.length > 0) {
-          yield batch;
-        }
-      } finally {
-        iterator.dispose();
-      }
-    });
-  }
-  Sequence.chunk = chunk;
-  function distinct(comparer) {
-    return (seq) => Sequence(function* () {
-      const iterator = seq.iterate();
-      try {
-        if (!comparer) {
-          const seen = new Set;
-          while (iterator.moveNext()) {
-            if (!seen.has(iterator.current)) {
-              seen.add(iterator.current);
-              yield iterator.current;
-            }
-          }
-        } else {
-          const seen = [];
-          while (iterator.moveNext()) {
-            const item = iterator.current;
-            let found = false;
-            for (let i = 0;i < seen.length; i++) {
-              if (comparer(item, seen[i])) {
-                found = true;
-                break;
-              }
-            }
-            if (!found) {
-              seen.push(item);
-              yield item;
-            }
-          }
-        }
-      } finally {
-        iterator.dispose();
-      }
-    });
-  }
-  Sequence.distinct = distinct;
-  function orderBy(comparer = defaultCompare) {
-    return (seq) => Sequence(function* () {
-      const items = seq.apply(toArray());
-      items.sort(comparer);
-      for (let i = 0;i < items.length; i++) {
-        yield items[i];
-      }
-    });
-  }
-  Sequence.orderBy = orderBy;
-  function reverse() {
-    return (seq) => Sequence(function* () {
-      const items = seq.apply(toArray());
-      for (let i = items.length - 1;i >= 0; i--) {
-        yield items[i];
-      }
-    });
-  }
-  Sequence.reverse = reverse;
-  function toArray() {
-    return (seq) => {
-      const result = [];
-      const iterator = seq.iterate();
-      try {
-        while (iterator.moveNext()) {
-          result.push(iterator.current);
-        }
-      } finally {
-        iterator.dispose();
-      }
-      return result;
-    };
-  }
-  Sequence.toArray = toArray;
-  function toSet() {
-    return (seq) => {
-      const result = new Set;
-      const iterator = seq.iterate();
-      try {
-        while (iterator.moveNext()) {
-          result.add(iterator.current);
-        }
-      } finally {
-        iterator.dispose();
-      }
-      return result;
-    };
-  }
-  Sequence.toSet = toSet;
-  function toMap(keySelector, valueSelector = (item) => item) {
-    return (seq) => {
-      const result = new Map;
-      const iterator = seq.iterate();
-      try {
-        while (iterator.moveNext()) {
-          const item = iterator.current;
-          result.set(keySelector(item), valueSelector(item));
-        }
-      } finally {
-        iterator.dispose();
-      }
-      return result;
-    };
-  }
-  Sequence.toMap = toMap;
-  function join(separator = ",") {
-    return (seq) => seq.apply(toArray()).join(separator);
-  }
-  Sequence.join = join;
-  function forEach(action) {
-    return (seq) => {
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext()) {
-          action(iterator.current, index++);
-        }
-      } finally {
-        iterator.dispose();
-      }
-    };
-  }
-  Sequence.forEach = forEach;
-  function reduce(reducer, initialValue) {
-    return (seq) => {
-      let acc = initialValue;
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext()) {
-          acc = reducer(acc, iterator.current, index++);
-        }
-      } finally {
-        iterator.dispose();
-      }
-      return acc;
-    };
-  }
-  Sequence.reduce = reduce;
-  function count(predicate) {
-    return (seq) => {
-      let total = 0;
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext()) {
-          if (!predicate || predicate(iterator.current, index++)) {
-            total++;
-          }
-        }
-      } finally {
-        iterator.dispose();
-      }
-      return total;
-    };
-  }
-  Sequence.count = count;
-  function any(predicate) {
-    return (seq) => {
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext()) {
-          if (!predicate || predicate(iterator.current, index++)) {
-            return true;
-          }
-        }
-        return false;
-      } finally {
-        iterator.dispose();
-      }
-    };
-  }
-  Sequence.any = any;
-  function all(predicate) {
-    return (seq) => {
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext()) {
-          if (!predicate(iterator.current, index++)) {
-            return false;
-          }
-        }
-        return true;
-      } finally {
-        iterator.dispose();
-      }
-    };
-  }
-  Sequence.all = all;
-  function contains(target, comparer = defaultEquals) {
-    return (seq) => seq.apply(any((item) => comparer(item, target)));
-  }
-  Sequence.contains = contains;
-  function sequenceEqual(other, comparer = defaultEquals) {
-    return (seq) => {
-      const left = seq.iterate();
-      const right = SequenceIterator(other);
-      try {
-        while (true) {
-          const hasLeft = left.moveNext();
-          const hasRight = right.moveNext();
-          if (hasLeft !== hasRight) {
-            return false;
-          }
-          if (!hasLeft) {
-            return true;
-          }
-          if (!comparer(left.current, right.current)) {
-            return false;
-          }
-        }
-      } finally {
-        left.dispose();
-        right.dispose();
-      }
-    };
-  }
-  Sequence.sequenceEqual = sequenceEqual;
-  function first(predicate) {
-    return (seq) => {
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext()) {
-          if (!predicate || predicate(iterator.current, index++)) {
-            return Maybe.Some(iterator.current);
-          }
-        }
-        return Maybe.None();
-      } finally {
-        iterator.dispose();
-      }
-    };
-  }
-  Sequence.first = first;
-  function last(predicate) {
-    return (seq) => {
-      const iterator = seq.iterate();
-      let index = 0;
-      let result = Maybe.None();
-      try {
-        while (iterator.moveNext()) {
-          if (!predicate || predicate(iterator.current, index++)) {
-            result = Maybe.Some(iterator.current);
-          }
-        }
-        return result;
-      } finally {
-        iterator.dispose();
-      }
-    };
-  }
-  Sequence.last = last;
-  function single(predicate) {
-    return (seq) => {
-      const iterator = seq.iterate();
-      let index = 0;
-      let found = false;
-      let match = undefined;
-      try {
-        while (iterator.moveNext()) {
-          if (!predicate || predicate(iterator.current, index++)) {
-            if (found) {
-              throw new Error("Sequence contains more than one matching element.");
-            }
-            found = true;
-            match = iterator.current;
-          }
-        }
-        return found ? Maybe.Some(match) : Maybe.None();
-      } finally {
-        iterator.dispose();
-      }
-    };
-  }
-  Sequence.single = single;
-  function elementAt(targetIndex) {
-    return (seq) => {
-      if (!Number.isInteger(targetIndex) || targetIndex < 0) {
-        return Maybe.None();
-      }
-      const iterator = seq.iterate();
-      let index = 0;
-      try {
-        while (iterator.moveNext()) {
-          if (index === targetIndex) {
-            return Maybe.Some(iterator.current);
-          }
-          index++;
-        }
-        return Maybe.None();
-      } finally {
-        iterator.dispose();
-      }
-    };
-  }
-  Sequence.elementAt = elementAt;
-  function min(comparer = defaultCompare) {
-    return (seq) => {
-      const iterator = seq.iterate();
-      try {
-        if (!iterator.moveNext()) {
-          return Maybe.None();
-        }
-        let best = iterator.current;
-        while (iterator.moveNext()) {
-          if (comparer(iterator.current, best) < 0) {
-            best = iterator.current;
-          }
-        }
-        return Maybe.Some(best);
-      } finally {
-        iterator.dispose();
-      }
-    };
-  }
-  Sequence.min = min;
-  function max(comparer = defaultCompare) {
-    return (seq) => {
-      const iterator = seq.iterate();
-      try {
-        if (!iterator.moveNext()) {
-          return Maybe.None();
-        }
-        let best = iterator.current;
-        while (iterator.moveNext()) {
-          if (comparer(iterator.current, best) > 0) {
-            best = iterator.current;
-          }
-        }
-        return Maybe.Some(best);
-      } finally {
-        iterator.dispose();
-      }
-    };
-  }
-  Sequence.max = max;
 })(Sequence ||= {});
+export var Seq;
+((Seq) => {
+  Seq.chunk = sequence_chunk;
+  Seq.concat = sequence_concat;
+  Seq.distinct = sequence_distinct;
+  Seq.filter = sequence_filter;
+  Seq.flatMap = sequence_flatMap;
+  Seq.map = sequence_map;
+  Seq.orderBy = sequence_orderBy;
+  Seq.peek = sequence_peek;
+  Seq.reverse = sequence_reverse;
+  Seq.skip = sequence_skip;
+  Seq.skipWhile = sequence_skipWhile;
+  Seq.take = sequence_take;
+  Seq.takeWhile = sequence_takeWhile;
+  Seq.zip = sequence_zip;
+  Seq.all = sequence_all;
+  Seq.any = sequence_any;
+  Seq.contains = sequence_contains;
+  Seq.count = sequence_count;
+  Seq.elementAt = sequence_elementAt;
+  Seq.first = sequence_first;
+  Seq.forEach = sequence_forEach;
+  Seq.join = sequence_join;
+  Seq.last = sequence_last;
+  Seq.max = sequence_max;
+  Seq.min = sequence_min;
+  Seq.reduce = sequence_reduce;
+  Seq.sequenceEqual = sequence_sequenceEqual;
+  Seq.single = sequence_single;
+  Seq.toArray = sequence_toArray;
+  Seq.toMap = sequence_toMap;
+  Seq.toSet = sequence_toSet;
+})(Seq ||= {});
 const RAW_TARGET = Symbol("RAW_TARGET");
 function traverse(prop, target) {
   const parts = prop.split(".");
@@ -3764,285 +4062,6 @@ export const Validation = {
   ...createContext(undefined),
   createContext
 };
-export function all(...validators) {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined) {
-      return ctx.success();
-    }
-    const errors = [];
-    for (const validate of validators) {
-      const result = validate(entry, ctx);
-      if (!result.isValid) {
-        errors.push(...result.errors);
-      }
-    }
-    if (errors.length > 0) {
-      return ctx.failure(errors);
-    }
-    return ctx.success();
-  };
-}
-const EMAIL_REGEX = /[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/i;
-export const EMAIL_VALIDATION_ERROR_CODE = "VALIDATION_EMAIL";
-export function email() {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined) {
-      return ctx.success();
-    }
-    if (EMAIL_REGEX.test(entry)) {
-      return ctx.success();
-    }
-    return ctx.failure({
-      message: "",
-      attempted: entry,
-      code: EMAIL_VALIDATION_ERROR_CODE
-    });
-  };
-}
-export function field(field, validator) {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined) {
-      return ctx.success();
-    }
-    const propertyValue = entry[field];
-    const result = validator(propertyValue, ctx);
-    if (result.isValid) {
-      return result;
-    }
-    const mappedErrors = result.errors.map((err) => ({
-      ...err,
-      property: err.property ? `${String(field)}.${err.property}` : String(field),
-      attempted: err.attempted !== undefined ? err.attempted : propertyValue
-    }));
-    return ctx.failure(mappedErrors);
-  };
-}
-export function filter(predicate, ...validators) {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined) {
-      return ctx.success();
-    }
-    const errors = [];
-    for (const validate of validators) {
-      const result = validate(entry, ctx);
-      if (!result.isValid) {
-        const filteredErrors = result.errors.filter(predicate);
-        errors.push(...filteredErrors);
-      }
-    }
-    if (errors.length > 0) {
-      return ctx.failure(errors);
-    }
-    return ctx.success();
-  };
-}
-export const first = (...validations) => (entry, entryContext) => {
-  const ctx = entryContext ?? Validation;
-  if (entry === null || entry === undefined) {
-    return ctx.success();
-  }
-  for (const validate of validations) {
-    const result = validate(entry, ctx);
-    if (!result.isValid) {
-      return ctx.failure(result.errors[0]);
-    }
-  }
-  return ctx.success();
-};
-export function forEach(validator) {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined || !Array.isArray(entry)) {
-      return ctx.success();
-    }
-    const errors = [];
-    entry.forEach((item, index) => {
-      const result = validator(item, ctx);
-      if (!result.isValid) {
-        const mappedErrors = result.errors.map((err) => ({
-          ...err,
-          property: err.property ? `[${index}].${err.property}` : `[${index}]`,
-          attempted: err.attempted !== undefined ? err.attempted : item
-        }));
-        errors.push(...mappedErrors);
-      }
-    });
-    if (errors.length > 0) {
-      return ctx.failure(errors);
-    }
-    return ctx.success();
-  };
-}
-export const IN_RANGE_VALIDATION_ERROR_CODE = "VALIDATION_IN_RANGE";
-export function inRange({ min, max }) {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined || Number.isNaN(entry)) {
-      return ctx.success();
-    }
-    const tooSmall = min !== undefined && entry < min;
-    const tooLarge = max !== undefined && entry > max;
-    if (!tooSmall && !tooLarge) {
-      return ctx.success();
-    }
-    let defaultMsg = "Valor fora do limite permitido.";
-    if (min !== undefined && max !== undefined) {
-      defaultMsg = `O valor deve estar entre ${min} e ${max}.`;
-    } else if (min !== undefined) {
-      defaultMsg = `O valor deve ser no mínimo ${min}.`;
-    } else if (max !== undefined) {
-      defaultMsg = `O valor deve ser no máximo ${max}.`;
-    }
-    return ctx.failure({
-      message: defaultMsg,
-      attempted: entry,
-      code: IN_RANGE_VALIDATION_ERROR_CODE
-    });
-  };
-}
-const IPV4_REGEX = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}$/;
-const IPV6_REGEX = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(([0-9a-fA-F]{1,4}:){1,7}:)|(([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4})|(([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2})|(([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3})|(([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4})|(([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5})|([0-9a-fA-F]{1,4}:)((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
-export const IP_ADDRESS_VALIDATION_ERROR_CODE = "VALIDATION_IP_ADDRESS";
-export function ipAddress() {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined) {
-      return ctx.success();
-    }
-    if (IPV4_REGEX.test(entry) || IPV6_REGEX.test(entry)) {
-      return ctx.success();
-    }
-    return ctx.failure({
-      message: "",
-      attempted: entry,
-      code: IP_ADDRESS_VALIDATION_ERROR_CODE
-    });
-  };
-}
-export const LENGTH_VALIDATION_ERROR_CODE = "VALIDATION_LENGTH";
-export function length({ min, max }) {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined) {
-      return ctx.success();
-    }
-    const len = entry.length;
-    const tooShort = min !== undefined && len < min;
-    const tooLong = max !== undefined && len > max;
-    if (!tooShort && !tooLong) {
-      return ctx.success();
-    }
-    let defaultMsg = "Tamanho inválido.";
-    if (min !== undefined && max !== undefined) {
-      defaultMsg = `O tamanho deve estar entre ${min} e ${max}.`;
-    } else if (min !== undefined) {
-      defaultMsg = `O tamanho mínimo é ${min}.`;
-    } else if (max !== undefined) {
-      defaultMsg = `O tamanho máximo é ${max}.`;
-    }
-    return ctx.failure({
-      message: defaultMsg,
-      attempted: entry,
-      code: LENGTH_VALIDATION_ERROR_CODE
-    });
-  };
-}
-export const NONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_NONE_OF";
-export function noneOf(forbiddenValues, comparer) {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined) {
-      return ctx.success();
-    }
-    const isForbidden = comparer ? forbiddenValues.some((t) => comparer(entry, t)) : forbiddenValues.includes(entry);
-    if (!isForbidden) {
-      return ctx.success();
-    }
-    const defaultMsg = `O valor não pode ser um dos seguintes: ${forbiddenValues.join(", ")}.`;
-    return ctx.failure({
-      message: defaultMsg,
-      attempted: entry,
-      code: NONE_OF_VALIDATION_ERROR_CODE
-    });
-  };
-}
-export const NOT_EMTPY_VALIDATION_ERROR_CODE = "VALIDATION_NOT_EMPTY";
-export function notEmpty() {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined) {
-      return ctx.success();
-    }
-    let isEmpty = false;
-    if (typeof entry === "string") {
-      isEmpty = entry.trim() === "";
-    } else if (Array.isArray(entry)) {
-      isEmpty = entry.length === 0;
-    }
-    if (!isEmpty) {
-      return ctx.success();
-    }
-    return ctx.failure({
-      message: "",
-      attempted: entry,
-      code: NOT_EMTPY_VALIDATION_ERROR_CODE
-    });
-  };
-}
-export const ONE_OF_VALIDATION_ERROR_CODE = "VALIDATION_ONE_OF";
-export function oneOf(allowedValues, comparer) {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined) {
-      return ctx.success();
-    }
-    const isAllowed = comparer ? allowedValues.some((t) => comparer(entry, t)) : allowedValues.includes(entry);
-    if (isAllowed) {
-      return ctx.success();
-    }
-    const defaultMsg = `O valor deve ser um dos seguintes: ${allowedValues.join(", ")}.`;
-    return ctx.failure({
-      message: defaultMsg,
-      attempted: entry,
-      code: ONE_OF_VALIDATION_ERROR_CODE
-    });
-  };
-}
-export const REQUIRED_VALIDATION_ERROR_CODE = "VALIDATION_REQUIRED";
-export const required = () => (entry, entryContext) => {
-  const ctx = entryContext ?? Validation;
-  if (entry !== null && entry !== undefined) {
-    return ctx.success();
-  }
-  return ctx.failure({
-    message: "",
-    attempted: entry,
-    code: REQUIRED_VALIDATION_ERROR_CODE
-  });
-};
-export function select(accessor, validator, pathName) {
-  return (entry, entryContext) => {
-    const ctx = entryContext ?? Validation;
-    if (entry === null || entry === undefined) {
-      return ctx.success();
-    }
-    const selectedValue = accessor(entry);
-    const result = validator(selectedValue, ctx);
-    if (result.isValid) {
-      return result;
-    }
-    const errors = result.errors.map((err) => ({
-      ...err,
-      property: pathName ? err.property ? `${pathName}.${err.property}` : pathName : undefined,
-      attempted: err.attempted !== undefined ? err.attempted : selectedValue
-    }));
-    return ctx.failure(errors);
-  };
-}
 function withCode(validator, code) {
   return Object.defineProperty(validator, "CODE", {
     value: code,
@@ -4050,19 +4069,20 @@ function withCode(validator, code) {
     enumerable: true
   });
 }
-export const Validate = {
-  email: withCode(email, EMAIL_VALIDATION_ERROR_CODE),
-  inRange: withCode(inRange, IN_RANGE_VALIDATION_ERROR_CODE),
-  ipAddress: withCode(ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE),
-  length: withCode(length, LENGTH_VALIDATION_ERROR_CODE),
-  noneOf: withCode(noneOf, NONE_OF_VALIDATION_ERROR_CODE),
-  notEmpty: withCode(notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE),
-  oneOf: withCode(oneOf, ONE_OF_VALIDATION_ERROR_CODE),
-  required: withCode(required, REQUIRED_VALIDATION_ERROR_CODE),
-  all,
-  filter,
-  first,
-  forEach,
-  field,
-  select
-};
+export var Validate;
+((Validate) => {
+  Validate.email = withCode(validation_email, EMAIL_VALIDATION_ERROR_CODE);
+  Validate.inRange = withCode(validation_inRange, IN_RANGE_VALIDATION_ERROR_CODE);
+  Validate.ipAddress = withCode(validation_ipAddress, IP_ADDRESS_VALIDATION_ERROR_CODE);
+  Validate.length = withCode(validation_length, LENGTH_VALIDATION_ERROR_CODE);
+  Validate.noneOf = withCode(validation_noneOf, NONE_OF_VALIDATION_ERROR_CODE);
+  Validate.notEmpty = withCode(validation_notEmpty, NOT_EMTPY_VALIDATION_ERROR_CODE);
+  Validate.oneOf = withCode(validation_oneOf, ONE_OF_VALIDATION_ERROR_CODE);
+  Validate.required = withCode(validation_required, REQUIRED_VALIDATION_ERROR_CODE);
+  Validate.all = validation_all;
+  Validate.filter = validation_filter;
+  Validate.first = validation_first;
+  Validate.forEach = validation_forEach;
+  Validate.field = validation_field;
+  Validate.select = validation_select;
+})(Validate ||= {});

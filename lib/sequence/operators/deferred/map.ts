@@ -1,7 +1,7 @@
-import { Sequence } from "../../Sequence";
+import { Sequence, type SequenceTransformer } from "../../Sequence";
 
 /** Projects each element of a sequence into a new form. */
-export function map<T, U>(mapper: (value: T, index: number) => U): Sequence.Transformer<T, Sequence<U>>
+export function sequence_map<T, U>(mapper: (value: T, index: number) => U): SequenceTransformer<T, Sequence<U>>
 {
     return (seq) => Sequence<U>(function* ()
     {

@@ -1,7 +1,7 @@
-import { Transformer } from "../Sequence";
+import type { SequenceTransformer } from "../../Sequence";
 
 /** Invokes `action` for each element in the sequence. */
-export function forEach<T>(action: (value: T, index: number) => void): Transformer<T, void>
+export function sequence_forEach<T>(action: (value: T, index: number) => void): SequenceTransformer<T, void>
 {
     return (seq) =>
     {

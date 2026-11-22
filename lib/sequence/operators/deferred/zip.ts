@@ -1,11 +1,11 @@
 import { SequenceIterable, SequenceIterator } from "../../Iterator";
-import { Transformer, Sequence } from "../Sequence";
+import { Sequence, type SequenceTransformer } from "../../Sequence";
 
 /** Combines elements of two sequences pairwise until either sequence ends. */
-export function zip<T, U, R = [T, U]>(
+export function sequence_zip<T, U, R = [T, U]>(
     other: SequenceIterable<U>,
     combiner: (left: T, right: U) => R = (left, right) => [left, right] as unknown as R
-): Transformer<T, Sequence<R>>
+): SequenceTransformer<T, Sequence<R>>
 {
     return (seq) => Sequence<R>(function* ()
     {

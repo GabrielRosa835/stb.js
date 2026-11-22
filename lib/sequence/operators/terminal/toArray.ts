@@ -1,10 +1,7 @@
-import { Transformer } from "../Sequence";
+import type { SequenceTransformer } from "../../Sequence";
 
-// ============================================================================
-// Terminal (Eager) Operators
-// ============================================================================
 /** Materializes the sequence into an array. */
-export function toArray<T>(): Transformer<T, T[]>
+export function sequence_toArray<T>(): SequenceTransformer<T, T[]>
 {
     return (seq) =>
     {

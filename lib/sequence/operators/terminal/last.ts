@@ -1,8 +1,8 @@
 import { Maybe } from "../../../results/Maybe";
-import { Transformer } from "../Sequence";
+import type { SequenceTransformer } from "../../Sequence";
 
 /** Returns the last element (optionally matching `predicate`) wrapped in {@link Maybe}. */
-export function last<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, Maybe<T>>
+export function sequence_last<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, Maybe<T>>
 {
     return (seq) =>
     {

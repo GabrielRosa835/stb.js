@@ -2,7 +2,7 @@ import { Validation } from "../Validation";
 
 export const NOT_EMTPY_VALIDATION_ERROR_CODE = "VALIDATION_NOT_EMPTY";
 
-export function notEmpty<T extends string | unknown[]>(): Validation<T> {
+export function validation_notEmpty<T extends string | unknown[]>(): Validation<T> {
     return (entry, entryContext) => {
 
         const ctx = entryContext ?? Validation;

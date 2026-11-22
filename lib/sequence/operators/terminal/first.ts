@@ -1,8 +1,8 @@
 import { Maybe } from "../../../results/Maybe";
-import { Transformer } from "../Sequence";
+import type { SequenceTransformer } from "../../Sequence";
 
 /** Returns the first element (optionally matching `predicate`) wrapped in {@link Maybe}, short-circuiting on match. */
-export function first<T>(predicate?: (value: T, index: number) => boolean): Transformer<T, Maybe<T>>
+export function sequence_first<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, Maybe<T>>
 {
     return (seq) =>
     {

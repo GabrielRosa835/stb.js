@@ -1,6 +1,6 @@
 import { Validation } from "../Validation";
 
-export function all<T>(...validators: Validation<T>[]): Validation<T> {
+export function validation_all<T>(...validators: Validation<T>[]): Validation<T> {
     return (entry, entryContext) => {
 
         const ctx = entryContext ?? Validation;

@@ -1,8 +1,8 @@
 import { SequenceIterable, SequenceIterator } from "../../Iterator";
-import { Transformer, Sequence } from "../Sequence";
+import { Sequence, type SequenceTransformer } from "../../Sequence";
 
 /** Projects each element to an iterable and flattens the resulting sequences into one sequence. */
-export function flatMap<T, U>(mapper: (value: T, index: number) => SequenceIterable<U>): Transformer<T, Sequence<U>>
+export function sequence_flatMap<T, U>(mapper: (value: T, index: number) => SequenceIterable<U>): SequenceTransformer<T, Sequence<U>>
 {
     return (seq) => Sequence<U>(function* ()
     {

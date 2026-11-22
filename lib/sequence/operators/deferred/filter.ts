@@ -1,7 +1,7 @@
-import { Transformer, Sequence } from "../Sequence";
+import { Sequence, type SequenceTransformer } from "../../Sequence";
 
 /** Filters elements of a sequence based on a predicate. */
-export function filter<T>(predicate: (value: T, index: number) => boolean): Transformer<T, Sequence<T>>
+export function sequence_filter<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, Sequence<T>>
 {
     return (seq) => Sequence<T>(function* ()
     {
