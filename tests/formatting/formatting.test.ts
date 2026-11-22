@@ -13,6 +13,17 @@ function assertThrowsRangeError(fn: () => unknown, context: string): void {
     assert(threw, `${context}: expected function to throw RangeError`);
 }
 
+function assertThrowsError(fn: () => unknown, context: string): void {
+    let threw = false;
+    try {
+        fn();
+    } catch (error) {
+        threw = error instanceof Error;
+        assert(threw, `${context}: expected Error, got ${String(error)}`);
+    }
+    assert(threw, `${context}: expected function to throw Error`);
+}
+
 describe("Formatting Module — Contract & Integrated Pipeline Suite", () => {
 
     test("Indexed positional formatting contract (reordering, repetition, specifiers, and brace escaping)", () => {
@@ -31,7 +42,7 @@ describe("Formatting Module — Contract & Integrated Pipeline Suite", () => {
             "Missing="
         );
 
-        assertThrowsRangeError(
+        assertThrowsError(
             () => Format.indexed("{0} {1}", ["only-one"], { onMissing: "throw" }),
             "indexed out-of-bounds throw"
         );

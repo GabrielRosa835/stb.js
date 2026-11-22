@@ -1,25 +1,60 @@
-export var ServiceType;
-((ServiceType) => {
-  const _metadata = new Map;
-  function of(options) {
-    const type = Symbol(options?.name);
-    _metadata.set(type, {
-      typeId: type,
-      name: options?.name,
-      description: options?.description,
-      module: options?.module
+var Disposable;
+((Disposable) => {
+  function canDispose(value) {
+    return typeof value === "object" && value !== null && typeof value.dispose === "function";
+  }
+  Disposable.canDispose = canDispose;
+  function dispose(disposable) {
+    if (canDispose(disposable)) {
+      disposable.dispose();
+    }
+  }
+  Disposable.dispose = dispose;
+})(Disposable ||= {});
+var AsyncDisposable;
+((AsyncDisposable) => {
+  function canDispose(value) {
+    return typeof value === "object" && value !== null && typeof value.disposeAsync === "function";
+  }
+  AsyncDisposable.canDispose = canDispose;
+  async function dispose(disposable) {
+    if (canDispose(disposable)) {
+      await disposable.disposeAsync();
+    } else if (Disposable.canDispose(disposable)) {
+      disposable.dispose();
+    }
+  }
+  AsyncDisposable.dispose = dispose;
+})(AsyncDisposable ||= {});
+var ServiceTypeMetadata;
+((ServiceTypeMetadata) => {
+  const _registry = new Map;
+  function register(meta) {
+    _registry.set(meta.typeId, {
+      typeId: meta.typeId,
+      name: meta.name,
+      description: meta.description,
+      module: meta.module
     });
-    return type;
   }
-  ServiceType.of = of;
-  function metadata(type) {
-    return _metadata.get(type) ?? null;
+  ServiceTypeMetadata.register = register;
+  function get(type) {
+    return _registry.get(type) ?? null;
   }
-  ServiceType.metadata = metadata;
-  function getAllMetadata() {
-    return _metadata;
+  ServiceTypeMetadata.get = get;
+  function all() {
+    return Array.from(_registry.values());
   }
-  ServiceType.getAllMetadata = getAllMetadata;
+  ServiceTypeMetadata.all = all;
+})(ServiceTypeMetadata ||= {});
+export function ServiceType(optionsOrName) {
+  const options = typeof optionsOrName === "string" ? { name: optionsOrName } : optionsOrName;
+  const type = Symbol(options?.name);
+  ServiceTypeMetadata.register({ typeId: type, ...options });
+  return type;
+}
+((ServiceType) => {
+  ServiceType.Metadata = ServiceTypeMetadata;
 })(ServiceType ||= {});
 export var ServiceDescriptor;
 ((ServiceDescriptor) => {
@@ -108,7 +143,7 @@ export var ServiceDescriptor;
 })(ServiceDescriptor ||= {});
 export var ServiceScope;
 ((ServiceScope) => {
-  ServiceScope.Type = ServiceType.of({
+  ServiceScope.Type = ServiceType({
     name: "ServiceScope",
     description: "Current lifetime scope for scoped dependencies",
     module: "DependencyInjection"
@@ -116,14 +151,14 @@ export var ServiceScope;
 })(ServiceScope ||= {});
 export var ServiceScopeFactory;
 ((ServiceScopeFactory) => {
-  ServiceScopeFactory.Type = ServiceType.of({
+  ServiceScopeFactory.Type = ServiceType({
     name: "ServiceScopeFactory",
     description: "Factory used to create new ServiceScopes",
     module: "DependencyInjection"
   });
 })(ServiceScopeFactory ||= {});
 function formatService(type, key) {
-  const meta = ServiceType.metadata(type);
+  const meta = ServiceType.Metadata.get(type);
   const name = meta?.name ?? type.description ?? "UnknownService";
   const mod = meta?.module ? ` in [${meta.module}]` : "";
   const keyStr = key ? ` (keyed: '${key}')` : "";
@@ -304,7 +339,7 @@ function createProvider(descriptors) {
 export var ServiceProvider;
 ((ServiceProvider) => {
   ServiceProvider.create = createProvider;
-  ServiceProvider.Type = ServiceType.of({
+  ServiceProvider.Type = ServiceType({
     name: "ServiceProvider",
     description: "The active dependency injection container",
     module: "DependencyInjection"

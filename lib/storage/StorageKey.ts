@@ -1,4 +1,4 @@
-import { Serializable } from "../common/Serializable";
+import { Serializable } from "../serialization/Serializable";
 
 /**
  * Branded string type representing a storage key bound to the stored value type `S`.

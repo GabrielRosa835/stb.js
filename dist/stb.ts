@@ -1,49 +1,95 @@
+/**
+ * Configuration options when declaring a `ServiceType` token.
+ */
+
+type ServiceTypeOptions = {
+    /** Human-readable display name for diagnostics and logging. */
+    name?: string;
+    /** Detailed description of the service's purpose. */
+    description?: string;
+    /** Architectural module or package that defines this service. */
+    module?: string;
+};
+
+/**
+ * Immutable metadata associated with a `ServiceType` token.
+ */
+type ServiceTypeMetadata = {
+    readonly typeId: ServiceType<unknown>;
+    readonly name?: string;
+    readonly description?: string;
+    readonly module?: string;
+};
+
+namespace ServiceTypeMetadata
+{
+    const _registry: Map<ServiceType<unknown>, ServiceTypeMetadata> = new Map();
+
+    export function register(meta: ServiceTypeMetadata): void {
+        _registry.set(meta.typeId, {
+            typeId: meta.typeId,
+            name: meta.name,
+            description: meta.description,
+            module: meta.module,
+        });
+    }
+
+    /**
+     * Retrieves the metadata attached to a `ServiceType` token.
+     *
+     * @template TService The service contract type.
+     * @param type The `ServiceType` token to query.
+     * @returns The associated `Metadata` object, or `null` if unconfigured.
+     */
+    export function get<TService>(type: ServiceType<TService>): ServiceTypeMetadata | null
+    {
+        return _registry.get(type) ?? null;
+    }
+
+    export function all(): ReadonlyArray<ServiceTypeMetadata>
+    {
+        return Array.from(_registry.values());
+    }
+}
+
 export type EqualityComparer<T> = (left: T, right: T) => boolean;
 
 export type NonEmptyArray<T> = [T, ...T[]];
 
-/**
- * Tipos básicos aceitos como retorno válido em um processo de serialização JSON.
- */
-export type Serializable = 
-  | string 
-  | number 
-  | boolean 
-  | null 
-  | { [key: string]: Serializable } 
-  | Serializable[];
+export type Disposable = { dispose: () => void; };
 
-export type Disposable = { dispose: () => void };
-
-export type AsyncDisposable = { disposeAsync: () => Promise<void>; };
-
-export namespace Disposal
+export namespace Disposable
 {
-    export function isDisposable(value: unknown): value is Disposable
+    export function canDispose(value: unknown): value is Disposable
     {
         return typeof value === "object" && value !== null && typeof (value as Disposable).dispose === "function";
-    }
-    
-    export function isAsyncDisposable(value: unknown): value is AsyncDisposable
-    {
-        return typeof value === "object" && value !== null && typeof (value as AsyncDisposable).disposeAsync === "function";
     }
 
     export function dispose(disposable: unknown): void
     {
-        if (isDisposable(disposable))
+        if (canDispose(disposable))
         {
             disposable.dispose();
         }
     }
+}
 
-    export async function disposeAsync(disposable: unknown): Promise<void>
+export type AsyncDisposable = { disposeAsync: () => Promise<void>; };
+
+export namespace AsyncDisposable
+{
+    export function canDispose(value: unknown): value is AsyncDisposable
     {
-        if (isAsyncDisposable(disposable))
+        return typeof value === "object" && value !== null && typeof (value as AsyncDisposable).disposeAsync === "function";
+    }
+
+    export async function dispose(disposable: unknown): Promise<void>
+    {
+        if (canDispose(disposable))
         {
             await disposable.disposeAsync();
         }
-        else if (isDisposable(disposable))
+        else if (Disposable.canDispose(disposable))
         {
             disposable.dispose();
         }
@@ -970,6 +1016,17 @@ export const Observer = {
     create: createObserver,
 }
 
+/**
+ * Tipos básicos aceitos como retorno válido em um processo de serialização JSON.
+ */
+export type Serializable = 
+  | string 
+  | number 
+  | boolean 
+  | null 
+  | { [key: string]: Serializable } 
+  | Serializable[];
+
 export type Serializer<T> = (this: T) => Serializable;
 
 export namespace Serializer {
@@ -1029,7 +1086,7 @@ export namespace Serialize {
  *
  * - `"preserve"`: Keeps the original placeholder token (e.g., `"{0}"` or `"{UnknownKey}"`).
  * - `"empty"`: Replaces missing placeholders with an empty string `""`.
- * - `"throw"`: Throws a `RangeError` when a placeholder cannot be resolved.
+ * - `"throw"`: Throws a `Error` when a placeholder cannot be resolved.
  */
 export type FormatMissingPolicy = "preserve" | "empty" | "throw";
 
@@ -1236,7 +1293,7 @@ function resolveMissing(match: string, rawKey: string, onMissing: FormatMissingP
         case "empty":
             return "";
         case "throw":
-            throw new RangeError(`Missing format argument for placeholder "{${rawKey}}"`);
+            throw new Error(`Missing format argument for placeholder "{${rawKey}}"`);
     }
 }
 
@@ -5398,72 +5455,40 @@ export type ServiceLifetime = 'singleton' | 'transient' | 'scoped';
  *
  * @template T The expected type of the resolved service.
  */
-export type ServiceType<T> = symbol & { readonly __type: T };
+export type ServiceType<T> = symbol & { readonly __type: T; };
+
+/**
+ * Creates a strongly-typed `ServiceType` token branded to `TService` and registers its metadata.
+ *
+ * @template TService The contract type resolved by this token.
+ * @param name The service's descriptive name, for better tracing.
+ * @returns The branded `ServiceType<TService>` token.
+ */
+export function ServiceType<TService>(name?: string): ServiceType<TService>;
+
+/**
+ * Creates a strongly-typed `ServiceType` token branded to `TService` and registers its metadata.
+ *
+ * @template TService The contract type resolved by this token.
+ * @param options Optional metadata (name, description, module, etc.).
+ * @returns The branded `ServiceType<TService>` token.
+ */
+export function ServiceType<TService>(options?: ServiceTypeOptions): ServiceType<TService>;
+
+export function ServiceType<TService>(optionsOrName?: ServiceTypeOptions | string): ServiceType<TService>
+{
+    const options = typeof optionsOrName === "string"
+        ? { name: optionsOrName }
+        : optionsOrName;
+    const type = Symbol(options?.name) as ServiceType<TService>;
+    ServiceTypeMetadata.register({ typeId: type, ...options })
+    return type;
+}
 
 export namespace ServiceType {
-    
-    const _metadata: Map<ServiceType<unknown>, Metadata> = new Map();
-
-    /**
-     * Configuration options when declaring a `ServiceType` token.
-     */
-    export type Options = {
-        /** Human-readable display name for diagnostics and logging. */
-        name?: string;
-        /** Detailed description of the service's purpose. */
-        description?: string;
-        /** Architectural module or package that defines this service. */
-        module?: string;
-    };
-    
-    /**
-     * Immutable metadata associated with a `ServiceType` token.
-     */
-    export type Metadata = {
-        readonly typeId: symbol;
-        readonly name?: string;
-        readonly description?: string;
-        readonly module?: string;
-    };
-
-    /**
-     * Creates a strongly-typed `ServiceType` token branded to `TService` and registers its metadata.
-     *
-     * @template TService The contract type resolved by this token.
-     * @param id Unique symbol identifying this service.
-     * @param options Optional metadata (name, description, module, etc.).
-     * @returns The branded `ServiceType<TService>` token.
-     */
-    export function of<TService>(options?: Options): ServiceType<TService> {
-        const type = Symbol(options?.name) as ServiceType<TService>;
-        _metadata.set(type, {
-            typeId: type,
-            name: options?.name,
-            description: options?.description,
-            module: options?.module,
-        });
-        return type;
-    }
-
-    /**
-     * Retrieves the metadata attached to a `ServiceType` token.
-     *
-     * @template TService The service contract type.
-     * @param type The `ServiceType` token to query.
-     * @returns The associated `Metadata` object, or `null` if unconfigured.
-     */
-    export function metadata<TService>(type: ServiceType<TService>): Metadata | null {
-        return _metadata.get(type) ?? null;
-    }
-
-    /**
-     * Returns a readonly map containing all registered `ServiceType` tokens and their metadata.
-     *
-     * @returns Readonly map of tokens to metadata.
-     */
-    export function getAllMetadata(): ReadonlyMap<ServiceType<unknown>, Metadata> {
-        return _metadata;
-    }
+    export type Options = ServiceTypeOptions;
+    export type Metadata = ServiceTypeMetadata;
+    export const Metadata = ServiceTypeMetadata;
 }
 
 /**
@@ -5749,7 +5774,7 @@ export namespace ServiceScope {
      * Built-in token representing the active `ServiceScope`.
      * Resolves to `null` if queried directly from the root container.
      */
-    export const Type = ServiceType.of<ServiceScope>({ 
+    export const Type = ServiceType<ServiceScope>({ 
         name: "ServiceScope", 
         description: "Current lifetime scope for scoped dependencies", 
         module: "DependencyInjection" 
@@ -5774,7 +5799,7 @@ export namespace ServiceScopeFactory {
     /**
      * Built-in token representing the `ServiceScopeFactory`.
      */
-    export const Type = ServiceType.of<ServiceScopeFactory>({ 
+    export const Type = ServiceType<ServiceScopeFactory>({ 
         name: "ServiceScopeFactory", 
         description: "Factory used to create new ServiceScopes", 
         module: "DependencyInjection" 
@@ -6039,7 +6064,7 @@ export type KeyedServiceProvider = {
 };
 
 function formatService(type: ServiceType<any>, key?: ServiceKey | null): string {
-    const meta = ServiceType.metadata(type);
+    const meta = ServiceType.Metadata.get(type);
     const name = meta?.name ?? type.description ?? "UnknownService";
     const mod = meta?.module ? ` in [${meta.module}]` : "";
     const keyStr = key ? ` (keyed: '${key}')` : "";
@@ -6268,7 +6293,7 @@ export namespace ServiceProvider {
     /**
      * Built-in token representing the active `ServiceProvider`.
      */
-    export const Type = ServiceType.of<ServiceProvider>({ 
+    export const Type = ServiceType<ServiceProvider>({ 
         name: "ServiceProvider", 
         description: "The active dependency injection container", 
         module: "DependencyInjection" 

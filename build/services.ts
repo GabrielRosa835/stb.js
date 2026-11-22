@@ -5,11 +5,13 @@ export const servicesBundle: BundleDefinition = {
     dependencies: [
         "lib/disposing/Disposable.ts",
         "lib/disposing/AsyncDisposable.ts",
+        "lib/services/types/ServiceTypeOptions.ts",
+        "lib/services/types/ServiceTypeMetadata.ts",
     ],
     files: [
         "lib/services/ServiceKey.ts",
         "lib/services/ServiceLifetime.ts",
-        "lib/services/ServiceType.ts",
+        "lib/services/types/ServiceType.ts",
         "lib/services/ServiceFactory.ts",
         "lib/services/ServiceDescriptor.ts",
         "lib/services/ServiceScope.ts",

@@ -4,6 +4,6 @@ export { type ServiceFactory, type KeyedServiceFactory } from "./ServiceFactory"
 export { ServiceScope } from "./ServiceScope";
 export { ServiceScopeFactory } from "./ServiceScopeFactory";
 export { ServiceDescriptor } from "./ServiceDescriptor";
-export { ServiceType } from "./ServiceType";
+export { ServiceType } from "./types/ServiceType";
 export { ServiceProvider, type KeyedServiceProvider } from "./ServiceProvider";
 export { ServiceCollection } from "./ServiceCollection";

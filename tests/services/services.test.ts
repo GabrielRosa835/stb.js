@@ -1,6 +1,6 @@
 import { describe, test } from "bun:test";
 import { Assert, assert, assertFalse } from "../../lib/assertions";
-import { AsyncDisposable, Disposable, Disposal } from "../../lib/disposing";
+import { AsyncDisposable, Disposable } from "../../lib/disposing";
 import {
     ServiceCollection,
     ServiceDescriptor,
@@ -18,14 +18,14 @@ describe("Services Module — Contract & Integrated DI Container Suite", () => {
         let transientCreations = 0;
 
         type AppConfig = { readonly env: string; readonly instanceId: number };
-        const AppConfigType = ServiceType.of<AppConfig>({
+        const AppConfigType = ServiceType<AppConfig>({
             name: "AppConfig",
             description: "Global application configuration",
             module: "Core",
         });
 
         type UnitOfWork = { readonly scopeId: number; readonly config: AppConfig };
-        const UnitOfWorkType = ServiceType.of<UnitOfWork>({
+        const UnitOfWorkType = ServiceType<UnitOfWork>({
             name: "UnitOfWork",
             description: "Scoped transactional context",
             module: "Persistence",
@@ -36,7 +36,7 @@ describe("Services Module — Contract & Integrated DI Container Suite", () => {
             readonly uow: UnitOfWork;
             readonly config: AppConfig;
         };
-        const OperationHandlerType = ServiceType.of<OperationHandler>({
+        const OperationHandlerType = ServiceType<OperationHandler>({
             name: "OperationHandler",
             module: "Application",
         });
@@ -103,13 +103,13 @@ describe("Services Module — Contract & Integrated DI Container Suite", () => {
 
     test("Keyed services, withKey() views, multi-registration getAll(), and last-registration-wins override contract", () => {
         type NotificationChannel = { readonly channel: string; readonly endpoint: string; send: (msg: string) => string };
-        const NotificationChannelType = ServiceType.of<NotificationChannel>({
+        const NotificationChannelType = ServiceType<NotificationChannel>({
             name: "NotificationChannel",
             module: "Notifications",
         });
 
         type AuditSink = { readonly key: string; readonly prefix: string };
-        const AuditSinkType = ServiceType.of<AuditSink>({
+        const AuditSinkType = ServiceType<AuditSink>({
             name: "AuditSink",
             module: "Auditing",
         });
@@ -167,7 +167,7 @@ describe("Services Module — Contract & Integrated DI Container Suite", () => {
 
         const [foundSms, missingSink] = smsView.find(
             NotificationChannelType,
-            ServiceType.of<{ unknown: true }>({ name: "MissingSink" })
+            ServiceType<{ unknown: true }>({ name: "MissingSink" })
         );
         Assert.isNotNull(foundSms);
         Assert.isNull(missingSink);
@@ -177,10 +177,10 @@ describe("Services Module — Contract & Integrated DI Container Suite", () => {
         const teardownOrder: string[] = [];
 
         type StepService = Disposable & AsyncDisposable & { readonly name: string };
-        const StepAType = ServiceType.of<StepService>({ name: "StepA" });
-        const StepBType = ServiceType.of<StepService>({ name: "StepB" });
-        const StepCType = ServiceType.of<StepService>({ name: "StepC" });
-        const RootSingletonType = ServiceType.of<StepService>({ name: "RootSingleton" });
+        const StepAType = ServiceType<StepService>({ name: "StepA" });
+        const StepBType = ServiceType<StepService>({ name: "StepB" });
+        const StepCType = ServiceType<StepService>({ name: "StepC" });
+        const RootSingletonType = ServiceType<StepService>({ name: "RootSingleton" });
 
         const makeStep = (name: string): StepService => ({
             name,
@@ -203,42 +203,42 @@ describe("Services Module — Contract & Integrated DI Container Suite", () => {
 
         // Instantiate singleton and verify scope contracts
         const rootSingleton = rootProvider.get(RootSingletonType);
-        assert(Disposal.isDisposable(rootSingleton));
-        assert(Disposal.isAsyncDisposable(rootSingleton));
+        assert(Disposable.canDispose(rootSingleton));
+        assert(AsyncDisposable.canDispose(rootSingleton));
 
         const scopeFactory = rootProvider.get(ServiceScopeFactory.Type);
 
         // 1. Synchronous disposal tears down scoped instances in reverse resolution order (StepC -> StepB -> StepA)
         const syncScope = scopeFactory.createScope();
-        assert(Disposal.isDisposable(syncScope));
+        assert(Disposable.canDispose(syncScope));
         syncScope.provider.get(StepCType);
-        Disposal.dispose(syncScope);
+        Disposable.dispose(syncScope);
 
         Assert.equals(teardownOrder.join(" -> "), "sync:StepC -> sync:StepB -> sync:StepA");
 
         // 2. Asynchronous disposal awaits disposeAsync in reverse resolution order and leaves root singletons untouched
         teardownOrder.length = 0;
         const asyncScope = scopeFactory.createScope();
-        assert(Disposal.isAsyncDisposable(asyncScope));
+        assert(AsyncDisposable.canDispose(asyncScope));
         asyncScope.provider.get(StepCType);
-        await Disposal.disposeAsync(asyncScope);
+        await AsyncDisposable.dispose(asyncScope);
 
         Assert.equals(teardownOrder.join(" -> "), "async:StepC -> async:StepB -> async:StepA");
     });
 
     test("Error & metadata contracts: circular dependency detection, missing service diagnostics, and ServiceType metadata registry", () => {
-        const NodeAType = ServiceType.of<unknown>({ name: "NodeA", module: "Graph", description: "Graph node A" });
-        const NodeBType = ServiceType.of<unknown>({ name: "NodeB", module: "Graph" });
-        const NodeCType = ServiceType.of<unknown>({ name: "NodeC", module: "Graph" });
-        const UnregisteredType = ServiceType.of<unknown>({ name: "PaymentGateway", module: "Billing" });
+        const NodeAType = ServiceType<unknown>({ name: "NodeA", module: "Graph", description: "Graph node A" });
+        const NodeBType = ServiceType<unknown>({ name: "NodeB", module: "Graph" });
+        const NodeCType = ServiceType<unknown>({ name: "NodeC", module: "Graph" });
+        const UnregisteredType = ServiceType<unknown>({ name: "PaymentGateway", module: "Billing" });
 
         // Metadata registry contract
-        const metaA = ServiceType.metadata(NodeAType);
+        const metaA = ServiceType.Metadata.get(NodeAType);
         Assert.isNotNull(metaA);
         Assert.equals(metaA!.name, "NodeA");
         Assert.equals(metaA!.module, "Graph");
         Assert.equals(metaA!.description, "Graph node A");
-        assert(ServiceType.getAllMetadata().has(NodeAType));
+        assert(ServiceType.Metadata.all().some(m => m.typeId === NodeAType));
 
         const provider = ServiceCollection.create()
             .addTransient(NodeAType, sp => sp.get(NodeBType))

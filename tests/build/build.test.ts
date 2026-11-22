@@ -175,7 +175,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
             record: (action: string) => void;
             dispose: () => void;
         };
-        const AuditServiceType = ServiceType.of<AuditService>({ name: "AuditService", module: "Audit" });
+        const AuditServiceType = ServiceType<AuditService>({ name: "AuditService", module: "Audit" });
 
         const customProvider = (category: string) => ({
             category,

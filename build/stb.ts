@@ -7,15 +7,16 @@ import { validationBundle } from "./validation";
 
 export const stbBundle: BundleDefinition = {
     name: "stb",
-    dependencies: [],
+    dependencies: [
+        "lib/services/types/ServiceTypeOptions.ts",
+        "lib/services/types/ServiceTypeMetadata.ts",
+    ],
     files: [
         // 1. Foundational & Lightweight Submodules
         "lib/common/EqualityComparer.ts",
         "lib/common/NonEmptyArray.ts",
-        "lib/common/Serializable.ts",
         "lib/disposing/Disposable.ts",
         "lib/disposing/AsyncDisposable.ts",
-        "lib/disposing/Dispose.ts",
         "lib/enum/Enums.ts",
         "lib/time/Time.ts",
         "lib/toggle/Toggle.ts",
@@ -23,6 +24,7 @@ export const stbBundle: BundleDefinition = {
         "lib/assertions/Check.ts",
         "lib/assertions/Assert.ts",
         "lib/observer/Observer.ts",
+        "lib/serialization/Serializable.ts",
         "lib/serialization/Serialize.ts",
         "lib/formatting/FormatOptions.ts",
         "lib/formatting/Format.ts",

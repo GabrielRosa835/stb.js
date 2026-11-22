@@ -129,7 +129,7 @@ function resolveMissing(match, rawKey, onMissing) {
     case "empty":
       return "";
     case "throw":
-      throw new RangeError(`Missing format argument for placeholder "{${rawKey}}"`);
+      throw new Error(`Missing format argument for placeholder "{${rawKey}}"`);
   }
 }
 function interpolateTemplate(template, resolve, options) {

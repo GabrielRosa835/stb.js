@@ -11,7 +11,7 @@ type Post = { id: number; userId: number; title: string };
 // We apply a global timeout, a base URL, and an authorization interceptor.
 const createApiClient = HttpClient.configure({
     baseUrl: 'http://localhost:3000/api/v1',
-    requestOptions: {
+    init: {
         // App-level default headers
         headers: {
             'X-App-Version': '1.0.0',
@@ -38,7 +38,7 @@ const createApiClient = HttpClient.configure({
 
 const usersClient = createApiClient({
     urlSuffix: 'users', // Context appends to App baseUrl
-    requestOptions: {
+    init: {
         headers: {
             'X-Context': 'UsersService' // Merges with App-level headers
         }
@@ -72,7 +72,7 @@ async function runExample() {
         // 2. Request with LEVEL 3 Overrides
         console.log('\nFetching a specific user with Request-level overrides...');
         const singleUser = await usersClient.get<User>('/42', {
-            requestOptions: {
+            init: {
                 headers: {
                     'Cache-Control': 'no-cache', // Request-level header override
                     'X-Context': 'OverriddenInRequest' // Overrides the Context-level header

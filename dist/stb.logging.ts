@@ -5,7 +5,7 @@ type NonEmptyArray<T> = [T, ...T[]];
  *
  * - `"preserve"`: Keeps the original placeholder token (e.g., `"{0}"` or `"{UnknownKey}"`).
  * - `"empty"`: Replaces missing placeholders with an empty string `""`.
- * - `"throw"`: Throws a `RangeError` when a placeholder cannot be resolved.
+ * - `"throw"`: Throws a `Error` when a placeholder cannot be resolved.
  */
 type FormatMissingPolicy = "preserve" | "empty" | "throw";
 
@@ -212,7 +212,7 @@ function resolveMissing(match: string, rawKey: string, onMissing: FormatMissingP
         case "empty":
             return "";
         case "throw":
-            throw new RangeError(`Missing format argument for placeholder "{${rawKey}}"`);
+            throw new Error(`Missing format argument for placeholder "{${rawKey}}"`);
     }
 }
 

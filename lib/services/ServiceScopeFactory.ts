@@ -1,5 +1,5 @@
 import { ServiceScope } from "./ServiceScope";
-import { ServiceType } from "./ServiceType";
+import { ServiceType } from "./types/ServiceType";
 
 /**
  * Factory service responsible for spawning new lifetime scopes.
@@ -19,7 +19,7 @@ export namespace ServiceScopeFactory {
     /**
      * Built-in token representing the `ServiceScopeFactory`.
      */
-    export const Type = ServiceType.of<ServiceScopeFactory>({ 
+    export const Type = ServiceType<ServiceScopeFactory>({ 
         name: "ServiceScopeFactory", 
         description: "Factory used to create new ServiceScopes", 
         module: "DependencyInjection" 

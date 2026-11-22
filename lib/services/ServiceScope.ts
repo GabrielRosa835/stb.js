@@ -1,7 +1,7 @@
 import { AsyncDisposable } from "../disposing/AsyncDisposable";
 import { Disposable } from "../disposing/Disposable";
 import { ServiceProvider } from "./ServiceProvider";
-import { ServiceType } from "./ServiceType";
+import { ServiceType } from "./types/ServiceType";
 
 /**
  * Represents an isolated lifetime boundary for scoped services.
@@ -21,7 +21,7 @@ export namespace ServiceScope {
      * Built-in token representing the active `ServiceScope`.
      * Resolves to `null` if queried directly from the root container.
      */
-    export const Type = ServiceType.of<ServiceScope>({ 
+    export const Type = ServiceType<ServiceScope>({ 
         name: "ServiceScope", 
         description: "Current lifetime scope for scoped dependencies", 
         module: "DependencyInjection" 

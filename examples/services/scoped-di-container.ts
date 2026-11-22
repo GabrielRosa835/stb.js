@@ -22,32 +22,32 @@ let singletonCounter = 0;
 
 type DatabaseService = { id: number; query: () => string };
 namespace DatabaseService {
-    export const Type = ServiceType.of<DatabaseService>({ name: "DatabaseService" });
+    export const Type = ServiceType<DatabaseService>({ name: "DatabaseService" });
 }
 
 type RequestContext = { id: number; getUser: () => string };
 namespace RequestContext {
-    export const Type = ServiceType.of<RequestContext>({ name: "RequestContext" });
+    export const Type = ServiceType<RequestContext>({ name: "RequestContext" });
 }
 
 type RandomNumberGenerator = { id: number; getNum: () => number };
 namespace RandomNumberGenerator {
-    export const Type = ServiceType.of<RandomNumberGenerator>({ name: "RandomNumberGenerator" });
+    export const Type = ServiceType<RandomNumberGenerator>({ name: "RandomNumberGenerator" });
 }
 
 type ApplicationLogic = { execute: () => void };
 namespace ApplicationLogic {
-    export const Type = ServiceType.of<ApplicationLogic>({ name: "ApplicationLogic" });
+    export const Type = ServiceType<ApplicationLogic>({ name: "ApplicationLogic" });
 }
 
 type CircledA = any;
 namespace CircledA {
-    export const Type = ServiceType.of<CircledA>({ name: "CircledA" });
+    export const Type = ServiceType<CircledA>({ name: "CircledA" });
 }
 
 type CircledB = any;
 namespace CircledB {
-    export const Type = ServiceType.of<CircledB>({ name: "CircledB" });
+    export const Type = ServiceType<CircledB>({ name: "CircledB" });
 }
 
 // --- 3. Container Configuration ---

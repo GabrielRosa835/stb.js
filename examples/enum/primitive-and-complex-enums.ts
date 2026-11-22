@@ -7,7 +7,7 @@ type obj = {
 }
 
 // 3. Exporte o tipo "Branded"
-export type Complex = Enum.Complex<obj, "complex">;
+export type Complex = Enum.NonPrimitive<obj, "complex">;
 
 // 2. Defina os valores em um objeto constante
 const ComplexValues: Enum.Values<Complex> = {
@@ -17,7 +17,7 @@ const ComplexValues: Enum.Values<Complex> = {
 
 
 // 4. Crie e exporte o construtor do Enum passando os genéricos
-export const Complex = Enum.Complex.define<obj, typeof ComplexValues, "complex", Complex>(ComplexValues, "complex", Object.is);
+export const Complex = Enum.NonPrimitive.define<obj, typeof ComplexValues, "complex", Complex>(ComplexValues, "complex", Object.is);
 
 // 1. Defina os valores em um objeto constante
 const StatusValues: Enum.Values<Status> = {

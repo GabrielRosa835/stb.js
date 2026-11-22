@@ -1,4 +1,4 @@
-import { Serializable } from "../common/Serializable";
+import { Serializable } from "../serialization/Serializable";
 import { StorageKey } from "./StorageKey";
 import { StorageKeys } from "./StorageKeys";
 import { StorageServiceOptions } from "./StorageServiceOptions";

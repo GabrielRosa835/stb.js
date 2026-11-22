@@ -1,28 +1,52 @@
-export var Disposal;
-((Disposal) => {
-  function isDisposable(value) {
+var ServiceTypeMetadata;
+((ServiceTypeMetadata) => {
+  const _registry = new Map;
+  function register(meta) {
+    _registry.set(meta.typeId, {
+      typeId: meta.typeId,
+      name: meta.name,
+      description: meta.description,
+      module: meta.module
+    });
+  }
+  ServiceTypeMetadata.register = register;
+  function get(type) {
+    return _registry.get(type) ?? null;
+  }
+  ServiceTypeMetadata.get = get;
+  function all() {
+    return Array.from(_registry.values());
+  }
+  ServiceTypeMetadata.all = all;
+})(ServiceTypeMetadata ||= {});
+export var Disposable;
+((Disposable) => {
+  function canDispose(value) {
     return typeof value === "object" && value !== null && typeof value.dispose === "function";
   }
-  Disposal.isDisposable = isDisposable;
-  function isAsyncDisposable(value) {
+  Disposable.canDispose = canDispose;
+  function dispose(disposable) {
+    if (canDispose(disposable)) {
+      disposable.dispose();
+    }
+  }
+  Disposable.dispose = dispose;
+})(Disposable ||= {});
+export var AsyncDisposable;
+((AsyncDisposable) => {
+  function canDispose(value) {
     return typeof value === "object" && value !== null && typeof value.disposeAsync === "function";
   }
-  Disposal.isAsyncDisposable = isAsyncDisposable;
-  function dispose(disposable) {
-    if (isDisposable(disposable)) {
-      disposable.dispose();
-    }
-  }
-  Disposal.dispose = dispose;
-  async function disposeAsync(disposable) {
-    if (isAsyncDisposable(disposable)) {
+  AsyncDisposable.canDispose = canDispose;
+  async function dispose(disposable) {
+    if (canDispose(disposable)) {
       await disposable.disposeAsync();
-    } else if (isDisposable(disposable)) {
+    } else if (Disposable.canDispose(disposable)) {
       disposable.dispose();
     }
   }
-  Disposal.disposeAsync = disposeAsync;
-})(Disposal ||= {});
+  AsyncDisposable.dispose = dispose;
+})(AsyncDisposable ||= {});
 function npTransform(value, name, key) {
   const valor = value;
   valor.__name = name;
@@ -640,7 +664,7 @@ function resolveMissing(match, rawKey, onMissing) {
     case "empty":
       return "";
     case "throw":
-      throw new RangeError(`Missing format argument for placeholder "{${rawKey}}"`);
+      throw new Error(`Missing format argument for placeholder "{${rawKey}}"`);
   }
 }
 function interpolateTemplate(template, resolve, options) {
@@ -2620,28 +2644,14 @@ export var Log;
   }
   Log.fatal = fatal;
 })(Log ||= {});
-export var ServiceType;
+export function ServiceType(optionsOrName) {
+  const options = typeof optionsOrName === "string" ? { name: optionsOrName } : optionsOrName;
+  const type = Symbol(options?.name);
+  ServiceTypeMetadata.register({ typeId: type, ...options });
+  return type;
+}
 ((ServiceType) => {
-  const _metadata = new Map;
-  function of(options) {
-    const type = Symbol(options?.name);
-    _metadata.set(type, {
-      typeId: type,
-      name: options?.name,
-      description: options?.description,
-      module: options?.module
-    });
-    return type;
-  }
-  ServiceType.of = of;
-  function metadata(type) {
-    return _metadata.get(type) ?? null;
-  }
-  ServiceType.metadata = metadata;
-  function getAllMetadata() {
-    return _metadata;
-  }
-  ServiceType.getAllMetadata = getAllMetadata;
+  ServiceType.Metadata = ServiceTypeMetadata;
 })(ServiceType ||= {});
 export var ServiceDescriptor;
 ((ServiceDescriptor) => {
@@ -2730,7 +2740,7 @@ export var ServiceDescriptor;
 })(ServiceDescriptor ||= {});
 export var ServiceScope;
 ((ServiceScope) => {
-  ServiceScope.Type = ServiceType.of({
+  ServiceScope.Type = ServiceType({
     name: "ServiceScope",
     description: "Current lifetime scope for scoped dependencies",
     module: "DependencyInjection"
@@ -2738,14 +2748,14 @@ export var ServiceScope;
 })(ServiceScope ||= {});
 export var ServiceScopeFactory;
 ((ServiceScopeFactory) => {
-  ServiceScopeFactory.Type = ServiceType.of({
+  ServiceScopeFactory.Type = ServiceType({
     name: "ServiceScopeFactory",
     description: "Factory used to create new ServiceScopes",
     module: "DependencyInjection"
   });
 })(ServiceScopeFactory ||= {});
 function formatService(type, key) {
-  const meta = ServiceType.metadata(type);
+  const meta = ServiceType.Metadata.get(type);
   const name = meta?.name ?? type.description ?? "UnknownService";
   const mod = meta?.module ? ` in [${meta.module}]` : "";
   const keyStr = key ? ` (keyed: '${key}')` : "";
@@ -2926,7 +2936,7 @@ function createProvider(descriptors) {
 export var ServiceProvider;
 ((ServiceProvider) => {
   ServiceProvider.create = createProvider;
-  ServiceProvider.Type = ServiceType.of({
+  ServiceProvider.Type = ServiceType({
     name: "ServiceProvider",
     description: "The active dependency injection container",
     module: "DependencyInjection"

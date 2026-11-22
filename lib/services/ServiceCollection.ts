@@ -3,7 +3,7 @@ import { ServiceFactory, KeyedServiceFactory } from "./ServiceFactory";
 import { ServiceKey } from "./ServiceKey";
 import { ServiceLifetime } from "./ServiceLifetime";
 import { ServiceProvider } from "./ServiceProvider";
-import { ServiceType } from "./ServiceType";
+import { ServiceType } from "./types/ServiceType";
 
 /**
  * Fluent builder used to configure and register service descriptors before compiling a `ServiceProvider`.

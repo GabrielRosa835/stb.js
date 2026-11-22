@@ -1,4 +1,4 @@
-import { ServiceType } from "./ServiceType";
+import { ServiceType } from "./types/ServiceType";
 import { ServiceLifetime } from "./ServiceLifetime";
 import { KeyedServiceFactory, ServiceFactory } from "./ServiceFactory";
 import { ServiceKey } from "./ServiceKey";

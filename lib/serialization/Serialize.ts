@@ -1,4 +1,4 @@
-import { Serializable } from "../common/Serializable";
+import { Serializable } from "./Serializable";
 
 export type Serializer<T> = (this: T) => Serializable;
 

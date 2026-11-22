@@ -5,7 +5,7 @@ import { KeyedServiceFactory, ServiceFactory } from "./ServiceFactory";
 import { ServiceKey } from "./ServiceKey";
 import { ServiceScope } from "./ServiceScope";
 import { ServiceScopeFactory } from "./ServiceScopeFactory";
-import { ServiceType } from "./ServiceType";
+import { ServiceType } from "./types/ServiceType";
 
 /**
  * The core service resolution interface responsible for locating and instantiating dependencies.
@@ -265,13 +265,14 @@ export type KeyedServiceProvider = {
 };
 
 function formatService(type: ServiceType<any>, key?: ServiceKey | null): string {
-    const meta = ServiceType.metadata(type);
+    const meta = ServiceType.Metadata.get(type);
     const name = meta?.name ?? type.description ?? "UnknownService";
     const mod = meta?.module ? ` in [${meta.module}]` : "";
     const keyStr = key ? ` (keyed: '${key}')` : "";
     return `'${name}'${keyStr}${mod}`;
 }
 
+// TODO: add options (i.e. optionally validate creation of every type once during provider creation)
 function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvider {
 
     function createScope(isRoot: boolean): ServiceScope {
@@ -455,6 +456,7 @@ function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvi
 
         const provider = createProviderView(null);
 
+        // TODO: Use Disposable.dispose
         const dispose = () => {
             for (let i = _scopedInstances.length - 1; i >= 0; i--) {
                 const instance = _scopedInstances[i] as Partial<Disposable>;
@@ -464,6 +466,7 @@ function createProvider(descriptors: ServiceDescriptor<unknown>[]): ServiceProvi
             }
         };
 
+        // TODO: Use AsyncDisposable.dispose
         const disposeAsync = async () => {
             for (let i = _scopedInstances.length - 1; i >= 0; i--) {
                 const instance = _scopedInstances[i] as Partial<AsyncDisposable & Disposable>;
@@ -494,7 +497,7 @@ export namespace ServiceProvider {
     /**
      * Built-in token representing the active `ServiceProvider`.
      */
-    export const Type = ServiceType.of<ServiceProvider>({ 
+    export const Type = ServiceType<ServiceProvider>({ 
         name: "ServiceProvider", 
         description: "The active dependency injection container", 
         module: "DependencyInjection" 

@@ -15,6 +15,17 @@ function assertThrowsRangeError(fn: () => unknown, context: string): void {
     assert(threw, `${context}: expected function to throw RangeError`);
 }
 
+function assertThrowsError(fn: () => unknown, context: string): void {
+    let threw = false;
+    try {
+        fn();
+    } catch (error) {
+        threw = error instanceof Error;
+        assert(threw, `${context}: expected Error, got ${String(error)}`);
+    }
+    assert(threw, `${context}: expected function to throw Error`);
+}
+
 describe("StringBuilder Module — Contract & Integrated Pipeline Suite", () => {
 
     test("Cross-bufferType parity contract across fluent append, formatting, editing, clone, and equals", () => {
@@ -143,7 +154,7 @@ describe("StringBuilder Module — Contract & Integrated Pipeline Suite", () => 
             assertThrowsRangeError(() => sb.replace("a", "b", 2, 5), `${bufferType}: replace(out of bounds)`);
             assertThrowsRangeError(() => sb.toString(1, 5), `${bufferType}: toString(out of bounds)`);
             assertThrowsRangeError(() => sb.appendRepeat("a", -1), `${bufferType}: appendRepeat(-1)`);
-            assertThrowsRangeError(() => sb.appendFormat("{0} {1}", "only-one"), `${bufferType}: appendFormat(missing arg)`);
+            assertThrowsError(() => sb.appendFormat("{0} {1}", "only-one"), `${bufferType}: appendFormat(missing arg)`);
 
             // State must remain intact after failed operations
             Assert.equals(sb.toString(), "abc");

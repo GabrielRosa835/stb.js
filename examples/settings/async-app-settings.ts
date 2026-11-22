@@ -15,7 +15,7 @@ export type AppSettings = {
 }
 
 export const AppSettings = {
-    key: SettingsKey.for<AppSettings>("app-settings")
+    key: SettingsKey.of<AppSettings>("app-settings")
 }
 
 function validateSettings(settings: AppSettings) {
