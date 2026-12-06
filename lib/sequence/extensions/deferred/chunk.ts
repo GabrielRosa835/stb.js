@@ -1,14 +1,15 @@
-import { Sequence, type SequenceTransformer } from "../../Sequence";
+import { FluentExtension } from "../../../extensions";
+import { Sequence } from "../../Sequence";
 
 /** Groups elements into arrays of at most `size` items. */
-export function sequence_chunk<T>(size: number): SequenceTransformer<T, Sequence<T[]>>
+export function sequence_chunk<T>(size: number): FluentExtension<Sequence<T>, Sequence<T[]>>
 {
     if (!Number.isInteger(size) || size <= 0)
     {
         throw new Error(`Chunk size must be a positive integer, received ${size}.`);
     }
 
-    return (seq) => Sequence<T[]>(function* ()
+    return (seq) => Sequence.create<T[]>(function* ()
     {
         let batch: T[] = [];
         for (const item of seq)

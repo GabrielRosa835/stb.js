@@ -1,7 +1,8 @@
-import type { SequenceTransformer } from "../../Sequence";
+import { Extension } from "../../../extensions";
+import { Sequence } from "../../Sequence";
 
 /** Materializes the sequence into an array. */
-export function sequence_toArray<T>(): SequenceTransformer<T, T[]>
+export function sequence_toArray<T>(): Extension<Sequence<T>, T[]>
 {
     return (seq) =>
     {

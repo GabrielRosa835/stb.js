@@ -1,98 +1,111 @@
-/**
- * A composable operator that transforms a {@link Sequence} into a new {@link Sequence}
- * (deferred) or a materialized value (terminal).
- */
-export type SequenceTransformer<T, U> = (sequence: Sequence<T>) => U;
+import { Extensible, Extension } from "../extensions";
 
 /**
  * A lazily evaluated, re-iterable pipeline of elements, inspired by .NET's `IEnumerable<T>`.
  */
-export type Sequence<T = unknown> = globalThis.Iterable<T> & {
-    /** Applies a {@link SequenceTransformer} operator to this sequence. */
-    apply: <U>(transformer: SequenceTransformer<T, U>) => U;
-};
+export type Sequence<T = unknown> = globalThis.Iterable<T> & Extensible<Sequence<T>>;
 
 /**
  * Creates a {@link Sequence} from an iterable source or a factory producing an iterable on each pass.
  */
-export function Sequence<T = unknown>(source: Iterable<T> | (() => Iterable<T>)): Sequence<T>
+function create<T = unknown>(source: Iterable<T> | (() => Iterable<T>)): Sequence<T>
 {
     const seq: Sequence<T> = {
-        apply: <U>(transformer: SequenceTransformer<T, U>): U => transformer(seq),
+        apply: <U>(extension: Extension<Sequence<T>, U>): U => extension(seq),
         [Symbol.iterator]: (): globalThis.Iterator<T> =>
         {
             const iterable = typeof source === "function" ? source() : source;
             return iterable[Symbol.iterator]();
         },
     };
-
     return seq;
 }
 
-export namespace Sequence
+const EMPTY: Sequence<any> = create<any>([]);
+
+/** Returns an empty {@link create}. */
+function empty<T>(): Sequence<T>
 {
-    /** Type alias for {@link SequenceTransformer}. */
-    export type Transformer<T, U> = SequenceTransformer<T, U>;
+    return EMPTY as Sequence<T>;
+}
 
-    const EMPTY: Sequence<any> = Sequence<any>([]);
+/** Creates a {@link create} from the provided items. */
+function of<T>(...items: T[]): Sequence<T>
+{
+    return create(items);
+}
 
-    /** Returns an empty {@link Sequence}. */
-    export function empty<T>(): Sequence<T>
+/** Generates a numeric {@link create} starting at `start`, yielding `count` values separated by `step`. */
+function range(start: number, count: number, step = 1): Sequence<number>
+{
+    return create(function* ()
     {
-        return EMPTY as Sequence<T>;
-    }
+        for (let i = 0; i < count; i++)
+        {
+            yield start + (i * step);
+        }
+    });
+}
 
-    /** Creates a {@link Sequence} from the provided items. */
-    export function of<T>(...items: T[]): Sequence<T>
+/** Repeats `value` either `count` times or infinitely when `count` is omitted. */
+function repeat<T>(value: T, count?: number): Sequence<T>
+{
+    return create(function* ()
     {
-        return Sequence(items);
-    }
-
-    /** Generates a numeric {@link Sequence} starting at `start`, yielding `count` values separated by `step`. */
-    export function range(start: number, count: number, step = 1): Sequence<number>
-    {
-        return Sequence(function* ()
+        if (count === undefined)
+        {
+            while (true)
+            {
+                yield value;
+            }
+        }
+        else
         {
             for (let i = 0; i < count; i++)
             {
-                yield start + (i * step);
+                yield value;
             }
-        });
-    }
-
-    /** Repeats `value` either `count` times or infinitely when `count` is omitted. */
-    export function repeat<T>(value: T, count?: number): Sequence<T>
-    {
-        return Sequence(function* ()
-        {
-            if (count === undefined)
-            {
-                while (true)
-                {
-                    yield value;
-                }
-            }
-            else
-            {
-                for (let i = 0; i < count; i++)
-                {
-                    yield value;
-                }
-            }
-        });
-    }
-
-    /** Generates an infinite lazy {@link Sequence} starting from `seed` and advancing via `next`. */
-    export function generate<T>(seed: T, next: (current: T) => T): Sequence<T>
-    {
-        return Sequence(function* ()
-        {
-            let current = seed;
-            while (true)
-            {
-                yield current;
-                current = next(current);
-            }
-        });
-    }
+        }
+    });
 }
+
+const SEQUENCE_GENERATOR_END = Symbol("Sequence.EndGenerator");
+type GeneratorEnd = typeof SEQUENCE_GENERATOR_END;
+
+type SequenceGenerator<T> = (current: T) => T | GeneratorEnd;
+
+/** Generates an infinite lazy {@link create} starting from `seed` and advancing via `next`. */
+function generate<T>(seed: T, next: SequenceGenerator<T>): Sequence<T>
+{
+    return create(function* ()
+    {
+        let current: T | GeneratorEnd = seed;
+        while (current !== SEQUENCE_GENERATOR_END)
+        {
+            yield current;
+            current = next(current);
+        }
+    });
+}
+
+type SequenceNamespace = {
+    readonly Empty: typeof EMPTY,
+    readonly EndGenerator: typeof SEQUENCE_GENERATOR_END,
+    create: typeof create,
+    empty: typeof empty,
+    of: typeof of,
+    range: typeof range,
+    repeat: typeof repeat,
+    generate: typeof generate,
+};
+
+export const Sequence: SequenceNamespace = {
+    Empty: EMPTY,
+    EndGenerator: SEQUENCE_GENERATOR_END,
+    create,
+    empty,
+    of,
+    range,
+    repeat,
+    generate,
+};

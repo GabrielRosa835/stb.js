@@ -34,40 +34,42 @@ import { sequence_toSet } from "./terminal/toSet";
  * Aggregated namespace of all {@link Sequence} composition, deferred, and terminal operators.
  * Can be destructured (e.g., `const { map, filter, toArray } = Seq;`) for fluent pipelines.
  */
-export namespace Seq
+export const SequenceExtensions =
 {
     // Deferred
-    export const chunk = sequence_chunk;
-    export const concat = sequence_concat;
-    export const distinct = sequence_distinct;
-    export const filter = sequence_filter;
-    export const flatMap = sequence_flatMap;
-    export const map = sequence_map;
-    export const orderBy = sequence_orderBy;
-    export const peek = sequence_peek;
-    export const reverse = sequence_reverse;
-    export const skip = sequence_skip;
-    export const skipWhile = sequence_skipWhile;
-    export const take = sequence_take;
-    export const takeWhile = sequence_takeWhile;
-    export const zip = sequence_zip;
+    chunk: sequence_chunk,
+    concat: sequence_concat,
+    distinct: sequence_distinct,
+    filter: sequence_filter,
+    flatMap: sequence_flatMap,
+    map: sequence_map,
+    orderBy: sequence_orderBy,
+    peek: sequence_peek,
+    reverse: sequence_reverse,
+    skip: sequence_skip,
+    skipWhile: sequence_skipWhile,
+    take: sequence_take,
+    takeWhile: sequence_takeWhile,
+    zip: sequence_zip,
 
     // Terminal
-    export const all = sequence_all;
-    export const any = sequence_any;
-    export const contains = sequence_contains;
-    export const count = sequence_count;
-    export const elementAt = sequence_elementAt;
-    export const first = sequence_first;
-    export const forEach = sequence_forEach;
-    export const join = sequence_join;
-    export const last = sequence_last;
-    export const max = sequence_max;
-    export const min = sequence_min;
-    export const reduce = sequence_reduce;
-    export const sequenceEqual = sequence_sequenceEqual;
-    export const single = sequence_single;
-    export const toArray = sequence_toArray;
-    export const toMap = sequence_toMap;
-    export const toSet = sequence_toSet;
+    all: sequence_all,
+    any: sequence_any,
+    contains: sequence_contains,
+    count: sequence_count,
+    elementAt: sequence_elementAt,
+    first: sequence_first,
+    forEach: sequence_forEach,
+    join: sequence_join,
+    last: sequence_last,
+    max: sequence_max,
+    min: sequence_min,
+    reduce: sequence_reduce,
+    sequenceEqual: sequence_sequenceEqual,
+    single: sequence_single,
+    toArray: sequence_toArray,
+    toMap: sequence_toMap,
+    toSet: sequence_toSet,
 }
+
+export type SequenceExtensions = typeof SequenceExtensions;

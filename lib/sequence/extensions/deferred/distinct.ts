@@ -1,10 +1,11 @@
 import type { EqualityComparer } from "../../../comparisons/EqualityComparer";
-import { Sequence, type SequenceTransformer } from "../../Sequence";
+import { FluentExtension } from "../../../extensions";
+import { Sequence } from "../../Sequence";
 
 /** Yields distinct elements from a sequence using an optional {@link EqualityComparer}. */
-export function sequence_distinct<T>(comparer?: EqualityComparer<T>): SequenceTransformer<T, Sequence<T>>
+export function sequence_distinct<T>(comparer?: EqualityComparer<T>): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         if (!comparer)
         {
@@ -18,7 +19,6 @@ export function sequence_distinct<T>(comparer?: EqualityComparer<T>): SequenceTr
                 }
             }
         }
-
         else
         {
             const seen: T[] = [];
