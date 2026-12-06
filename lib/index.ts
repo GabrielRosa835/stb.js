@@ -4,6 +4,7 @@ export * from "./common";
 export * from "./comparisons";
 export * from "./disposing";
 export * from "./enum";
+export * from "./extensions";
 export * from "./formatting";
 export * from "./http";
 export * from "./identity";

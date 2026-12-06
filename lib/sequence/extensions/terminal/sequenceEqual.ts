@@ -1,11 +1,12 @@
 import { EqualityComparer } from "../../../comparisons/EqualityComparer";
-import type { SequenceTransformer } from "../../Sequence";
+import { Extension } from "../../../extensions";
+import { Sequence } from "../../Sequence";
 
 /** Determines whether two sequences have identical length and equal elements in order. */
 export function sequence_sequenceEqual<T>(
     other: globalThis.Iterable<T>,
     comparer: EqualityComparer<T> = EqualityComparer.Default<T>()
-): SequenceTransformer<T, boolean>
+): Extension<Sequence<T>, boolean>
 {
     return (seq) =>
     {

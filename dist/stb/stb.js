@@ -209,11 +209,17 @@ function sequence_toSet() {
     return result;
   };
 }
+function sequence_append(...values) {
+  return (seq) => Sequence.create(function* () {
+    yield* seq;
+    yield* values;
+  });
+}
 function sequence_chunk(size) {
   if (!Number.isInteger(size) || size <= 0) {
     throw new Error(`Chunk size must be a positive integer, received ${size}.`);
   }
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     let batch = [];
     for (const item of seq) {
       batch.push(item);
@@ -227,16 +233,14 @@ function sequence_chunk(size) {
     }
   });
 }
-function sequence_concat(...others) {
-  return (seq) => Sequence(function* () {
+function sequence_concat(other) {
+  return (seq) => Sequence.create(function* () {
     yield* seq;
-    for (let i = 0;i < others.length; i++) {
-      yield* others[i];
-    }
+    yield* other;
   });
 }
 function sequence_distinct(comparer) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     if (!comparer) {
       const seen = new Set;
       for (const item of seq) {
@@ -264,7 +268,7 @@ function sequence_distinct(comparer) {
   });
 }
 function sequence_filter(predicate) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     let index = 0;
     for (const item of seq) {
       if (predicate(item, index++)) {
@@ -274,7 +278,7 @@ function sequence_filter(predicate) {
   });
 }
 function sequence_flatMap(mapper) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     let index = 0;
     for (const item of seq) {
       yield* mapper(item, index++);
@@ -282,7 +286,7 @@ function sequence_flatMap(mapper) {
   });
 }
 function sequence_map(mapper) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     let index = 0;
     for (const item of seq) {
       yield mapper(item, index++);
@@ -290,7 +294,7 @@ function sequence_map(mapper) {
   });
 }
 function sequence_orderBy(comparer = Comparer.Default()) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     const items = seq.apply(sequence_toArray());
     items.sort(comparer);
     for (let i = 0;i < items.length; i++) {
@@ -299,7 +303,7 @@ function sequence_orderBy(comparer = Comparer.Default()) {
   });
 }
 function sequence_peek(action) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     let index = 0;
     for (const item of seq) {
       action(item, index++);
@@ -308,7 +312,7 @@ function sequence_peek(action) {
   });
 }
 function sequence_reverse() {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     const items = seq.apply(sequence_toArray());
     for (let i = items.length - 1;i >= 0; i--) {
       yield items[i];
@@ -316,7 +320,7 @@ function sequence_reverse() {
   });
 }
 function sequence_skip(count) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     let remaining = count;
     for (const item of seq) {
       if (remaining > 0) {
@@ -328,7 +332,7 @@ function sequence_skip(count) {
   });
 }
 function sequence_skipWhile(predicate) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     let index = 0;
     let skipping = true;
     for (const item of seq) {
@@ -343,7 +347,7 @@ function sequence_skipWhile(predicate) {
   });
 }
 function sequence_take(count) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     if (count <= 0) {
       return;
     }
@@ -358,7 +362,7 @@ function sequence_take(count) {
   });
 }
 function sequence_takeWhile(predicate) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     let index = 0;
     for (const item of seq) {
       if (!predicate(item, index++)) {
@@ -369,7 +373,7 @@ function sequence_takeWhile(predicate) {
   });
 }
 function sequence_zip(other, combiner = (left, right) => [left, right]) {
-  return (seq) => Sequence(function* () {
+  return (seq) => Sequence.create(function* () {
     const leftIter = seq[Symbol.iterator]();
     const rightIter = other[Symbol.iterator]();
     try {
@@ -2395,9 +2399,9 @@ export var Stb;
     return Enumerators.IterableEnumerator(iterable);
   }
   Stb.Enumerator = Enumerator;
-  function Sequence(source) {
+  function create(source) {
     const seq = {
-      apply: (transformer) => transformer(seq),
+      apply: (extension) => extension(seq),
       [Symbol.iterator]: () => {
         const iterable = typeof source === "function" ? source() : source;
         return iterable[Symbol.iterator]();
@@ -2405,84 +2409,87 @@ export var Stb;
     };
     return seq;
   }
-  Stb.Sequence = Sequence;
-  ((Sequence) => {
-    const EMPTY = Sequence([]);
-    function empty() {
-      return EMPTY;
-    }
-    Sequence.empty = empty;
-    function of(...items) {
-      return Sequence(items);
-    }
-    Sequence.of = of;
-    function range(start, count, step = 1) {
-      return Sequence(function* () {
-        for (let i = 0;i < count; i++) {
-          yield start + i * step;
-        }
-      });
-    }
-    Sequence.range = range;
-    function repeat(value, count) {
-      return Sequence(function* () {
-        if (count === undefined) {
-          while (true) {
-            yield value;
-          }
-        } else {
-          for (let i = 0;i < count; i++) {
-            yield value;
-          }
-        }
-      });
-    }
-    Sequence.repeat = repeat;
-    function generate(seed, next) {
-      return Sequence(function* () {
-        let current = seed;
+  const EMPTY = create([]);
+  function empty() {
+    return EMPTY;
+  }
+  function of(...items) {
+    return create(items);
+  }
+  function range(start, count, step = 1) {
+    return create(function* () {
+      for (let i = 0;i < count; i++) {
+        yield start + i * step;
+      }
+    });
+  }
+  function repeat(value, count) {
+    return create(function* () {
+      if (count === undefined) {
         while (true) {
-          yield current;
-          current = next(current);
+          yield value;
         }
-      });
-    }
-    Sequence.generate = generate;
-  })(Sequence = Stb.Sequence ||= {});
-  let Seq;
-  ((Seq) => {
-    Seq.chunk = sequence_chunk;
-    Seq.concat = sequence_concat;
-    Seq.distinct = sequence_distinct;
-    Seq.filter = sequence_filter;
-    Seq.flatMap = sequence_flatMap;
-    Seq.map = sequence_map;
-    Seq.orderBy = sequence_orderBy;
-    Seq.peek = sequence_peek;
-    Seq.reverse = sequence_reverse;
-    Seq.skip = sequence_skip;
-    Seq.skipWhile = sequence_skipWhile;
-    Seq.take = sequence_take;
-    Seq.takeWhile = sequence_takeWhile;
-    Seq.zip = sequence_zip;
-    Seq.all = sequence_all;
-    Seq.any = sequence_any;
-    Seq.contains = sequence_contains;
-    Seq.count = sequence_count;
-    Seq.elementAt = sequence_elementAt;
-    Seq.first = sequence_first;
-    Seq.forEach = sequence_forEach;
-    Seq.join = sequence_join;
-    Seq.last = sequence_last;
-    Seq.max = sequence_max;
-    Seq.min = sequence_min;
-    Seq.reduce = sequence_reduce;
-    Seq.sequenceEqual = sequence_sequenceEqual;
-    Seq.single = sequence_single;
-    Seq.toArray = sequence_toArray;
-    Seq.toMap = sequence_toMap;
-    Seq.toSet = sequence_toSet;
-  })(Seq = Stb.Seq ||= {});
+      } else {
+        for (let i = 0;i < count; i++) {
+          yield value;
+        }
+      }
+    });
+  }
+  const SEQUENCE_GENERATOR_END = Symbol("Sequence.EndGenerator");
+  function generate(seed, next) {
+    return create(function* () {
+      let current = seed;
+      while (current !== SEQUENCE_GENERATOR_END) {
+        yield current;
+        current = next(current);
+      }
+    });
+  }
+  Stb.Sequence = {
+    Empty: EMPTY,
+    EndGenerator: SEQUENCE_GENERATOR_END,
+    create,
+    empty,
+    of,
+    range,
+    repeat,
+    generate
+  };
+  Stb.SequenceExtensions = {
+    append: sequence_append,
+    chunk: sequence_chunk,
+    concat: sequence_concat,
+    distinct: sequence_distinct,
+    filter: sequence_filter,
+    flatMap: sequence_flatMap,
+    map: sequence_map,
+    orderBy: sequence_orderBy,
+    peek: sequence_peek,
+    reverse: sequence_reverse,
+    skip: sequence_skip,
+    skipWhile: sequence_skipWhile,
+    take: sequence_take,
+    takeWhile: sequence_takeWhile,
+    zip: sequence_zip,
+    all: sequence_all,
+    any: sequence_any,
+    contains: sequence_contains,
+    count: sequence_count,
+    elementAt: sequence_elementAt,
+    first: sequence_first,
+    forEach: sequence_forEach,
+    join: sequence_join,
+    last: sequence_last,
+    max: sequence_max,
+    min: sequence_min,
+    reduce: sequence_reduce,
+    sequenceEqual: sequence_sequenceEqual,
+    single: sequence_single,
+    toArray: sequence_toArray,
+    toMap: sequence_toMap,
+    toSet: sequence_toSet
+  };
   const RAW_TARGET = Symbol("RAW_TARGET");
   function traverse(prop, target) {
     const parts = prop.split(".");
@@ -4224,6 +4231,7 @@ export const Exception = Stb.Exception;
 export const CompositeException = Stb.CompositeException;
 export const Enumerator = Stb.Enumerator;
 export const Sequence = Stb.Sequence;
+export const SequenceExtensions = Stb.SequenceExtensions;
 export const HttpClient = Stb.HttpClient;
 export const IdentityService = Stb.IdentityService;
 export const StorageKey = Stb.StorageKey;
@@ -4254,7 +4262,6 @@ export const Maybe = Stb.Maybe;
 export const Attempt = Stb.Attempt;
 export const Results = Stb.Results;
 export const Enumerators = Stb.Enumerators;
-export const Seq = Stb.Seq;
 export const Nest = Stb.Nest;
 export const Schema = Stb.Schema;
 export const Template = Stb.Template;

@@ -1,7 +1,8 @@
-import type { SequenceTransformer } from "../../Sequence";
+import { Extension } from "../../../extensions";
+import { Sequence } from "../../Sequence";
 
 /** Counts elements in the sequence, optionally matching `predicate`. */
-export function sequence_count<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, number>
+export function sequence_count<T>(predicate?: (value: T, index: number) => boolean): Extension<Sequence<T>, number>
 {
     return (seq) =>
     {

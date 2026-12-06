@@ -1,8 +1,9 @@
+import { Extension } from "../../../extensions";
 import { Maybe } from "../../../results/Maybe";
-import type { SequenceTransformer } from "../../Sequence";
+import { Sequence } from "../../Sequence";
 
 /** Returns the last element (optionally matching `predicate`) wrapped in {@link Maybe}. */
-export function sequence_last<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, Maybe<T>>
+export function sequence_last<T>(predicate?: (value: T, index: number) => boolean): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {

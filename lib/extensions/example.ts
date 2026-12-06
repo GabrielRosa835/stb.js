@@ -1,4 +1,4 @@
-import { Extensible, Extension, FluentExtension } from "./Extensible";
+import { Extensible, Extension, FluentExtension } from "./index";
 
 export type Test = Extensible<Test> & {
     value: number;

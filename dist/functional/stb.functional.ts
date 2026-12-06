@@ -1,5 +1,5 @@
 /** Materializes the sequence into an array. */
-function sequence_toArray<T>(): SequenceTransformer<T, T[]>
+function sequence_toArray<T>(): Extension<Sequence<T>, T[]>
 {
     return (seq) =>
     {
@@ -13,7 +13,7 @@ function sequence_toArray<T>(): SequenceTransformer<T, T[]>
 }
 
 /** Determines whether any element exists (or satisfies `predicate`), short-circuiting on the first match. */
-function sequence_any<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, boolean>
+function sequence_any<T>(predicate?: (value: T, index: number) => boolean): Extension<Sequence<T>, boolean>
 {
     return (seq) =>
     {
@@ -30,7 +30,7 @@ function sequence_any<T>(predicate?: (value: T, index: number) => boolean): Sequ
 }
 
 /** Determines whether all elements satisfy `predicate`, short-circuiting on the first failure. */
-function sequence_all<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, boolean>
+function sequence_all<T>(predicate: (value: T, index: number) => boolean): Extension<Sequence<T>, boolean>
 {
     return (seq) =>
     {
@@ -47,13 +47,14 @@ function sequence_all<T>(predicate: (value: T, index: number) => boolean): Seque
 }
 
 /** Determines whether the sequence contains `target` using an optional {@link EqualityComparer}. */
-function sequence_contains<T>(target: T, comparer: EqualityComparer<T> = EqualityComparer.Default<T>()): SequenceTransformer<T, boolean>
+function sequence_contains<T>(target: T, comparer: EqualityComparer<T> = EqualityComparer.Default<T>())
+    : Extension<Sequence<T>, boolean>
 {
     return (seq) => seq.apply(sequence_any((item) => comparer(item, target)));
 }
 
 /** Counts elements in the sequence, optionally matching `predicate`. */
-function sequence_count<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, number>
+function sequence_count<T>(predicate?: (value: T, index: number) => boolean): Extension<Sequence<T>, number>
 {
     return (seq) =>
     {
@@ -71,7 +72,7 @@ function sequence_count<T>(predicate?: (value: T, index: number) => boolean): Se
 }
 
 /** Returns the element at `targetIndex` wrapped in {@link Maybe}, short-circuiting once reached. */
-function sequence_elementAt<T>(targetIndex: number): SequenceTransformer<T, Maybe<T>>
+function sequence_elementAt<T>(targetIndex: number): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {
@@ -93,7 +94,7 @@ function sequence_elementAt<T>(targetIndex: number): SequenceTransformer<T, Mayb
 }
 
 /** Returns the first element (optionally matching `predicate`) wrapped in {@link Maybe}, short-circuiting on match. */
-function sequence_first<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, Maybe<T>>
+function sequence_first<T>(predicate?: (value: T, index: number) => boolean): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {
@@ -110,7 +111,7 @@ function sequence_first<T>(predicate?: (value: T, index: number) => boolean): Se
 }
 
 /** Invokes `action` for each element in the sequence. */
-function sequence_forEach<T>(action: (value: T, index: number) => void): SequenceTransformer<T, void>
+function sequence_forEach<T>(action: (value: T, index: number) => void): Extension<Sequence<T>, void>
 {
     return (seq) =>
     {
@@ -123,13 +124,13 @@ function sequence_forEach<T>(action: (value: T, index: number) => void): Sequenc
 }
 
 /** Concatenates string representations of all elements using `separator`. */
-function sequence_join<T>(separator = ","): SequenceTransformer<T, string>
+function sequence_join<T>(separator = ","): Extension<Sequence<T>, string>
 {
     return (seq) => seq.apply(sequence_toArray<T>()).join(separator);
 }
 
 /** Returns the last element (optionally matching `predicate`) wrapped in {@link Maybe}. */
-function sequence_last<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, Maybe<T>>
+function sequence_last<T>(predicate?: (value: T, index: number) => boolean): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {
@@ -147,7 +148,7 @@ function sequence_last<T>(predicate?: (value: T, index: number) => boolean): Seq
 }
 
 /** Returns the maximum element according to `comparer` wrapped in {@link Maybe}. */
-function sequence_max<T>(comparer: Comparer<T> = Comparer.Default<T>()): SequenceTransformer<T, Maybe<T>>
+function sequence_max<T>(comparer: Comparer<T> = Comparer.Default<T>()): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {
@@ -166,7 +167,7 @@ function sequence_max<T>(comparer: Comparer<T> = Comparer.Default<T>()): Sequenc
 }
 
 /** Returns the minimum element according to `comparer` wrapped in {@link Maybe}. */
-function sequence_min<T>(comparer: Comparer<T> = Comparer.Default<T>()): SequenceTransformer<T, Maybe<T>>
+function sequence_min<T>(comparer: Comparer<T> = Comparer.Default<T>()): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {
@@ -188,7 +189,7 @@ function sequence_min<T>(comparer: Comparer<T> = Comparer.Default<T>()): Sequenc
 function sequence_reduce<T, Acc>(
     reducer: (accumulator: Acc, value: T, index: number) => Acc,
     initialValue: Acc
-): SequenceTransformer<T, Acc>
+): Extension<Sequence<T>, Acc>
 {
     return (seq) =>
     {
@@ -206,7 +207,7 @@ function sequence_reduce<T, Acc>(
 function sequence_sequenceEqual<T>(
     other: globalThis.Iterable<T>,
     comparer: EqualityComparer<T> = EqualityComparer.Default<T>()
-): SequenceTransformer<T, boolean>
+): Extension<Sequence<T>, boolean>
 {
     return (seq) =>
     {
@@ -245,7 +246,7 @@ function sequence_sequenceEqual<T>(
  * Returns the only element (optionally matching `predicate`) wrapped in {@link Maybe}.
  * Throws if more than one matching element exists.
  */
-function sequence_single<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, Maybe<T>>
+function sequence_single<T>(predicate?: (value: T, index: number) => boolean): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {
@@ -272,7 +273,7 @@ function sequence_single<T>(predicate?: (value: T, index: number) => boolean): S
 function sequence_toMap<T, K, V = T>(
     keySelector: (item: T) => K,
     valueSelector: (item: T) => V = (item) => item as unknown as V
-): SequenceTransformer<T, Map<K, V>>
+): Extension<Sequence<T>, Map<K, V>>
 {
     return (seq) =>
     {
@@ -286,7 +287,7 @@ function sequence_toMap<T, K, V = T>(
 }
 
 /** Materializes the sequence into a `Set`. */
-function sequence_toSet<T>(): SequenceTransformer<T, Set<T>>
+function sequence_toSet<T>(): Extension<Sequence<T>, Set<T>>
 {
     return (seq) =>
     {
@@ -299,15 +300,25 @@ function sequence_toSet<T>(): SequenceTransformer<T, Set<T>>
     };
 }
 
+/** Appends additional elements onto the end of the sequence. */
+function sequence_append<T>(...values: T[]): FluentExtension<Sequence<T>, Sequence<T>>
+{
+    return (seq) => Sequence.create<T>(function* ()
+    {
+        yield* seq;
+        yield* values;
+    });
+}
+
 /** Groups elements into arrays of at most `size` items. */
-function sequence_chunk<T>(size: number): SequenceTransformer<T, Sequence<T[]>>
+function sequence_chunk<T>(size: number): FluentExtension<Sequence<T>, Sequence<T[]>>
 {
     if (!Number.isInteger(size) || size <= 0)
     {
         throw new Error(`Chunk size must be a positive integer, received ${size}.`);
     }
 
-    return (seq) => Sequence<T[]>(function* ()
+    return (seq) => Sequence.create<T[]>(function* ()
     {
         let batch: T[] = [];
         for (const item of seq)
@@ -326,23 +337,20 @@ function sequence_chunk<T>(size: number): SequenceTransformer<T, Sequence<T[]>>
     });
 }
 
-/** Concatenates additional iterables onto the end of the sequence. */
-function sequence_concat<T>(...others: globalThis.Iterable<T>[]): SequenceTransformer<T, Sequence<T>>
+/** Concatenates an iterable onto the end of the sequence. */
+function sequence_concat<T>(other: globalThis.Iterable<T>): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         yield* seq;
-        for (let i = 0; i < others.length; i++)
-        {
-            yield* others[i]!;
-        }
+        yield* other;
     });
 }
 
 /** Yields distinct elements from a sequence using an optional {@link EqualityComparer}. */
-function sequence_distinct<T>(comparer?: EqualityComparer<T>): SequenceTransformer<T, Sequence<T>>
+function sequence_distinct<T>(comparer?: EqualityComparer<T>): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         if (!comparer)
         {
@@ -356,7 +364,6 @@ function sequence_distinct<T>(comparer?: EqualityComparer<T>): SequenceTransform
                 }
             }
         }
-
         else
         {
             const seen: T[] = [];
@@ -382,9 +389,10 @@ function sequence_distinct<T>(comparer?: EqualityComparer<T>): SequenceTransform
 }
 
 /** Filters elements of a sequence based on a predicate. */
-function sequence_filter<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, Sequence<T>>
+function sequence_filter<T>(predicate: (value: T, index: number) => boolean)
+    : FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         let index = 0;
         for (const item of seq)
@@ -398,9 +406,10 @@ function sequence_filter<T>(predicate: (value: T, index: number) => boolean): Se
 }
 
 /** Projects each element to an iterable and flattens the resulting sequences into one sequence. */
-function sequence_flatMap<T, U>(mapper: (value: T, index: number) => globalThis.Iterable<U>): SequenceTransformer<T, Sequence<U>>
+function sequence_flatMap<T, U>(mapper: (value: T, index: number) => globalThis.Iterable<U>)
+    : FluentExtension<Sequence<T>, Sequence<U>>
 {
-    return (seq) => Sequence<U>(function* ()
+    return (seq) => Sequence.create<U>(function* ()
     {
         let index = 0;
         for (const item of seq)
@@ -411,9 +420,10 @@ function sequence_flatMap<T, U>(mapper: (value: T, index: number) => globalThis.
 }
 
 /** Projects each element of a sequence into a new form. */
-function sequence_map<T, U>(mapper: (value: T, index: number) => U): SequenceTransformer<T, Sequence<U>>
+function sequence_map<T, U>(mapper: (value: T, index: number) => U)
+    : FluentExtension<Sequence<T>, Sequence<U>>
 {
-    return (seq) => Sequence<U>(function* ()
+    return (seq) => Sequence.create<U>(function* ()
     {
         let index = 0;
         for (const item of seq)
@@ -424,9 +434,10 @@ function sequence_map<T, U>(mapper: (value: T, index: number) => U): SequenceTra
 }
 
 /** Lazily buffers and sorts elements of a sequence on iteration. */
-function sequence_orderBy<T>(comparer: Comparer<T> = Comparer.Default<T>()): SequenceTransformer<T, Sequence<T>>
+function sequence_orderBy<T>(comparer: Comparer<T> = Comparer.Default<T>())
+    : FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         const items = seq.apply(sequence_toArray<T>());
         items.sort(comparer);
@@ -438,9 +449,9 @@ function sequence_orderBy<T>(comparer: Comparer<T> = Comparer.Default<T>()): Seq
 }
 
 /** Executes a side-effect action on each element as it is pulled through the pipeline. */
-function sequence_peek<T>(action: (value: T, index: number) => void): SequenceTransformer<T, Sequence<T>>
+function sequence_peek<T>(action: (value: T, index: number) => void): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         let index = 0;
         for (const item of seq)
@@ -452,9 +463,9 @@ function sequence_peek<T>(action: (value: T, index: number) => void): SequenceTr
 }
 
 /** Lazily buffers and reverses the order of elements on iteration. */
-function sequence_reverse<T>(): SequenceTransformer<T, Sequence<T>>
+function sequence_reverse<T>(): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         const items = seq.apply(sequence_toArray<T>());
         for (let i = items.length - 1; i >= 0; i--)
@@ -465,9 +476,9 @@ function sequence_reverse<T>(): SequenceTransformer<T, Sequence<T>>
 }
 
 /** Bypasses up to `count` elements at the start of a sequence and yields the remaining elements. */
-function sequence_skip<T>(count: number): SequenceTransformer<T, Sequence<T>>
+function sequence_skip<T>(count: number): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         let remaining = count;
         for (const item of seq)
@@ -483,9 +494,10 @@ function sequence_skip<T>(count: number): SequenceTransformer<T, Sequence<T>>
 }
 
 /** Bypasses elements as long as a specified condition is true and yields the remaining elements. */
-function sequence_skipWhile<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, Sequence<T>>
+function sequence_skipWhile<T>(predicate: (value: T, index: number) => boolean)
+    : FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         let index = 0;
         let skipping = true;
@@ -505,9 +517,9 @@ function sequence_skipWhile<T>(predicate: (value: T, index: number) => boolean):
 }
 
 /** Yields up to `count` contiguous elements from the start of a sequence. */
-function sequence_take<T>(count: number): SequenceTransformer<T, Sequence<T>>
+function sequence_take<T>(count: number): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         if (count <= 0)
         {
@@ -527,9 +539,10 @@ function sequence_take<T>(count: number): SequenceTransformer<T, Sequence<T>>
 }
 
 /** Yields elements from a sequence as long as a specified condition is true. */
-function sequence_takeWhile<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, Sequence<T>>
+function sequence_takeWhile<T>(predicate: (value: T, index: number) => boolean)
+    : FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         let index = 0;
         for (const item of seq)
@@ -547,9 +560,9 @@ function sequence_takeWhile<T>(predicate: (value: T, index: number) => boolean):
 function sequence_zip<T, U, R = [T, U]>(
     other: globalThis.Iterable<U>,
     combiner: (left: T, right: U) => R = (left, right) => [left, right] as unknown as R
-): SequenceTransformer<T, Sequence<R>>
+): FluentExtension<Sequence<T>, Sequence<R>>
 {
-    return (seq) => Sequence<R>(function* ()
+    return (seq) => Sequence.create<R>(function* ()
     {
         const leftIter = seq[Symbol.iterator]();
         const rightIter = other[Symbol.iterator]();
@@ -631,6 +644,16 @@ export namespace Stb {
             return (left: T, right: T) => left === right || (Number.isNaN(left) && Number.isNaN(right));
         }
     }
+
+    export type Extension<TSubject, TResult> = (subject: TSubject) => TResult;
+
+    // Must be an interface for TSelf to compile
+    export interface Extensible<TSelf extends Extensible<TSelf>>
+    {
+        apply: <TResult>(extension: Extension<TSelf, TResult>) => TResult;
+    }
+
+    export type FluentExtension<TSubject, TResult extends Extensible<any>> = Extension<TSubject, TResult>;
 
     export class Exception extends Error
     {
@@ -1843,145 +1866,162 @@ export namespace Stb {
     }
 
     /**
-     * A composable operator that transforms a {@link Sequence} into a new {@link Sequence}
-     * (deferred) or a materialized value (terminal).
-     */
-    export type SequenceTransformer<T, U> = (sequence: Sequence<T>) => U;
-
-    /**
      * A lazily evaluated, re-iterable pipeline of elements, inspired by .NET's `IEnumerable<T>`.
      */
-    export type Sequence<T = unknown> = globalThis.Iterable<T> & {
-        /** Applies a {@link SequenceTransformer} operator to this sequence. */
-        apply: <U>(transformer: SequenceTransformer<T, U>) => U;
-    };
+    export type Sequence<T = unknown> = globalThis.Iterable<T> & Extensible<Sequence<T>>;
 
     /**
      * Creates a {@link Sequence} from an iterable source or a factory producing an iterable on each pass.
      */
-    export function Sequence<T = unknown>(source: Iterable<T> | (() => Iterable<T>)): Sequence<T>
+    function create<T = unknown>(source: Iterable<T> | (() => Iterable<T>)): Sequence<T>
     {
         const seq: Sequence<T> = {
-            apply: <U>(transformer: SequenceTransformer<T, U>): U => transformer(seq),
+            apply: <U>(extension: Extension<Sequence<T>, U>): U => extension(seq),
             [Symbol.iterator]: (): globalThis.Iterator<T> =>
             {
                 const iterable = typeof source === "function" ? source() : source;
                 return iterable[Symbol.iterator]();
             },
         };
-
         return seq;
     }
 
-    export namespace Sequence
+    const EMPTY: Sequence<any> = create<any>([]);
+
+    /** Returns an empty {@link Sequence}. */
+    function empty<T>(): Sequence<T>
     {
-        /** Type alias for {@link SequenceTransformer}. */
-        export type Transformer<T, U> = SequenceTransformer<T, U>;
+        return EMPTY as Sequence<T>;
+    }
 
-        const EMPTY: Sequence<any> = Sequence<any>([]);
+    /** Creates a {@link Sequence} from the provided items. */
+    function of<T>(...items: T[]): Sequence<T>
+    {
+        return create(items);
+    }
 
-        /** Returns an empty {@link Sequence}. */
-        export function empty<T>(): Sequence<T>
+    /** Generates a numeric {@link Sequence} starting at `start`, yielding `count` values separated by `step`. */
+    function range(start: number, count: number, step = 1): Sequence<number>
+    {
+        return create(function* ()
         {
-            return EMPTY as Sequence<T>;
-        }
+            for (let i = 0; i < count; i++)
+            {
+                yield start + (i * step);
+            }
+        });
+    }
 
-        /** Creates a {@link Sequence} from the provided items. */
-        export function of<T>(...items: T[]): Sequence<T>
+    /** Repeats `value` either `count` times or infinitely when `count` is omitted. */
+    function repeat<T>(value: T, count?: number): Sequence<T>
+    {
+        return create(function* ()
         {
-            return Sequence(items);
-        }
-
-        /** Generates a numeric {@link Sequence} starting at `start`, yielding `count` values separated by `step`. */
-        export function range(start: number, count: number, step = 1): Sequence<number>
-        {
-            return Sequence(function* ()
+            if (count === undefined)
+            {
+                while (true)
+                {
+                    yield value;
+                }
+            }
+            else
             {
                 for (let i = 0; i < count; i++)
                 {
-                    yield start + (i * step);
+                    yield value;
                 }
-            });
-        }
-
-        /** Repeats `value` either `count` times or infinitely when `count` is omitted. */
-        export function repeat<T>(value: T, count?: number): Sequence<T>
-        {
-            return Sequence(function* ()
-            {
-                if (count === undefined)
-                {
-                    while (true)
-                    {
-                        yield value;
-                    }
-                }
-                else
-                {
-                    for (let i = 0; i < count; i++)
-                    {
-                        yield value;
-                    }
-                }
-            });
-        }
-
-        /** Generates an infinite lazy {@link Sequence} starting from `seed` and advancing via `next`. */
-        export function generate<T>(seed: T, next: (current: T) => T): Sequence<T>
-        {
-            return Sequence(function* ()
-            {
-                let current = seed;
-                while (true)
-                {
-                    yield current;
-                    current = next(current);
-                }
-            });
-        }
+            }
+        });
     }
+
+    const SEQUENCE_GENERATOR_END = Symbol("Sequence.EndGenerator");
+    type GeneratorEnd = typeof SEQUENCE_GENERATOR_END;
+
+    type SequenceGenerator<T> = (current: T) => T | GeneratorEnd;
 
     /**
-     * Aggregated namespace of all {@link Sequence} composition, deferred, and terminal operators.
-     * Can be destructured (e.g., `const { map, filter, toArray } = Seq;`) for fluent pipelines.
+     * Generates a lazy {@link Sequence} starting from `seed` and advancing via `next`.
+     * Return {@link Sequence.EndGenerator} from `next` to terminate generation.
      */
-    export namespace Seq
+    function generate<T>(seed: T, next: SequenceGenerator<T>): Sequence<T>
+    {
+        return create(function* ()
+        {
+            let current: T | GeneratorEnd = seed;
+            while (current !== SEQUENCE_GENERATOR_END)
+            {
+                yield current;
+                current = next(current);
+            }
+        });
+    }
+
+    type SequenceNamespace = {
+        readonly Empty: typeof EMPTY,
+        readonly EndGenerator: typeof SEQUENCE_GENERATOR_END,
+        create: typeof create,
+        empty: typeof empty,
+        of: typeof of,
+        range: typeof range,
+        repeat: typeof repeat,
+        generate: typeof generate,
+    };
+
+    export const Sequence: SequenceNamespace = {
+        Empty: EMPTY,
+        EndGenerator: SEQUENCE_GENERATOR_END,
+        create,
+        empty,
+        of,
+        range,
+        repeat,
+        generate,
+    };
+
+    /**
+     * Aggregated namespace of all {@link Sequence} composition, deferred, and terminal extensions.
+     * Can be destructured (e.g., `const { map, filter, toArray } = SequenceExtensions;`) for fluent pipelines.
+     */
+    export const SequenceExtensions =
     {
         // Deferred
-        export const chunk = sequence_chunk;
-        export const concat = sequence_concat;
-        export const distinct = sequence_distinct;
-        export const filter = sequence_filter;
-        export const flatMap = sequence_flatMap;
-        export const map = sequence_map;
-        export const orderBy = sequence_orderBy;
-        export const peek = sequence_peek;
-        export const reverse = sequence_reverse;
-        export const skip = sequence_skip;
-        export const skipWhile = sequence_skipWhile;
-        export const take = sequence_take;
-        export const takeWhile = sequence_takeWhile;
-        export const zip = sequence_zip;
+        append: sequence_append,
+        chunk: sequence_chunk,
+        concat: sequence_concat,
+        distinct: sequence_distinct,
+        filter: sequence_filter,
+        flatMap: sequence_flatMap,
+        map: sequence_map,
+        orderBy: sequence_orderBy,
+        peek: sequence_peek,
+        reverse: sequence_reverse,
+        skip: sequence_skip,
+        skipWhile: sequence_skipWhile,
+        take: sequence_take,
+        takeWhile: sequence_takeWhile,
+        zip: sequence_zip,
 
         // Terminal
-        export const all = sequence_all;
-        export const any = sequence_any;
-        export const contains = sequence_contains;
-        export const count = sequence_count;
-        export const elementAt = sequence_elementAt;
-        export const first = sequence_first;
-        export const forEach = sequence_forEach;
-        export const join = sequence_join;
-        export const last = sequence_last;
-        export const max = sequence_max;
-        export const min = sequence_min;
-        export const reduce = sequence_reduce;
-        export const sequenceEqual = sequence_sequenceEqual;
-        export const single = sequence_single;
-        export const toArray = sequence_toArray;
-        export const toMap = sequence_toMap;
-        export const toSet = sequence_toSet;
+        all: sequence_all,
+        any: sequence_any,
+        contains: sequence_contains,
+        count: sequence_count,
+        elementAt: sequence_elementAt,
+        first: sequence_first,
+        forEach: sequence_forEach,
+        join: sequence_join,
+        last: sequence_last,
+        max: sequence_max,
+        min: sequence_min,
+        reduce: sequence_reduce,
+        sequenceEqual: sequence_sequenceEqual,
+        single: sequence_single,
+        toArray: sequence_toArray,
+        toMap: sequence_toMap,
+        toSet: sequence_toSet,
     }
+
+    export type SequenceExtensions = typeof SequenceExtensions;
 
 }
 
@@ -1989,6 +2029,7 @@ export import Exception = Stb.Exception;
 export import CompositeException = Stb.CompositeException;
 export import Enumerator = Stb.Enumerator;
 export import Sequence = Stb.Sequence;
+export import SequenceExtensions = Stb.SequenceExtensions;
 export import Disposable = Stb.Disposable;
 export import Comparer = Stb.Comparer;
 export import EqualityComparer = Stb.EqualityComparer;
@@ -1996,7 +2037,8 @@ export import Maybe = Stb.Maybe;
 export import Attempt = Stb.Attempt;
 export import Results = Stb.Results;
 export import Enumerators = Stb.Enumerators;
-export import Seq = Stb.Seq;
-export type SequenceTransformer<T, U> = Stb.SequenceTransformer<T, U>;
+export type Extension<TSubject, TResult> = Stb.Extension<TSubject, TResult>;
+export interface Extensible<TSelf extends Extensible<TSelf>> extends Stb.Extensible<TSelf> {}
+export type FluentExtension<TSubject, TResult extends Extensible<any>> = Stb.FluentExtension<TSubject, TResult>;
 
 export default Stb;

@@ -1,3 +1,4 @@
+import { sequence_append } from "./deferred/append";
 import { sequence_chunk } from "./deferred/chunk";
 import { sequence_concat } from "./deferred/concat";
 import { sequence_distinct } from "./deferred/distinct";
@@ -31,12 +32,13 @@ import { sequence_toMap } from "./terminal/toMap";
 import { sequence_toSet } from "./terminal/toSet";
 
 /**
- * Aggregated namespace of all {@link Sequence} composition, deferred, and terminal operators.
- * Can be destructured (e.g., `const { map, filter, toArray } = Seq;`) for fluent pipelines.
+ * Aggregated namespace of all {@link Sequence} composition, deferred, and terminal extensions.
+ * Can be destructured (e.g., `const { map, filter, toArray } = SequenceExtensions;`) for fluent pipelines.
  */
 export const SequenceExtensions =
 {
     // Deferred
+    append: sequence_append,
     chunk: sequence_chunk,
     concat: sequence_concat,
     distinct: sequence_distinct,

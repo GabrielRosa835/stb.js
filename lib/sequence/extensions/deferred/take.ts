@@ -1,9 +1,10 @@
-import { Sequence, type SequenceTransformer } from "../../Sequence";
+import { FluentExtension } from "../../../extensions";
+import { Sequence } from "../../Sequence";
 
 /** Yields up to `count` contiguous elements from the start of a sequence. */
-export function sequence_take<T>(count: number): SequenceTransformer<T, Sequence<T>>
+export function sequence_take<T>(count: number): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         if (count <= 0)
         {

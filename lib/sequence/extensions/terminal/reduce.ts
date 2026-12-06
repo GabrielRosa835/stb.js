@@ -1,10 +1,11 @@
-import type { SequenceTransformer } from "../../Sequence";
+import { Extension } from "../../../extensions";
+import { Sequence } from "../../Sequence";
 
 /** Accumulates a single value over the sequence starting from `initialValue`. */
 export function sequence_reduce<T, Acc>(
     reducer: (accumulator: Acc, value: T, index: number) => Acc,
     initialValue: Acc
-): SequenceTransformer<T, Acc>
+): Extension<Sequence<T>, Acc>
 {
     return (seq) =>
     {

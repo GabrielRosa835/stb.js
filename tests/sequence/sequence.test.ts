@@ -1,11 +1,13 @@
 import { describe, test } from "bun:test";
 import { Assert, assert, assertFalse } from "../../lib/assertions";
 import { Disposable } from "../../lib/disposing";
-import { Enumerator, Seq, Sequence } from "../../lib/sequence";
+import type { Extension, FluentExtension } from "../../lib/extensions";
+import { Enumerator, Sequence, SequenceExtensions } from "../../lib/sequence";
 
 const {
     all,
     any,
+    append,
     chunk,
     concat,
     contains,
@@ -35,7 +37,7 @@ const {
     toMap,
     toSet,
     zip,
-} = Seq;
+} = SequenceExtensions;
 
 describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
 
@@ -46,7 +48,7 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
     test("Deferred execution, single-pass evaluation, and re-iterability via chained .apply()", () => {
         const trace: string[] = [];
 
-        const pipeline = Sequence(["1,2", "", "3,4,5"])
+        const pipeline = Sequence.create(["1,2", "", "3,4,5"])
             .apply(flatMap((text) => text.split(",")))
             .apply(filter((text) => text !== ""))
             .apply(map((text) => Number(text)))
@@ -65,12 +67,17 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
         Assert.equals(trace.length, 10);
     });
 
-    test("Unbounded Sequence.generate, Sequence.repeat, and Sequence.range with short-circuiting and disposal", () => {
+    test("Unbounded & bounded Sequence.generate, Sequence.repeat, and Sequence.range with short-circuiting and disposal", () => {
         // 1. Sequence.generate capped with take()
         const powers = Sequence.generate(1, (n) => n * 2)
             .apply(take(5))
             .apply(toArray());
         assertDeepEquals(powers, [1, 2, 4, 8, 16]);
+
+        // 1b. Sequence.generate terminated via Sequence.EndGenerator sentinel
+        const bounded = Sequence.generate(1, (n) => n < 8 ? n * 2 : Sequence.EndGenerator)
+            .apply(toArray());
+        assertDeepEquals(bounded, [1, 2, 4, 8]);
 
         // 2. Sequence.repeat (infinite vs finite)
         assertDeepEquals(Sequence.repeat("x", 3).apply(toArray()), ["x", "x", "x"]);
@@ -81,7 +88,7 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
 
         // 4. Deterministic disposal of upstream generator on short-circuit (take, first, for..of break)
         let disposedCount = 0;
-        const trackedSource = Sequence(function* ()
+        const trackedSource = Sequence.create(function* ()
         {
             try
             {
@@ -125,11 +132,13 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
         assertDeepEquals(partitioned, [5, 6, 7]);
 
         const combined = Sequence.of(1, 2)
-            .apply(concat([3, 4], new Set([4, 5])))
+            .apply(concat([3, 4]))
+            .apply(concat(new Set([4, 5])))
+            .apply(append(5, 6))
             .apply(distinct())
             .apply(chunk(2))
             .apply(toArray());
-        assertDeepEquals(combined, [[1, 2], [3, 4], [5]]);
+        assertDeepEquals(combined, [[1, 2], [3, 4], [5, 6]]);
 
         // Custom EqualityComparer with distinct
         const users = Sequence.of(
@@ -155,8 +164,8 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
         assertDeepEquals(sorted, [1, 1, 3, 4, 5]);
     });
 
-    test("Terminal operators, Maybe<T> element access, and JS Iterable interop", () => {
-        const setSeq = Sequence(new Set([10, 20, 30]));
+    test("Terminal operators, Maybe<T> element access, custom Extensible extensions, and JS Iterable interop", () => {
+        const setSeq = Sequence.create(new Set([10, 20, 30]));
         Assert.equals(setSeq.apply(count()), 3);
         Assert.equals(setSeq.apply(count((n) => n >= 20)), 2);
         Assert.equals(setSeq.apply(reduce((acc, n) => acc + n, 0)), 60);
@@ -200,20 +209,33 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
         }
         assert(threwOnMultiple, "Expected single() to throw when sequence has more than one element");
 
-        // Empty sequence Maybe<T> returns
+        // Empty sequence Maybe<T> returns & shared Sequence.Empty singleton
         const empty = Sequence.empty<number>();
+        Assert.equals(empty, Sequence.Empty);
         assert(empty.apply(first()).isEmpty);
         assert(empty.apply(last()).isEmpty);
         assert(empty.apply(min()).isEmpty);
         assert(empty.apply(max()).isEmpty);
 
+        // Consumer-defined FluentExtension & Extension interoperability
+        const scale = (factor: number): FluentExtension<Sequence<number>, Sequence<number>> =>
+            (seq) => Sequence.create(function* () {
+                for (const value of seq) {
+                    yield value * factor;
+                }
+            });
+        const sum: Extension<Sequence<number>, number> = (seq) =>
+            seq.apply(reduce((acc, n) => acc + n, 0));
+
+        Assert.equals(Sequence.of(1, 2, 3).apply(scale(10)).apply(sum), 60);
+
         // String as globalThis.Iterable<string> + standalone Enumerator (Iterable<T>)
-        const chars = Sequence("abc").apply(toArray());
+        const chars = Sequence.create("abc").apply(toArray());
         assertDeepEquals(chars, ["a", "b", "c"]);
         const iter = Enumerator(["x", "y"]);
         assert(iter.moveNext());
         Assert.equals(iter.current, "x");
-        assertDeepEquals(Sequence(iter).apply(toArray()), ["y"]);
+        assertDeepEquals(Sequence.create(iter).apply(toArray()), ["y"]);
         Disposable.tryDispose(iter);
         assertFalse(iter.moveNext());
     });

@@ -56,7 +56,7 @@ const TOP_LEVEL_EXPORT_REGEX = /^export\s+(?=(?:abstract\s+)?(?:type|interface|c
 
 const RUNTIME_VALUE_REGEX = /^export\s+(?:abstract\s+)?(?:class|function|const|let|var|enum)\s+([A-Za-z_$][\w$]*)/gm;
 const NAMESPACE_EXPORT_REGEX = /^export\s+namespace\s+([A-Za-z_$][\w$]*)/gm;
-const TYPE_EXPORT_REGEX = /^export\s+(?:type|interface)\s+([A-Za-z_$][\w$]*)/gm;
+const TYPE_EXPORT_REGEX = /^export\s+(type|interface)\s+([A-Za-z_$][\w$]*)/gm;
 
 function namespaceHasRuntimeMembers(source: string, afterNameIndex: number): boolean {
     const openBrace = source.indexOf("{", afterNameIndex);
@@ -177,7 +177,8 @@ function buildNamespaceReExports(namespaceName: string, publicContent: string): 
     }
 
     for (const match of publicContent.matchAll(TYPE_EXPORT_REGEX)) {
-        const name = match[1]!;
+        const kind = match[1]!;
+        const name = match[2]!;
         if (runtimeSymbols.has(name) || seenTypes.has(name)) {
             continue;
         }
@@ -185,7 +186,14 @@ function buildNamespaceReExports(namespaceName: string, publicContent: string): 
 
         const afterNameIndex = (match.index ?? 0) + match[0].length;
         const typeParams = extractBalancedTypeParams(publicContent, afterNameIndex);
-        if (typeParams) {
+        if (kind === "interface") {
+            if (typeParams) {
+                const typeArgs = extractTypeArgNames(typeParams);
+                reExports.push(`export interface ${name}${typeParams} extends ${namespaceName}.${name}${typeArgs} {}`);
+            } else {
+                reExports.push(`export interface ${name} extends ${namespaceName}.${name} {}`);
+            }
+        } else if (typeParams) {
             const typeArgs = extractTypeArgNames(typeParams);
             reExports.push(`export type ${name}${typeParams} = ${namespaceName}.${name}${typeArgs};`);
         } else {

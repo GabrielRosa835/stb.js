@@ -113,20 +113,20 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.isNotNull(aspectsJs.Stb.Schema);
         Assert.isNotNull(aspectsJs.Stb.Results);
 
-        // 2. stb.functional publicly exports Results, Sequence, Seq, Comparer, EqualityComparer (while keeping internal operators private)
+        // 2. stb.functional publicly exports Results, Sequence, SequenceExtensions, Comparer, EqualityComparer (while keeping internal extensions private)
         Assert.isNotNull(functionalJs.Results);
         Assert.isNotNull(functionalJs.Attempt);
         Assert.isNotNull(functionalJs.Maybe);
         Assert.isNotNull(functionalJs.Exception);
         Assert.isNotNull(functionalJs.CompositeException);
         Assert.isNotNull(functionalJs.Sequence);
-        Assert.isNotNull(functionalJs.Seq);
+        Assert.isNotNull(functionalJs.SequenceExtensions);
         Assert.isNotNull(functionalJs.Enumerator);
         Assert.isNotNull(functionalJs.Enumerators);
         Assert.isNotNull(functionalJs.Comparer);
         Assert.isNotNull(functionalJs.EqualityComparer);
         Assert.isNotNull(functionalJs.Stb.Results);
-        Assert.isNotNull(functionalJs.Stb.Seq);
+        Assert.isNotNull(functionalJs.Stb.SequenceExtensions);
         Assert.isNull((functionalJs as any).sequence_map);
         Assert.isNull((functionalJs as any).sequence_toArray);
 
@@ -153,6 +153,10 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         assert(/^export\s+import\s+Disposable\s*=\s*Stb\.Disposable;/m.test(functionalTsSource));
         assert(/^export\s+import\s+Comparer\s*=\s*Stb\.Comparer;/m.test(functionalTsSource));
         assert(/^export\s+import\s+EqualityComparer\s*=\s*Stb\.EqualityComparer;/m.test(functionalTsSource));
+        assert(/^export\s+import\s+SequenceExtensions\s*=\s*Stb\.SequenceExtensions;/m.test(functionalTsSource));
+        assert(/^export\s+type\s+Extension<TSubject, TResult>\s*=\s*Stb\.Extension<TSubject, TResult>;/m.test(functionalTsSource));
+        assert(/^export\s+interface\s+Extensible<TSelf extends Extensible<TSelf>>\s+extends\s+Stb\.Extensible<TSelf>\s*\{\}/m.test(functionalTsSource));
+        assert(/^export\s+type\s+FluentExtension<TSubject, TResult extends Extensible<any>>\s*=\s*Stb\.FluentExtension<TSubject, TResult>;/m.test(functionalTsSource));
         assertFalse(/^export\s+function\s+sequence_map\b/m.test(functionalTsSource));
 
         // 4. Verify each standalone bundle exposes its expected public runtime keys (plus Stb & default)
@@ -172,7 +176,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
 
     test("Multi-bundle coexistence & end-to-end behavioral parity across .ts and .js bundles", async () => {
         // Import standalone .js bundles side-by-side in the same module scope (using both named & Stb namespace imports)
-        const { Results, CompositeException, Seq, Sequence, Stb: FunctionalStb } = await import("../../dist/functional/stb.functional.js");
+        const { Results, CompositeException, Sequence, SequenceExtensions, Stb: FunctionalStb } = await import("../../dist/functional/stb.functional.js");
         const { Template, Nest } = await import("../../dist/aspects/stb.aspects.js");
         const { LoggerFactory, LogLevel } = await import("../../dist/logging/stb.logging.js");
         const { Disposable, ServiceCollection, ServiceScopeFactory, ServiceType } = await import("../../dist/services/stb.services.js");
@@ -264,18 +268,18 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.equals(standaloneMerged.unwrapFailure().innerErrors.length, 2);
         Assert.equals(monolithicMerged.unwrapFailure().innerErrors.length, 2);
 
-        const seqSum = Sequence([1, 2, 3, 4])
+        const seqSum = Sequence.create([1, 2, 3, 4])
             .apply(
-                FunctionalStb.Seq.filter(n => n % 2 === 0),
+                FunctionalStb.SequenceExtensions.filter(n => n % 2 === 0),
             )
             .apply(
-                Seq.map(n => n * 10),
+                SequenceExtensions.map(n => n * 10),
             )
             .apply(
-                Seq.reduce((acc, n) => acc + n, 0)
+                SequenceExtensions.reduce((acc, n) => acc + n, 0)
             );
-        const monolithicSeqFirst = MonolithicTs.Stb.Sequence([10, 20, 30])
-            .apply(MonolithicTs.Stb.Seq.first(n => n > 15));
+        const monolithicSeqFirst = MonolithicTs.Stb.Sequence.create([10, 20, 30])
+            .apply(MonolithicTs.Stb.SequenceExtensions.first(n => n > 15));
         Assert.equals(seqSum, 60);
         assert(monolithicSeqFirst.isPresent);
         Assert.equals(monolithicSeqFirst.unwrap(), 20);
@@ -301,7 +305,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
                 ],
             });
 
-            // Only the 31 sequence operators + 2 formatting files remain private dependencies; shared files in `files` are deduplicated
+            // Only the 32 sequence extensions + 2 formatting files remain private dependencies; shared files in `files` are deduplicated
             Assert.equals(
                 customResult.dependencyCount,
                 (functionalBundle.dependencies?.length ?? 0) + (loggingBundle.dependencies?.length ?? 0)
@@ -316,10 +320,10 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
             Assert.isNotNull(customMod.Attempt);
             Assert.isNotNull(customMod.Maybe);
             Assert.isNotNull(customMod.Sequence);
-            Assert.isNotNull(customMod.Seq);
+            Assert.isNotNull(customMod.SequenceExtensions);
             Assert.isNotNull(customMod.Log);
             Assert.isNotNull(customMod.LoggerFactory);
-            Assert.isNotNull(customMod.Stb.Seq);
+            Assert.isNotNull(customMod.Stb.SequenceExtensions);
         } finally {
             Files.rmSync(tempDir, { recursive: true, force: true });
         }

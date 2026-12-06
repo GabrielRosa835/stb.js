@@ -1,9 +1,11 @@
-import { Sequence, type SequenceTransformer } from "../../Sequence";
+import { FluentExtension } from "../../../extensions";
+import { Sequence } from "../../Sequence";
 
 /** Bypasses elements as long as a specified condition is true and yields the remaining elements. */
-export function sequence_skipWhile<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, Sequence<T>>
+export function sequence_skipWhile<T>(predicate: (value: T, index: number) => boolean)
+    : FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence<T>(function* ()
+    return (seq) => Sequence.create<T>(function* ()
     {
         let index = 0;
         let skipping = true;

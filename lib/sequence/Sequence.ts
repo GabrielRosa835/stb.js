@@ -23,19 +23,19 @@ function create<T = unknown>(source: Iterable<T> | (() => Iterable<T>)): Sequenc
 
 const EMPTY: Sequence<any> = create<any>([]);
 
-/** Returns an empty {@link create}. */
+/** Returns an empty {@link Sequence}. */
 function empty<T>(): Sequence<T>
 {
     return EMPTY as Sequence<T>;
 }
 
-/** Creates a {@link create} from the provided items. */
+/** Creates a {@link Sequence} from the provided items. */
 function of<T>(...items: T[]): Sequence<T>
 {
     return create(items);
 }
 
-/** Generates a numeric {@link create} starting at `start`, yielding `count` values separated by `step`. */
+/** Generates a numeric {@link Sequence} starting at `start`, yielding `count` values separated by `step`. */
 function range(start: number, count: number, step = 1): Sequence<number>
 {
     return create(function* ()
@@ -74,7 +74,10 @@ type GeneratorEnd = typeof SEQUENCE_GENERATOR_END;
 
 type SequenceGenerator<T> = (current: T) => T | GeneratorEnd;
 
-/** Generates an infinite lazy {@link create} starting from `seed` and advancing via `next`. */
+/**
+ * Generates a lazy {@link Sequence} starting from `seed` and advancing via `next`.
+ * Return {@link Sequence.EndGenerator} from `next` to terminate generation.
+ */
 function generate<T>(seed: T, next: SequenceGenerator<T>): Sequence<T>
 {
     return create(function* ()

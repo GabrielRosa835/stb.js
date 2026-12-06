@@ -1,11 +1,12 @@
+import { Extension } from "../../../extensions";
 import { Maybe } from "../../../results/Maybe";
-import type { SequenceTransformer } from "../../Sequence";
+import { Sequence } from "../../Sequence";
 
 /**
  * Returns the only element (optionally matching `predicate`) wrapped in {@link Maybe}.
  * Throws if more than one matching element exists.
  */
-export function sequence_single<T>(predicate?: (value: T, index: number) => boolean): SequenceTransformer<T, Maybe<T>>
+export function sequence_single<T>(predicate?: (value: T, index: number) => boolean): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {

@@ -1,10 +1,10 @@
-import { Seq, Sequence } from "../../lib/sequence/index";
+import { Sequence, SequenceExtensions } from "../../lib/sequence/index";
 
-// Destructure operators from Seq for fluent, concise pipelines
-const { flatMap, filter, map, peek, toArray, take, first } = Seq;
+// Destructure extensions from SequenceExtensions for fluent, concise pipelines
+const { flatMap, filter, map, peek, toArray, take, first } = SequenceExtensions;
 
 // 1. Lazy pipeline with chained .apply(...)
-const numbers = Sequence(["1,2", "", "3,4,5"])
+const numbers = Sequence.create(["1,2", "", "3,4,5"])
     .apply(flatMap((text) => text.split(",")))
     .apply(filter((text) => text !== ""))
     .apply(map((text) => Number(text)))

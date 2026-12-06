@@ -1085,7 +1085,7 @@ export namespace Stb {
         ? `${Key}` | `${Key}.${NestedKeyOf<TObject[Key]>}`
         : `${Key}`;
     }[keyof TObject & (string | number)];
-    
+
     // Infers the exact type at the end of the dot-notation path
     export type NestedValueOf<TObject, TPath extends string> = 
       // Base case: If the path is a direct key (e.g., 'id' or 'profile')
@@ -1097,34 +1097,34 @@ export namespace Stb {
             ? NestedValueOf<TObject[Key], Rest>
             : never
           : never;
-    
+
     export type Nest<TObject extends object> = TObject & {
       [Path in NestedKeyOf<TObject>]: NestedValueOf<TObject, Path>;
     };
-    
+
     const RAW_TARGET = Symbol('RAW_TARGET');
-    
+
     function traverse(prop: string, target: any) {
       const parts = prop.split('.');
       let current = target;
       const traversed: string[] = [];
-    
+
       for (let i = 0; i < parts.length; i++) {
-    
+
         if (current == null || current == undefined) {
           const failedPath = traversed.join('.');
           throw new TypeError(
             `Nested-Proxy Error: Failed to resolve path '${prop}'. The property '${failedPath}' evaluated to ${String(current)}.`
           );
         }
-    
+
         traversed.push(parts[i]);
         current = current[parts[i]];
       }
-    
+
       return current;
     }
-    
+
     export namespace Nest {
       export function of<TObject extends object>(obj: TObject): Nest<TObject> {
         return new Proxy(obj as any, {

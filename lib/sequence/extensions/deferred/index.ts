@@ -1,3 +1,4 @@
+export { sequence_append as append } from "./append";
 export { sequence_chunk as chunk } from "./chunk";
 export { sequence_concat as concat } from "./concat";
 export { sequence_distinct as distinct } from "./distinct";

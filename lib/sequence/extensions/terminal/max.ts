@@ -1,9 +1,10 @@
 import { Comparer } from "../../../comparisons/Comparer";
+import { Extension } from "../../../extensions";
 import { Maybe } from "../../../results/Maybe";
-import type { SequenceTransformer } from "../../Sequence";
+import { Sequence } from "../../Sequence";
 
 /** Returns the maximum element according to `comparer` wrapped in {@link Maybe}. */
-export function sequence_max<T>(comparer: Comparer<T> = Comparer.Default<T>()): SequenceTransformer<T, Maybe<T>>
+export function sequence_max<T>(comparer: Comparer<T> = Comparer.Default<T>()): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {

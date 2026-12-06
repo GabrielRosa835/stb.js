@@ -1,8 +1,9 @@
+import { Extension } from "../../../extensions";
 import { Maybe } from "../../../results/Maybe";
-import type { SequenceTransformer } from "../../Sequence";
+import { Sequence } from "../../Sequence";
 
 /** Returns the element at `targetIndex` wrapped in {@link Maybe}, short-circuiting once reached. */
-export function sequence_elementAt<T>(targetIndex: number): SequenceTransformer<T, Maybe<T>>
+export function sequence_elementAt<T>(targetIndex: number): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {

@@ -1,12 +1,13 @@
-import { Sequence, type SequenceTransformer } from "../../Sequence";
+import { FluentExtension } from "../../../extensions";
+import { Sequence } from "../../Sequence";
 
 /** Combines elements of two sequences pairwise until either sequence ends. */
 export function sequence_zip<T, U, R = [T, U]>(
     other: globalThis.Iterable<U>,
     combiner: (left: T, right: U) => R = (left, right) => [left, right] as unknown as R
-): SequenceTransformer<T, Sequence<R>>
+): FluentExtension<Sequence<T>, Sequence<R>>
 {
-    return (seq) => Sequence<R>(function* ()
+    return (seq) => Sequence.create<R>(function* ()
     {
         const leftIter = seq[Symbol.iterator]();
         const rightIter = other[Symbol.iterator]();

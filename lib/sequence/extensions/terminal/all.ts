@@ -1,7 +1,8 @@
-import type { SequenceTransformer } from "../../Sequence";
+import { Extension } from "../../../extensions";
+import { Sequence } from "../../Sequence";
 
 /** Determines whether all elements satisfy `predicate`, short-circuiting on the first failure. */
-export function sequence_all<T>(predicate: (value: T, index: number) => boolean): SequenceTransformer<T, boolean>
+export function sequence_all<T>(predicate: (value: T, index: number) => boolean): Extension<Sequence<T>, boolean>
 {
     return (seq) =>
     {
