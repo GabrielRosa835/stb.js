@@ -1,12 +1,4 @@
-export type Extension<TSubject, TResult> = (subject: TSubject) => TResult;
-
-export type FluentExtension<TSubject, TResult extends Extensible<any>> = Extension<TSubject, TResult>;
-
-// Must be an interface for TSelf to work generally
-export interface Extensible<TSelf extends Extensible<TSelf>>
-{
-    apply: <TResult>(extension: Extension<TSelf, TResult>) => TResult;
-};
+import { Extensible, Extension, FluentExtension } from "./Extensible";
 
 export type Test = Extensible<Test> & {
     value: number;
@@ -19,23 +11,8 @@ export function Test(value: number): Test
     return instance;
 }
 
-// export namespace TestExtensions
-// {
-//     export function add(other: Test): FluentExtension<Test, Test>
-//     {
-//         return (test) => Test(test.value + other.value);
-//     }
-//     export function multiply(other: Test): FluentExtension<Test, Test>
-//     {
-//         return (test) => Test(test.value * other.value);
-//     }
-//     export function toString(): Extension<Test, string>
-//     {
-//         return (test) => String(test);
-//     }
-// }
 
-export type TestExtensions = never;
+
 export const TestExtensions = {
     add(other: Test): FluentExtension<Test, Test>
     {
@@ -50,6 +27,7 @@ export const TestExtensions = {
         return (test) => String(test);
     },
 }
+export type TestExtensions = typeof TestExtensions;
 
 // Works
 const result1: string = Test(5)
