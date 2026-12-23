@@ -16,6 +16,7 @@ export const stbBundle: BundleDefinition = {
         // 1. Foundational & Lightweight Submodules
         "lib/comparisons/Comparer.ts",
         "lib/comparisons/EqualityComparer.ts",
+        "lib/comparisons/HashComparer.ts",
         "lib/common/NonEmptyArray.ts",
         "lib/disposing/Disposable.ts",
         "lib/disposing/AsyncDisposable.ts",

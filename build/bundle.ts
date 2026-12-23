@@ -1,6 +1,7 @@
 import * as Files from "node:fs";
 import { type BundleResult } from "./Bundler";
 import { buildAspects } from "./aspects";
+import { buildCollections } from "./collections";
 import { buildFormatting } from "./formatting";
 import { buildFunctional } from "./functional";
 import { buildLogging } from "./logging";
@@ -26,6 +27,7 @@ export function bundleAll(outDir: string = "./dist"): BundleResult[] {
         buildServices(outDir),
         buildValidation(outDir),
         buildFunctional(outDir),
+        buildCollections(outDir),
         buildAspects(outDir),
         buildFormatting(outDir),
     ];

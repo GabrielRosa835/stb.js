@@ -18,7 +18,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
     const buildResults = bundleAll("./dist");
 
     test("Full build sequence emits self-contained .ts and .js artifacts with zero remaining import statements", async () => {
-        Assert.equals(buildResults.length, 7);
+        Assert.equals(buildResults.length, 8);
 
         const expectedTargets = [
             "stb",
@@ -26,6 +26,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
             "stb.services",
             "stb.validation",
             "stb.functional",
+            "stb.collections",
             "stb.aspects",
             "stb.formatting",
         ];
@@ -82,6 +83,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         const servicesJs = await import("../../dist/services/stb.services.js");
         const validationJs = await import("../../dist/validation/stb.validation.js");
         const functionalJs = await import("../../dist/functional/stb.functional.js");
+        const collectionsJs = await import("../../dist/collections/stb.collections.js");
         const formattingJs = await import("../../dist/formatting/stb.formatting.js");
 
         // 0. Every bundle exports the unified `Stb` namespace (both named and default)
@@ -95,6 +97,8 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.equals(validationJs.default, validationJs.Stb);
         Assert.isNotNull(functionalJs.Stb);
         Assert.equals(functionalJs.default, functionalJs.Stb);
+        Assert.isNotNull(collectionsJs.Stb);
+        Assert.equals(collectionsJs.default, collectionsJs.Stb);
         Assert.isNotNull(formattingJs.Stb);
         Assert.equals(formattingJs.default, formattingJs.Stb);
         Assert.isNotNull(formattingJs.Format);
@@ -113,22 +117,71 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.isNotNull(aspectsJs.Stb.Schema);
         Assert.isNotNull(aspectsJs.Stb.Results);
 
-        // 2. stb.functional publicly exports Results, Sequence, SequenceExtensions, Comparer, EqualityComparer (while keeping internal extensions private)
+        // 2. stb.functional & stb.collections publicly export Results, Collections, Sequence, SequenceExtensions, Comparers (while keeping internal extensions private)
         Assert.isNotNull(functionalJs.Results);
         Assert.isNotNull(functionalJs.Attempt);
         Assert.isNotNull(functionalJs.Maybe);
         Assert.isNotNull(functionalJs.Exception);
         Assert.isNotNull(functionalJs.CompositeException);
         Assert.isNotNull(functionalJs.Sequence);
+        Assert.isNotNull(functionalJs.SequenceIterable);
+        Assert.isNotNull(functionalJs.ArraySequence);
         Assert.isNotNull(functionalJs.SequenceExtensions);
-        Assert.isNotNull(functionalJs.Enumerator);
-        Assert.isNotNull(functionalJs.Enumerators);
+        Assert.isNotNull(functionalJs.SequenceEnumerator);
+        Assert.isNotNull(functionalJs.ArrayEnumerator);
+        Assert.isNotNull(functionalJs.IterableEnumerator);
         Assert.isNotNull(functionalJs.Comparer);
         Assert.isNotNull(functionalJs.EqualityComparer);
+        Assert.isNotNull(functionalJs.HashComparer);
+        Assert.isNotNull(functionalJs.Collection);
+        Assert.isNotNull(functionalJs.ArrayList);
+        Assert.isNotNull(functionalJs.List);
+        Assert.isNotNull(functionalJs.UniqueSet);
+        Assert.isNotNull(functionalJs.NativeSet);
+        Assert.isNotNull(functionalJs.HashSet);
+        Assert.isNotNull(functionalJs.ArraySet);
+        Assert.isNotNull(functionalJs.Dictionary);
+        Assert.isNotNull(functionalJs.NativeDictionary);
+        Assert.isNotNull(functionalJs.HashDictionary);
+        Assert.isNotNull(functionalJs.ArrayDictionary);
+        Assert.isNotNull(functionalJs.KeyValuePair);
+        Assert.isNotNull(functionalJs.ReadonlyCollection);
+        Assert.isNotNull(functionalJs.ReadonlyList);
+        Assert.isNotNull(functionalJs.ReadonlyUniqueSet);
+        Assert.isNotNull(functionalJs.ReadonlyDictionary);
+        Assert.isNotNull(functionalJs.CollectionExtensions);
+        Assert.isNotNull(functionalJs.ListExtensions);
+        Assert.isNotNull(functionalJs.SetExtensions);
+        Assert.isNotNull(functionalJs.DictionaryExtensions);
         Assert.isNotNull(functionalJs.Stb.Results);
         Assert.isNotNull(functionalJs.Stb.SequenceExtensions);
         Assert.isNull((functionalJs as any).sequence_map);
         Assert.isNull((functionalJs as any).sequence_toArray);
+        Assert.isNull((functionalJs as any).sequence_toList);
+
+        Assert.isNotNull(collectionsJs.Collection);
+        Assert.isNotNull(collectionsJs.SequenceIterable);
+        Assert.isNotNull(collectionsJs.ArraySequence);
+        Assert.isNotNull(collectionsJs.ArrayList);
+        Assert.isNotNull(collectionsJs.List);
+        Assert.isNotNull(collectionsJs.UniqueSet);
+        Assert.isNotNull(collectionsJs.NativeSet);
+        Assert.isNotNull(collectionsJs.HashSet);
+        Assert.isNotNull(collectionsJs.ArraySet);
+        Assert.isNotNull(collectionsJs.Dictionary);
+        Assert.isNotNull(collectionsJs.NativeDictionary);
+        Assert.isNotNull(collectionsJs.HashDictionary);
+        Assert.isNotNull(collectionsJs.ArrayDictionary);
+        Assert.isNotNull(collectionsJs.KeyValuePair);
+        Assert.isNotNull(collectionsJs.HashComparer);
+        Assert.isNotNull(collectionsJs.Sequence);
+        Assert.isNotNull(collectionsJs.SequenceExtensions);
+        Assert.isNotNull(collectionsJs.CollectionExtensions);
+        Assert.isNotNull(collectionsJs.ListExtensions);
+        Assert.isNotNull(collectionsJs.SetExtensions);
+        Assert.isNotNull(collectionsJs.DictionaryExtensions);
+        Assert.isNull((collectionsJs as any).sequence_toDictionary);
+        Assert.isNull((collectionsJs as any).ListIndexing);
 
         // 3. Verify TypeScript source bundles wrap public APIs in `export namespace Stb` and keep truly internal helpers private
         const aspectsTsSource = Files.readFileSync("./dist/aspects/stb.aspects.ts", "utf-8");
@@ -155,7 +208,9 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         assert(/^export\s+import\s+EqualityComparer\s*=\s*Stb\.EqualityComparer;/m.test(functionalTsSource));
         assert(/^export\s+import\s+SequenceExtensions\s*=\s*Stb\.SequenceExtensions;/m.test(functionalTsSource));
         assert(/^export\s+type\s+Extension<TSubject, TResult>\s*=\s*Stb\.Extension<TSubject, TResult>;/m.test(functionalTsSource));
-        assert(/^export\s+interface\s+Extensible<TSelf extends Extensible<TSelf>>\s+extends\s+Stb\.Extensible<TSelf>\s*\{\}/m.test(functionalTsSource));
+        assert(/^export\s+interface\s+Extensible<TSelf>\s+extends\s+Stb\.Extensible<TSelf>\s*\{\}/m.test(functionalTsSource));
+        assert(/^export\s+interface\s+SequenceBase<T, TSelf extends Sequence<T>>\s+extends\s+Stb\.SequenceBase<T, TSelf>\s*\{\}/m.test(functionalTsSource));
+        assert(/^export\s+interface\s+ListBase<T, TSelf extends List<T>>\s+extends\s+Stb\.ListBase<T, TSelf>\s*\{\}/m.test(functionalTsSource));
         assert(/^export\s+type\s+FluentExtension<TSubject, TResult extends Extensible<any>>\s*=\s*Stb\.FluentExtension<TSubject, TResult>;/m.test(functionalTsSource));
         assertFalse(/^export\s+function\s+sequence_map\b/m.test(functionalTsSource));
 
@@ -177,6 +232,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
     test("Multi-bundle coexistence & end-to-end behavioral parity across .ts and .js bundles", async () => {
         // Import standalone .js bundles side-by-side in the same module scope (using both named & Stb namespace imports)
         const { Results, CompositeException, Sequence, SequenceExtensions, Stb: FunctionalStb } = await import("../../dist/functional/stb.functional.js");
+        const { List, HashSet, Dictionary, HashComparer, SequenceExtensions: CollectionSeqExt } = await import("../../dist/collections/stb.collections.js");
         const { Template, Nest } = await import("../../dist/aspects/stb.aspects.js");
         const { LoggerFactory, LogLevel } = await import("../../dist/logging/stb.logging.js");
         const { Disposable, ServiceCollection, ServiceScopeFactory, ServiceType } = await import("../../dist/services/stb.services.js");
@@ -268,7 +324,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.equals(standaloneMerged.unwrapFailure().innerErrors.length, 2);
         Assert.equals(monolithicMerged.unwrapFailure().innerErrors.length, 2);
 
-        const seqSum = Sequence.create([1, 2, 3, 4])
+        const seqSum = Sequence([1, 2, 3, 4])
             .apply(
                 FunctionalStb.SequenceExtensions.filter(n => n % 2 === 0),
             )
@@ -278,11 +334,31 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
             .apply(
                 SequenceExtensions.reduce((acc, n) => acc + n, 0)
             );
-        const monolithicSeqFirst = MonolithicTs.Stb.Sequence.create([10, 20, 30])
+        const monolithicSeqFirst = MonolithicTs.Stb.Sequence([10, 20, 30])
             .apply(MonolithicTs.Stb.SequenceExtensions.first(n => n > 15));
         Assert.equals(seqSum, 60);
         assert(monolithicSeqFirst.isPresent);
         Assert.equals(monolithicSeqFirst.unwrap(), 20);
+
+        // 5. Collections standalone bundle parity with monolithic .ts bundle
+        const bundledList = List.of(1, 2, 3, 4)
+            .apply(CollectionSeqExt.filter((n: number) => n > 1))
+            .apply(CollectionSeqExt.toList());
+        Assert.equals(bundledList.count, 3);
+        Assert.equals(bundledList[0], 2);
+
+        const ciHash = HashComparer.create(
+            (a: string, b: string) => a.toLowerCase() === b.toLowerCase(),
+            (s: string) => s.toLowerCase().length
+        );
+        const bundledSet = HashSet(ciHash, ["Ada", "ada"]);
+        Assert.equals(bundledSet.count, 1);
+
+        const bundledDict = Dictionary.fromRecord({ a: 10, b: 20 });
+        Assert.equals(bundledDict.get("a").unwrap(), 10);
+
+        const monolithicDict = MonolithicTs.Stb.Dictionary.fromRecord({ a: 10, b: 20 });
+        Assert.equals(monolithicDict.get("b").unwrap(), 20);
     });
 
     test("Custom selective multi-module bundle deduplicates shared files and promotes target exports", async () => {

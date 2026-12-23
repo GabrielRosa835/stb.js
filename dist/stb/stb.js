@@ -19,6 +19,24 @@ var ServiceTypeMetadata;
   }
   ServiceTypeMetadata.all = all;
 })(ServiceTypeMetadata ||= {});
+const ListIndexing = {
+  parse(prop) {
+    if (typeof prop !== "string" || prop.length === 0) {
+      return null;
+    }
+    const index = Number(prop);
+    if (Number.isInteger(index) && String(index) === prop) {
+      return index;
+    }
+    return null;
+  },
+  assert(index, upperBound, inclusive = false) {
+    const outOfBounds = inclusive ? !Number.isInteger(index) || index < 0 || index > upperBound : !Number.isInteger(index) || index < 0 || index >= upperBound;
+    if (outOfBounds) {
+      throw new RangeError(`Index ${index} is out of bounds for List of length ${upperBound}.`);
+    }
+  }
+};
 function sequence_toArray() {
   return (seq) => {
     const result = [];
@@ -27,6 +45,78 @@ function sequence_toArray() {
     }
     return result;
   };
+}
+function sequence_toArrayDictionary(keySelector, valueSelector = (item) => item, comparer) {
+  return (seq) => {
+    const result = comparer ? ArrayDictionary(comparer) : ArrayDictionary();
+    for (const item of seq) {
+      result.set(keySelector(item), valueSelector(item));
+    }
+    return result;
+  };
+}
+function sequence_toArrayList(comparer) {
+  return (seq) => ArrayList(seq, comparer);
+}
+function sequence_toArraySet(comparer) {
+  return (seq) => ArraySet(seq, comparer);
+}
+function sequence_toDictionary(keySelector, valueSelector = (item) => item, comparer) {
+  return (seq) => {
+    const result = comparer ? Dictionary(comparer) : Dictionary();
+    for (const item of seq) {
+      result.set(keySelector(item), valueSelector(item));
+    }
+    return result;
+  };
+}
+function sequence_toHashDictionary(comparer, keySelector, valueSelector = (item) => item) {
+  return (seq) => {
+    const result = HashDictionary(comparer);
+    for (const item of seq) {
+      result.set(keySelector(item), valueSelector(item));
+    }
+    return result;
+  };
+}
+function sequence_toHashSet(comparer) {
+  return (seq) => HashSet(comparer, seq);
+}
+function sequence_toList(comparer) {
+  return (seq) => List(seq, comparer);
+}
+function sequence_toMap(keySelector, valueSelector = (item) => item) {
+  return (seq) => {
+    const result = new Map;
+    for (const item of seq) {
+      result.set(keySelector(item), valueSelector(item));
+    }
+    return result;
+  };
+}
+function sequence_toNativeDictionary(keySelector, valueSelector = (item) => item) {
+  return (seq) => {
+    const result = NativeDictionary();
+    for (const item of seq) {
+      result.set(keySelector(item), valueSelector(item));
+    }
+    return result;
+  };
+}
+function sequence_toNativeSet() {
+  return (seq) => NativeSet(seq);
+}
+function sequence_toSet() {
+  return (seq) => {
+    const result = new Set;
+    for (const item of seq) {
+      result.add(item);
+    }
+    return result;
+  };
+}
+function sequence_toUniqueSet(comparer) {
+  return (seq) => UniqueSet(seq, comparer);
 }
 function sequence_any(predicate) {
   return (seq) => {
@@ -55,6 +145,12 @@ function sequence_contains(target, comparer = EqualityComparer.Default()) {
 }
 function sequence_count(predicate) {
   return (seq) => {
+    if (!predicate) {
+      const knownSize = SequenceIterable.size(seq);
+      if (knownSize !== undefined) {
+        return knownSize;
+      }
+    }
     let total = 0;
     let index = 0;
     for (const item of seq) {
@@ -191,26 +287,8 @@ function sequence_single(predicate) {
     return found ? Maybe.Some(match) : Maybe.None();
   };
 }
-function sequence_toMap(keySelector, valueSelector = (item) => item) {
-  return (seq) => {
-    const result = new Map;
-    for (const item of seq) {
-      result.set(keySelector(item), valueSelector(item));
-    }
-    return result;
-  };
-}
-function sequence_toSet() {
-  return (seq) => {
-    const result = new Set;
-    for (const item of seq) {
-      result.add(item);
-    }
-    return result;
-  };
-}
 function sequence_append(...values) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     yield* seq;
     yield* values;
   });
@@ -219,7 +297,7 @@ function sequence_chunk(size) {
   if (!Number.isInteger(size) || size <= 0) {
     throw new Error(`Chunk size must be a positive integer, received ${size}.`);
   }
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     let batch = [];
     for (const item of seq) {
       batch.push(item);
@@ -234,13 +312,13 @@ function sequence_chunk(size) {
   });
 }
 function sequence_concat(other) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     yield* seq;
     yield* other;
   });
 }
 function sequence_distinct(comparer) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     if (!comparer) {
       const seen = new Set;
       for (const item of seq) {
@@ -268,7 +346,7 @@ function sequence_distinct(comparer) {
   });
 }
 function sequence_filter(predicate) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     let index = 0;
     for (const item of seq) {
       if (predicate(item, index++)) {
@@ -278,15 +356,22 @@ function sequence_filter(predicate) {
   });
 }
 function sequence_flatMap(mapper) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     let index = 0;
     for (const item of seq) {
       yield* mapper(item, index++);
     }
   });
 }
+function sequence_flatten() {
+  return (seq) => Sequence(function* () {
+    for (const item of seq) {
+      yield* SequenceIterable.values(item);
+    }
+  });
+}
 function sequence_map(mapper) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     let index = 0;
     for (const item of seq) {
       yield mapper(item, index++);
@@ -294,7 +379,7 @@ function sequence_map(mapper) {
   });
 }
 function sequence_orderBy(comparer = Comparer.Default()) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     const items = seq.apply(sequence_toArray());
     items.sort(comparer);
     for (let i = 0;i < items.length; i++) {
@@ -303,7 +388,7 @@ function sequence_orderBy(comparer = Comparer.Default()) {
   });
 }
 function sequence_peek(action) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     let index = 0;
     for (const item of seq) {
       action(item, index++);
@@ -312,7 +397,7 @@ function sequence_peek(action) {
   });
 }
 function sequence_reverse() {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     const items = seq.apply(sequence_toArray());
     for (let i = items.length - 1;i >= 0; i--) {
       yield items[i];
@@ -320,7 +405,7 @@ function sequence_reverse() {
   });
 }
 function sequence_skip(count) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     let remaining = count;
     for (const item of seq) {
       if (remaining > 0) {
@@ -332,7 +417,7 @@ function sequence_skip(count) {
   });
 }
 function sequence_skipWhile(predicate) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     let index = 0;
     let skipping = true;
     for (const item of seq) {
@@ -347,7 +432,7 @@ function sequence_skipWhile(predicate) {
   });
 }
 function sequence_take(count) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     if (count <= 0) {
       return;
     }
@@ -362,7 +447,7 @@ function sequence_take(count) {
   });
 }
 function sequence_takeWhile(predicate) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     let index = 0;
     for (const item of seq) {
       if (!predicate(item, index++)) {
@@ -373,7 +458,7 @@ function sequence_takeWhile(predicate) {
   });
 }
 function sequence_zip(other, combiner = (left, right) => [left, right]) {
-  return (seq) => Sequence.create(function* () {
+  return (seq) => Sequence(function* () {
     const leftIter = seq[Symbol.iterator]();
     const rightIter = other[Symbol.iterator]();
     try {
@@ -686,6 +771,21 @@ export var Stb;
     }
     EqualityComparer.Default = Default;
   })(EqualityComparer = Stb.EqualityComparer ||= {});
+  Stb.HashComparer = {
+    create(equals, getHashCode) {
+      return { equals, getHashCode };
+    },
+    byKey(keySelector) {
+      const defaultEquals = EqualityComparer.Default();
+      return {
+        equals: (left, right) => defaultEquals(keySelector(left), keySelector(right)),
+        getHashCode: keySelector
+      };
+    },
+    isHashComparer(value) {
+      return typeof value === "object" && value !== null && typeof value.equals === "function" && typeof value.getHashCode === "function";
+    }
+  };
   let Disposable;
   ((Disposable) => {
     Disposable.dispose = Symbol("Disposable.dispose");
@@ -2304,7 +2404,231 @@ export var Stb;
     }
     Results.perhaps = perhaps;
   })(Results = Stb.Results ||= {});
-  function toNativeIterator(enumerator) {
+  const SequenceIterable_sizeSymbol = Symbol("SequenceIterable.size");
+  function SequenceIterable_isBounded(iterable) {
+    if (typeof iterable !== "object" || iterable === null || Symbol.iterator in iterable) {
+      return false;
+    }
+    const candidate = iterable;
+    const values = candidate.values;
+    const size = candidate.size;
+    return values !== null && (typeof values === "object" || typeof values === "function") && (typeof size === "number" || typeof size === "function");
+  }
+  function SequenceIterable_size(iterable) {
+    if (Array.isArray(iterable)) {
+      return iterable.length;
+    }
+    if (ArrayBuffer.isView(iterable) && "length" in iterable && typeof iterable.length === "number") {
+      return iterable.length;
+    }
+    if (iterable instanceof Set || iterable instanceof Map) {
+      return iterable.size;
+    }
+    if (SequenceIterable_isBounded(iterable)) {
+      return typeof iterable.size === "function" ? iterable.size() : iterable.size;
+    }
+    if (typeof iterable === "object" && iterable !== null && SequenceIterable_sizeSymbol in iterable) {
+      const sizeFn = iterable[SequenceIterable_sizeSymbol];
+      if (typeof sizeFn === "function") {
+        return sizeFn();
+      }
+    }
+    if (typeof iterable === "object" && iterable !== null && Symbol.iterator in iterable && "count" in iterable) {
+      const count = iterable.count;
+      if (typeof count === "number") {
+        return count;
+      }
+    }
+    return;
+  }
+  function SequenceIterable_values(iterable) {
+    if (SequenceIterable_isBounded(iterable)) {
+      return SequenceIterable_values(iterable.values);
+    }
+    return typeof iterable === "function" ? iterable() : iterable;
+  }
+  function SequenceIterable_iterator(iterable) {
+    return SequenceIterable_values(iterable)[Symbol.iterator]();
+  }
+  function SequenceIterable_collect(iterable) {
+    if (Array.isArray(iterable)) {
+      return Stb.ArraySequence([...iterable]);
+    }
+    const knownSize = SequenceIterable_size(iterable);
+    const array = knownSize !== undefined && knownSize >= 0 ? new Array(knownSize) : [];
+    let i = 0;
+    for (const value of SequenceIterable_values(iterable)) {
+      array[i++] = value;
+    }
+    if (i !== array.length) {
+      array.length = i;
+    }
+    return Stb.ArraySequence(array);
+  }
+  Stb.SequenceIterable = {
+    sizeSymbol: SequenceIterable_sizeSymbol,
+    size: SequenceIterable_size,
+    values: SequenceIterable_values,
+    isBounded: SequenceIterable_isBounded,
+    collect: SequenceIterable_collect,
+    iterator: SequenceIterable_iterator
+  };
+  function ArraySequence_constructor(_source) {
+    const _instance = _source;
+    if (!Object.prototype.hasOwnProperty.call(_source, "apply")) {
+      Object.defineProperty(_source, "apply", {
+        value: (extension) => extension(_instance),
+        enumerable: false,
+        configurable: true,
+        writable: false
+      });
+    }
+    return _instance;
+  }
+  function ArraySequence_of(...items) {
+    return ArraySequence_constructor(items);
+  }
+  function ArraySequence_from(source) {
+    return Stb.SequenceIterable.collect(source);
+  }
+  Stb.ArraySequence = Object.assign(ArraySequence_constructor, {
+    of: ArraySequence_of,
+    from: ArraySequence_from
+  });
+  function Sequence_constructor(_source) {
+    const _instance = {
+      apply: (extension) => extension(_instance),
+      [Symbol.iterator]: () => Stb.SequenceIterable.iterator(_source)
+    };
+    Object.defineProperty(_instance, Stb.SequenceIterable.sizeSymbol, {
+      value: () => Stb.SequenceIterable.size(_source),
+      enumerable: false
+    });
+    return _instance;
+  }
+  const Sequence_Empty = Sequence_constructor([]);
+  function Sequence_empty() {
+    return Sequence_Empty;
+  }
+  function Sequence_of(...items) {
+    return Stb.Sequence(items);
+  }
+  function Sequence_range(start, count, step = 1) {
+    const total = Math.max(0, count);
+    return Stb.Sequence({
+      size: total,
+      values: function* () {
+        for (let i = 0;i < total; i++) {
+          yield start + i * step;
+        }
+      }
+    });
+  }
+  function Sequence_repeat(value, count) {
+    if (count === undefined) {
+      return Stb.Sequence(function* () {
+        while (true) {
+          yield value;
+        }
+      });
+    }
+    const total = Math.max(0, count);
+    return Stb.Sequence({
+      size: total,
+      values: function* () {
+        for (let i = 0;i < total; i++) {
+          yield value;
+        }
+      }
+    });
+  }
+  const Sequence_EndGenerator = Symbol("Sequence.EndGenerator");
+  function Sequence_generate(seed, next) {
+    return Stb.Sequence(function* () {
+      let current = seed;
+      while (current !== Sequence_EndGenerator) {
+        yield current;
+        current = next(current);
+      }
+    });
+  }
+  Stb.Sequence = Object.assign(Sequence_constructor, {
+    Empty: Sequence_Empty,
+    EndGenerator: Sequence_EndGenerator,
+    empty: Sequence_empty,
+    of: Sequence_of,
+    range: Sequence_range,
+    repeat: Sequence_repeat,
+    generate: Sequence_generate
+  });
+  function ArrayEnumerator_constructor(array) {
+    let index = -1;
+    let disposed = false;
+    let currentValue = undefined;
+    const enumerator = {
+      moveNext() {
+        if (disposed) {
+          return false;
+        }
+        index++;
+        if (index < array.length) {
+          currentValue = array[index];
+          return true;
+        }
+        disposed = true;
+        return false;
+      },
+      get current() {
+        return currentValue;
+      },
+      [Disposable.dispose]() {
+        disposed = true;
+      },
+      [Symbol.iterator]() {
+        return Stb.SequenceEnumerator.toIterator(enumerator);
+      }
+    };
+    return enumerator;
+  }
+  Stb.ArrayEnumerator = Object.assign(ArrayEnumerator_constructor, {});
+  function IterableEnumerator_constructor(iterable) {
+    const jsIterator = iterable[Symbol.iterator]();
+    let disposed = false;
+    let currentValue = undefined;
+    const dispose = () => {
+      if (!disposed) {
+        disposed = true;
+        jsIterator.return?.();
+      }
+    };
+    const enumerator = {
+      moveNext() {
+        if (disposed) {
+          return false;
+        }
+        const next = jsIterator.next();
+        if (next.done) {
+          disposed = true;
+          return false;
+        }
+        currentValue = next.value;
+        return true;
+      },
+      get current() {
+        return currentValue;
+      },
+      [Disposable.dispose]: dispose,
+      [Symbol.iterator]() {
+        return Stb.SequenceEnumerator.toIterator(enumerator);
+      }
+    };
+    return enumerator;
+  }
+  Stb.IterableEnumerator = Object.assign(IterableEnumerator_constructor, {});
+  function SequenceEnumerator_isEnumerator(value) {
+    return typeof value === "object" && value !== null && typeof value.moveNext === "function" && Disposable.canDispose(value);
+  }
+  function SequenceEnumerator_toIterator(enumerator) {
     return {
       next() {
         if (enumerator.moveNext()) {
@@ -2319,143 +2643,1100 @@ export var Stb;
       }
     };
   }
-  let Enumerators;
-  ((Enumerators) => {
-    function ArrayEnumerator(array) {
-      let index = -1;
-      let disposed = false;
-      let currentValue = undefined;
-      const enumerator = {
-        moveNext() {
-          if (disposed) {
-            return false;
-          }
-          index++;
-          if (index < array.length) {
-            currentValue = array[index];
+  function SequenceEnumerator_constructor(iterable) {
+    const it = Stb.SequenceIterable.values(iterable);
+    if (Stb.SequenceEnumerator.isEnumerator(it)) {
+      return it;
+    }
+    if (Array.isArray(it)) {
+      return Stb.ArrayEnumerator(it);
+    }
+    return Stb.IterableEnumerator(it);
+  }
+  Stb.SequenceEnumerator = Object.assign(SequenceEnumerator_constructor, {
+    toIterator: SequenceEnumerator_toIterator,
+    isEnumerator: SequenceEnumerator_isEnumerator
+  });
+  const Collection_comparer = Symbol("Collection.comparer");
+  function Collection_getComparer(source) {
+    if (typeof source === "object" && source !== null) {
+      return source[Collection_comparer];
+    }
+    return;
+  }
+  function Collection_getEqualityComparer(source) {
+    const comparer = Collection_getComparer(source);
+    if (!comparer) {
+      return;
+    }
+    return Stb.HashComparer.isHashComparer(comparer) ? comparer.equals : comparer;
+  }
+  Stb.Collection = {
+    comparer: Collection_comparer,
+    getComparer: Collection_getComparer,
+    getEqualityComparer: Collection_getEqualityComparer
+  };
+  function ReadonlyCollection_constructor(values, comparer) {
+    const _inheritedComparer = comparer ?? Stb.Collection.getEqualityComparer(values);
+    const _comparer = _inheritedComparer ?? EqualityComparer.Default();
+    const _values = Stb.SequenceIterable.collect(values);
+    const _instance = {
+      apply: (extension) => extension(_instance),
+      get count() {
+        return _values.length;
+      },
+      contains(item) {
+        for (let i = 0;i < _values.length; i++) {
+          if (_comparer(_values[i], item)) {
             return true;
           }
-          disposed = true;
-          return false;
-        },
-        get current() {
-          return currentValue;
-        },
-        [Disposable.dispose]() {
-          disposed = true;
-        },
-        [Symbol.iterator]() {
-          return toNativeIterator(enumerator);
         }
-      };
-      return enumerator;
-    }
-    Enumerators.ArrayEnumerator = ArrayEnumerator;
-    function IterableEnumerator(iterable) {
-      const jsIterator = iterable[Symbol.iterator]();
-      let disposed = false;
-      let currentValue = undefined;
-      const dispose = () => {
-        if (!disposed) {
-          disposed = true;
-          jsIterator.return?.();
-        }
-      };
-      const enumerator = {
-        moveNext() {
-          if (disposed) {
-            return false;
-          }
-          const next = jsIterator.next();
-          if (next.done) {
-            disposed = true;
-            return false;
-          }
-          currentValue = next.value;
-          return true;
-        },
-        get current() {
-          return currentValue;
-        },
-        [Disposable.dispose]: dispose,
-        [Symbol.iterator]() {
-          return toNativeIterator(enumerator);
-        }
-      };
-      return enumerator;
-    }
-    Enumerators.IterableEnumerator = IterableEnumerator;
-  })(Enumerators = Stb.Enumerators ||= {});
-  function isEnumerator(value) {
-    return typeof value === "object" && value !== null && typeof value.moveNext === "function" && Disposable.canDispose(value);
-  }
-  function Enumerator(iterable) {
-    if (isEnumerator(iterable)) {
-      return iterable;
-    }
-    if (Array.isArray(iterable)) {
-      return Enumerators.ArrayEnumerator(iterable);
-    }
-    return Enumerators.IterableEnumerator(iterable);
-  }
-  Stb.Enumerator = Enumerator;
-  function create(source) {
-    const seq = {
-      apply: (extension) => extension(seq),
-      [Symbol.iterator]: () => {
-        const iterable = typeof source === "function" ? source() : source;
-        return iterable[Symbol.iterator]();
+        return false;
+      },
+      [Symbol.iterator]() {
+        return _values[Symbol.iterator]();
       }
     };
-    return seq;
+    if (_inheritedComparer !== undefined) {
+      Object.defineProperty(_instance, Stb.Collection.comparer, {
+        value: _inheritedComparer,
+        enumerable: false
+      });
+    }
+    return _instance;
   }
-  const EMPTY = create([]);
-  function empty() {
-    return EMPTY;
-  }
-  function of(...items) {
-    return create(items);
-  }
-  function range(start, count, step = 1) {
-    return create(function* () {
-      for (let i = 0;i < count; i++) {
-        yield start + i * step;
-      }
-    });
-  }
-  function repeat(value, count) {
-    return create(function* () {
-      if (count === undefined) {
-        while (true) {
-          yield value;
+  function ReadonlyCollection_asView(_source, _count, _contains, _comparer) {
+    if (_count === undefined || _contains === undefined) {
+      const collection = _source;
+      const inheritedComparer = Stb.Collection.getComparer(collection);
+      const _instance = {
+        apply: (extension) => extension(_instance),
+        get count() {
+          return collection.count;
+        },
+        contains(item) {
+          return collection.contains(item);
+        },
+        [Symbol.iterator]() {
+          return collection[Symbol.iterator]();
         }
-      } else {
-        for (let i = 0;i < count; i++) {
-          yield value;
+      };
+      if (inheritedComparer !== undefined) {
+        Object.defineProperty(_instance, Stb.Collection.comparer, {
+          value: inheritedComparer,
+          enumerable: false
+        });
+      }
+      return _instance;
+    }
+    const sourceIterable = _source;
+    const countFn = _count;
+    const containsFn = _contains;
+    const _instance = {
+      apply: (extension) => extension(_instance),
+      get count() {
+        return countFn();
+      },
+      contains(item) {
+        return containsFn(item);
+      },
+      [Symbol.iterator]() {
+        return Stb.SequenceIterable.iterator(sourceIterable);
+      }
+    };
+    if (_comparer !== undefined) {
+      Object.defineProperty(_instance, Stb.Collection.comparer, {
+        value: _comparer,
+        enumerable: false
+      });
+    }
+    return _instance;
+  }
+  Stb.ReadonlyCollection = Object.assign(ReadonlyCollection_constructor, {
+    asView: ReadonlyCollection_asView,
+    of: (...items) => ReadonlyCollection_constructor(items),
+    empty: (comparer) => ReadonlyCollection_constructor([], comparer)
+  });
+  function ArrayList_constructor(itemsOrComparer, maybeComparer) {
+    let _items;
+    let _customComparer;
+    if (typeof itemsOrComparer === "function" && maybeComparer === undefined && itemsOrComparer.length > 0) {
+      _items = [];
+      _customComparer = itemsOrComparer;
+    } else {
+      _items = itemsOrComparer !== undefined ? Array.from(Stb.SequenceIterable.values(itemsOrComparer)) : [];
+      _customComparer = maybeComparer;
+    }
+    const _comparer = _customComparer ?? EqualityComparer.Default();
+    let proxy;
+    function indexOf(item) {
+      for (let i = 0;i < _items.length; i++) {
+        if (_comparer(_items[i], item)) {
+          return i;
         }
       }
-    });
-  }
-  const SEQUENCE_GENERATOR_END = Symbol("Sequence.EndGenerator");
-  function generate(seed, next) {
-    return create(function* () {
-      let current = seed;
-      while (current !== SEQUENCE_GENERATOR_END) {
-        yield current;
-        current = next(current);
+      return -1;
+    }
+    const target = {
+      get count() {
+        return _items.length;
+      },
+      add(item) {
+        _items.push(item);
+        return true;
+      },
+      remove(item) {
+        const idx = indexOf(item);
+        if (idx === -1) {
+          return false;
+        }
+        _items.splice(idx, 1);
+        return true;
+      },
+      clear() {
+        _items.length = 0;
+      },
+      contains(item) {
+        return indexOf(item) !== -1;
+      },
+      indexOf,
+      insert(index, item) {
+        ListIndexing.assert(index, _items.length, true);
+        _items.splice(index, 0, item);
+      },
+      removeAt(index) {
+        ListIndexing.assert(index, _items.length, false);
+        _items.splice(index, 1);
+      },
+      [Symbol.iterator]() {
+        return _items[Symbol.iterator]();
+      },
+      apply: (extension) => extension(proxy)
+    };
+    if (_customComparer !== undefined) {
+      Object.defineProperty(target, Stb.Collection.comparer, {
+        value: _customComparer,
+        enumerable: false
+      });
+    }
+    proxy = new Proxy(target, {
+      get(obj, prop, receiver) {
+        const index = ListIndexing.parse(prop);
+        if (index !== null) {
+          ListIndexing.assert(index, _items.length, false);
+          return _items[index];
+        }
+        return Reflect.get(obj, prop, receiver);
+      },
+      set(_obj, prop, value) {
+        const index = ListIndexing.parse(prop);
+        if (index !== null) {
+          ListIndexing.assert(index, _items.length, false);
+          _items[index] = value;
+          return true;
+        }
+        throw new TypeError(`Cannot assign to property "${String(prop)}" on ArrayList.`);
+      },
+      deleteProperty(_obj, prop) {
+        throw new TypeError(`Cannot delete property "${String(prop)}" from ArrayList; use removeAt(index) instead.`);
+      },
+      has(obj, prop) {
+        const index = ListIndexing.parse(prop);
+        if (index !== null) {
+          return index >= 0 && index < _items.length;
+        }
+        return Reflect.has(obj, prop);
       }
     });
+    return proxy;
   }
-  Stb.Sequence = {
-    Empty: EMPTY,
-    EndGenerator: SEQUENCE_GENERATOR_END,
-    create,
-    empty,
-    of,
-    range,
-    repeat,
-    generate
+  Stb.ArrayList = Object.assign(ArrayList_constructor, {
+    of: (...items) => ArrayList_constructor(items),
+    empty: (comparer) => comparer ? ArrayList_constructor(comparer) : ArrayList_constructor()
+  });
+  function List_constructor(itemsOrComparer, maybeComparer) {
+    if (typeof itemsOrComparer === "function" && maybeComparer === undefined && itemsOrComparer.length > 0) {
+      return Stb.ArrayList(itemsOrComparer);
+    }
+    return Stb.ArrayList(itemsOrComparer, maybeComparer);
+  }
+  Stb.List = Object.assign(List_constructor, {
+    of: (...items) => List_constructor(items),
+    empty: (comparer) => comparer ? List_constructor(comparer) : List_constructor()
+  });
+  function ReadonlyList_constructor(values, comparer) {
+    const _inheritedComparer = comparer ?? Stb.Collection.getEqualityComparer(values);
+    const _comparer = _inheritedComparer ?? EqualityComparer.Default();
+    const _items = Stb.SequenceIterable.collect(values);
+    let proxy;
+    function indexOf(item) {
+      for (let i = 0;i < _items.length; i++) {
+        if (_comparer(_items[i], item)) {
+          return i;
+        }
+      }
+      return -1;
+    }
+    const target = {
+      get count() {
+        return _items.length;
+      },
+      contains(item) {
+        return indexOf(item) !== -1;
+      },
+      indexOf,
+      [Symbol.iterator]() {
+        return _items[Symbol.iterator]();
+      },
+      apply: (extension) => extension(proxy)
+    };
+    if (_inheritedComparer !== undefined) {
+      Object.defineProperty(target, Stb.Collection.comparer, {
+        value: _inheritedComparer,
+        enumerable: false
+      });
+    }
+    proxy = new Proxy(target, {
+      get(obj, prop, receiver) {
+        const index = ListIndexing.parse(prop);
+        if (index !== null) {
+          ListIndexing.assert(index, _items.length, false);
+          return _items[index];
+        }
+        return Reflect.get(obj, prop, receiver);
+      },
+      set() {
+        throw new TypeError("Cannot modify a ReadonlyList.");
+      },
+      deleteProperty() {
+        throw new TypeError("Cannot delete elements from a ReadonlyList.");
+      },
+      has(obj, prop) {
+        const index = ListIndexing.parse(prop);
+        if (index !== null) {
+          return index >= 0 && index < _items.length;
+        }
+        return Reflect.has(obj, prop);
+      }
+    });
+    return proxy;
+  }
+  function ReadonlyList_asView(source) {
+    const inheritedComparer = Stb.Collection.getComparer(source);
+    let proxy;
+    const target = {
+      get count() {
+        return source.count;
+      },
+      contains(item) {
+        return source.contains(item);
+      },
+      indexOf(item) {
+        return source.indexOf(item);
+      },
+      [Symbol.iterator]() {
+        return source[Symbol.iterator]();
+      },
+      apply: (extension) => extension(proxy)
+    };
+    if (inheritedComparer !== undefined) {
+      Object.defineProperty(target, Stb.Collection.comparer, {
+        value: inheritedComparer,
+        enumerable: false
+      });
+    }
+    proxy = new Proxy(target, {
+      get(obj, prop, receiver) {
+        const index = ListIndexing.parse(prop);
+        if (index !== null) {
+          ListIndexing.assert(index, source.count, false);
+          return source[index];
+        }
+        return Reflect.get(obj, prop, receiver);
+      },
+      set() {
+        throw new TypeError("Cannot modify a ReadonlyList.");
+      },
+      deleteProperty() {
+        throw new TypeError("Cannot delete elements from a ReadonlyList.");
+      },
+      has(obj, prop) {
+        const index = ListIndexing.parse(prop);
+        if (index !== null) {
+          return index >= 0 && index < source.count;
+        }
+        return Reflect.has(obj, prop);
+      }
+    });
+    return proxy;
+  }
+  Stb.ReadonlyList = Object.assign(ReadonlyList_constructor, {
+    asView: ReadonlyList_asView,
+    of: (...items) => ReadonlyList_constructor(items),
+    empty: (comparer) => ReadonlyList_constructor([], comparer)
+  });
+  function NativeSet_constructor(initialItems) {
+    const _set = initialItems !== undefined ? new Set(Stb.SequenceIterable.values(initialItems)) : new Set;
+    const instance = {
+      get count() {
+        return _set.size;
+      },
+      add(item) {
+        if (_set.has(item)) {
+          return false;
+        }
+        _set.add(item);
+        return true;
+      },
+      remove(item) {
+        return _set.delete(item);
+      },
+      clear() {
+        _set.clear();
+      },
+      contains(item) {
+        return _set.has(item);
+      },
+      [Symbol.iterator]() {
+        return _set[Symbol.iterator]();
+      },
+      apply: (extension) => extension(instance)
+    };
+    return instance;
+  }
+  Stb.NativeSet = Object.assign(NativeSet_constructor, {
+    of: (...items) => NativeSet_constructor(items),
+    empty: () => NativeSet_constructor()
+  });
+  function HashSet_constructor(comparer, initialItems) {
+    const _buckets = new Map;
+    let _size = 0;
+    function add(item) {
+      const hash = comparer.getHashCode(item);
+      const bucket = _buckets.get(hash);
+      if (!bucket) {
+        _buckets.set(hash, [item]);
+        _size++;
+        return true;
+      }
+      for (let i = 0;i < bucket.length; i++) {
+        if (comparer.equals(bucket[i], item)) {
+          return false;
+        }
+      }
+      bucket.push(item);
+      _size++;
+      return true;
+    }
+    if (initialItems !== undefined) {
+      for (const item of Stb.SequenceIterable.values(initialItems)) {
+        add(item);
+      }
+    }
+    const instance = {
+      get count() {
+        return _size;
+      },
+      add,
+      remove(item) {
+        const hash = comparer.getHashCode(item);
+        const bucket = _buckets.get(hash);
+        if (!bucket) {
+          return false;
+        }
+        for (let i = 0;i < bucket.length; i++) {
+          if (comparer.equals(bucket[i], item)) {
+            bucket.splice(i, 1);
+            _size--;
+            if (bucket.length === 0) {
+              _buckets.delete(hash);
+            }
+            return true;
+          }
+        }
+        return false;
+      },
+      clear() {
+        _buckets.clear();
+        _size = 0;
+      },
+      contains(item) {
+        const bucket = _buckets.get(comparer.getHashCode(item));
+        if (!bucket) {
+          return false;
+        }
+        for (let i = 0;i < bucket.length; i++) {
+          if (comparer.equals(bucket[i], item)) {
+            return true;
+          }
+        }
+        return false;
+      },
+      [Symbol.iterator]() {
+        return function* () {
+          for (const bucket of _buckets.values()) {
+            for (let i = 0;i < bucket.length; i++) {
+              yield bucket[i];
+            }
+          }
+        }();
+      },
+      apply: (extension) => extension(instance)
+    };
+    Object.defineProperty(instance, Stb.Collection.comparer, {
+      value: comparer,
+      enumerable: false
+    });
+    return instance;
+  }
+  Stb.HashSet = Object.assign(HashSet_constructor, {
+    of: (comparer, ...items) => HashSet_constructor(comparer, items),
+    empty: (comparer) => HashSet_constructor(comparer)
+  });
+  function ArraySet_constructor(itemsOrComparer, maybeComparer) {
+    let initialItems;
+    let customComparer;
+    if (typeof itemsOrComparer === "function" && maybeComparer === undefined && itemsOrComparer.length > 0) {
+      customComparer = itemsOrComparer;
+    } else {
+      initialItems = itemsOrComparer;
+      customComparer = maybeComparer;
+    }
+    const _comparer = customComparer ?? EqualityComparer.Default();
+    const _items = [];
+    function add(item) {
+      for (let i = 0;i < _items.length; i++) {
+        if (_comparer(_items[i], item)) {
+          return false;
+        }
+      }
+      _items.push(item);
+      return true;
+    }
+    if (initialItems !== undefined) {
+      for (const item of Stb.SequenceIterable.values(initialItems)) {
+        add(item);
+      }
+    }
+    const instance = {
+      get count() {
+        return _items.length;
+      },
+      add,
+      remove(item) {
+        for (let i = 0;i < _items.length; i++) {
+          if (_comparer(_items[i], item)) {
+            _items.splice(i, 1);
+            return true;
+          }
+        }
+        return false;
+      },
+      clear() {
+        _items.length = 0;
+      },
+      contains(item) {
+        for (let i = 0;i < _items.length; i++) {
+          if (_comparer(_items[i], item)) {
+            return true;
+          }
+        }
+        return false;
+      },
+      [Symbol.iterator]() {
+        return _items[Symbol.iterator]();
+      },
+      apply: (extension) => extension(instance)
+    };
+    if (customComparer !== undefined) {
+      Object.defineProperty(instance, Stb.Collection.comparer, {
+        value: customComparer,
+        enumerable: false
+      });
+    }
+    return instance;
+  }
+  Stb.ArraySet = Object.assign(ArraySet_constructor, {
+    of: (...items) => ArraySet_constructor(items),
+    empty: (comparer) => comparer ? ArraySet_constructor(comparer) : ArraySet_constructor()
+  });
+  function UniqueSet_constructor(itemsOrComparer, maybeComparer) {
+    let initialItems;
+    let comparer;
+    const isComparerFirst = Stb.HashComparer.isHashComparer(itemsOrComparer) || typeof itemsOrComparer === "function" && maybeComparer === undefined && itemsOrComparer.length > 0;
+    if (isComparerFirst) {
+      comparer = itemsOrComparer;
+    } else {
+      initialItems = itemsOrComparer;
+      comparer = maybeComparer;
+    }
+    if (!comparer) {
+      return Stb.NativeSet(initialItems);
+    }
+    if (Stb.HashComparer.isHashComparer(comparer)) {
+      return Stb.HashSet(comparer, initialItems);
+    }
+    return Stb.ArraySet(initialItems, comparer);
+  }
+  Stb.UniqueSet = Object.assign(UniqueSet_constructor, {
+    of: (...items) => UniqueSet_constructor(items),
+    empty: (comparer) => comparer ? UniqueSet_constructor(comparer) : UniqueSet_constructor()
+  });
+  function ReadonlyUniqueSet_constructor(values, comparer) {
+    const _resolvedComparer = comparer ?? Stb.Collection.getComparer(values);
+    const _snapshot = Stb.UniqueSet(values, _resolvedComparer);
+    const _instance = {
+      get count() {
+        return _snapshot.count;
+      },
+      contains(item) {
+        return _snapshot.contains(item);
+      },
+      [Symbol.iterator]() {
+        return _snapshot[Symbol.iterator]();
+      },
+      apply: (extension) => extension(_instance)
+    };
+    if (_resolvedComparer !== undefined) {
+      Object.defineProperty(_instance, Stb.Collection.comparer, {
+        value: _resolvedComparer,
+        enumerable: false
+      });
+    }
+    return _instance;
+  }
+  function ReadonlyUniqueSet_asView(source) {
+    const inheritedComparer = Stb.Collection.getComparer(source);
+    const _view = {
+      get count() {
+        return source.count;
+      },
+      contains(item) {
+        return source.contains(item);
+      },
+      [Symbol.iterator]() {
+        return source[Symbol.iterator]();
+      },
+      apply: (extension) => extension(_view)
+    };
+    if (inheritedComparer !== undefined) {
+      Object.defineProperty(_view, Stb.Collection.comparer, {
+        value: inheritedComparer,
+        enumerable: false
+      });
+    }
+    return _view;
+  }
+  Stb.ReadonlyUniqueSet = Object.assign(ReadonlyUniqueSet_constructor, {
+    asView: ReadonlyUniqueSet_asView,
+    of: (...items) => ReadonlyUniqueSet_constructor(items),
+    empty: (comparer) => ReadonlyUniqueSet_constructor([], comparer)
+  });
+  function KeyValuePair_is(origin) {
+    return Array.isArray(origin) && origin.length === 2;
+  }
+  Stb.KeyValuePair = {
+    is: KeyValuePair_is
   };
+  function NativeDictionary_constructor(initialEntries) {
+    const _map = initialEntries !== undefined ? new Map(Stb.SequenceIterable.values(initialEntries)) : new Map;
+    const _defaultValueComparer = EqualityComparer.Default();
+    function get(key) {
+      return _map.has(key) ? Maybe.Some(_map.get(key)) : Maybe.None();
+    }
+    function containsKey(key) {
+      return _map.has(key);
+    }
+    function containsValue(value, valueComparer = _defaultValueComparer) {
+      for (const existing of _map.values()) {
+        if (valueComparer(existing, value)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function add(keyOrPair, maybeValue) {
+      let key;
+      let value;
+      if (arguments.length === 1 && Stb.KeyValuePair.is(keyOrPair)) {
+        key = keyOrPair[0];
+        value = keyOrPair[1];
+      } else {
+        key = keyOrPair;
+        value = maybeValue;
+      }
+      if (_map.has(key)) {
+        return false;
+      }
+      _map.set(key, value);
+      return true;
+    }
+    function remove(keyOrPair) {
+      if (Stb.KeyValuePair.is(keyOrPair)) {
+        const [key, value] = keyOrPair;
+        if (_map.has(key) && _defaultValueComparer(_map.get(key), value)) {
+          return _map.delete(key);
+        }
+        return false;
+      }
+      return _map.delete(keyOrPair);
+    }
+    const _keys = Stb.ReadonlyCollection.asView(() => _map.keys(), () => _map.size, containsKey);
+    const _values = Stb.ReadonlyCollection.asView(() => _map.values(), () => _map.size, (value) => containsValue(value));
+    const instance = {
+      get count() {
+        return _map.size;
+      },
+      get keys() {
+        return _keys;
+      },
+      get values() {
+        return _values;
+      },
+      get,
+      set(key, value) {
+        _map.set(key, value);
+      },
+      add,
+      remove,
+      clear() {
+        _map.clear();
+      },
+      contains(item) {
+        return _map.has(item[0]) && _defaultValueComparer(_map.get(item[0]), item[1]);
+      },
+      containsKey,
+      containsValue,
+      [Symbol.iterator]() {
+        return _map.entries();
+      },
+      apply: (extension) => extension(instance)
+    };
+    return instance;
+  }
+  Stb.NativeDictionary = Object.assign(NativeDictionary_constructor, {
+    of: (...entries) => NativeDictionary_constructor(entries),
+    fromRecord: (record) => NativeDictionary_constructor(Object.entries(record)),
+    empty: () => NativeDictionary_constructor()
+  });
+  function HashDictionary_constructor(comparer, initialEntries) {
+    const _buckets = new Map;
+    const _valueComparer = EqualityComparer.Default();
+    let _size = 0;
+    function get(key) {
+      const bucket = _buckets.get(comparer.getHashCode(key));
+      if (!bucket) {
+        return Maybe.None();
+      }
+      for (let i = 0;i < bucket.length; i++) {
+        const entry = bucket[i];
+        if (comparer.equals(entry.key, key)) {
+          return Maybe.Some(entry.value);
+        }
+      }
+      return Maybe.None();
+    }
+    function set(key, value) {
+      const hash = comparer.getHashCode(key);
+      const bucket = _buckets.get(hash);
+      if (!bucket) {
+        _buckets.set(hash, [{ key, value }]);
+        _size++;
+        return;
+      }
+      for (let i = 0;i < bucket.length; i++) {
+        const entry = bucket[i];
+        if (comparer.equals(entry.key, key)) {
+          entry.value = value;
+          return;
+        }
+      }
+      bucket.push({ key, value });
+      _size++;
+    }
+    if (initialEntries !== undefined) {
+      for (const [key, value] of Stb.SequenceIterable.values(initialEntries)) {
+        set(key, value);
+      }
+    }
+    function containsKey(key) {
+      const bucket = _buckets.get(comparer.getHashCode(key));
+      if (!bucket) {
+        return false;
+      }
+      for (let i = 0;i < bucket.length; i++) {
+        if (comparer.equals(bucket[i].key, key)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function containsValue(value, valueComparer = _valueComparer) {
+      for (const bucket of _buckets.values()) {
+        for (let i = 0;i < bucket.length; i++) {
+          if (valueComparer(bucket[i].value, value)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+    function add(keyOrPair, maybeValue) {
+      let key;
+      let value;
+      if (arguments.length === 1 && Stb.KeyValuePair.is(keyOrPair)) {
+        key = keyOrPair[0];
+        value = keyOrPair[1];
+      } else {
+        key = keyOrPair;
+        value = maybeValue;
+      }
+      const hash = comparer.getHashCode(key);
+      const bucket = _buckets.get(hash);
+      if (!bucket) {
+        _buckets.set(hash, [{ key, value }]);
+        _size++;
+        return true;
+      }
+      for (let i = 0;i < bucket.length; i++) {
+        if (comparer.equals(bucket[i].key, key)) {
+          return false;
+        }
+      }
+      bucket.push({ key, value });
+      _size++;
+      return true;
+    }
+    function remove(keyOrPair) {
+      const isPair = Stb.KeyValuePair.is(keyOrPair);
+      const key = isPair ? keyOrPair[0] : keyOrPair;
+      const hash = comparer.getHashCode(key);
+      const bucket = _buckets.get(hash);
+      if (!bucket) {
+        return false;
+      }
+      for (let i = 0;i < bucket.length; i++) {
+        const entry = bucket[i];
+        if (comparer.equals(entry.key, key)) {
+          if (isPair && !_valueComparer(entry.value, keyOrPair[1])) {
+            return false;
+          }
+          bucket.splice(i, 1);
+          _size--;
+          if (bucket.length === 0) {
+            _buckets.delete(hash);
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+    const _keys = Stb.ReadonlyCollection.asView(function* () {
+      for (const bucket of _buckets.values()) {
+        for (let i = 0;i < bucket.length; i++) {
+          yield bucket[i].key;
+        }
+      }
+    }, () => _size, containsKey, comparer);
+    const _values = Stb.ReadonlyCollection.asView(function* () {
+      for (const bucket of _buckets.values()) {
+        for (let i = 0;i < bucket.length; i++) {
+          yield bucket[i].value;
+        }
+      }
+    }, () => _size, (value) => containsValue(value));
+    const instance = {
+      get count() {
+        return _size;
+      },
+      get keys() {
+        return _keys;
+      },
+      get values() {
+        return _values;
+      },
+      get,
+      set,
+      add,
+      remove,
+      clear() {
+        _buckets.clear();
+        _size = 0;
+      },
+      contains(item) {
+        const found = get(item[0]);
+        return found.isPresent && _valueComparer(found.value, item[1]);
+      },
+      containsKey,
+      containsValue,
+      [Symbol.iterator]() {
+        return function* () {
+          for (const bucket of _buckets.values()) {
+            for (let i = 0;i < bucket.length; i++) {
+              const entry = bucket[i];
+              yield [entry.key, entry.value];
+            }
+          }
+        }();
+      },
+      apply: (extension) => extension(instance)
+    };
+    Object.defineProperty(instance, Stb.Collection.comparer, {
+      value: comparer,
+      enumerable: false
+    });
+    return instance;
+  }
+  Stb.HashDictionary = Object.assign(HashDictionary_constructor, {
+    of: (comparer, ...entries) => HashDictionary_constructor(comparer, entries),
+    fromRecord: (comparer, record) => HashDictionary_constructor(comparer, Object.entries(record)),
+    empty: (comparer) => HashDictionary_constructor(comparer)
+  });
+  function ArrayDictionary_constructor(entriesOrComparer, maybeComparer) {
+    let initialEntries;
+    let customComparer;
+    if (typeof entriesOrComparer === "function" && maybeComparer === undefined && entriesOrComparer.length > 0) {
+      customComparer = entriesOrComparer;
+    } else {
+      initialEntries = entriesOrComparer;
+      customComparer = maybeComparer;
+    }
+    const _comparer = customComparer ?? EqualityComparer.Default();
+    const _entries = [];
+    const _defaultValueComparer = EqualityComparer.Default();
+    function get(key) {
+      for (let i = 0;i < _entries.length; i++) {
+        const entry = _entries[i];
+        if (_comparer(entry.key, key)) {
+          return Maybe.Some(entry.value);
+        }
+      }
+      return Maybe.None();
+    }
+    function set(key, value) {
+      for (let i = 0;i < _entries.length; i++) {
+        const entry = _entries[i];
+        if (_comparer(entry.key, key)) {
+          entry.value = value;
+          return;
+        }
+      }
+      _entries.push({ key, value });
+    }
+    if (initialEntries !== undefined) {
+      for (const [key, value] of Stb.SequenceIterable.values(initialEntries)) {
+        set(key, value);
+      }
+    }
+    function containsKey(key) {
+      for (let i = 0;i < _entries.length; i++) {
+        if (_comparer(_entries[i].key, key)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function containsValue(value, valueComparer = _defaultValueComparer) {
+      for (let i = 0;i < _entries.length; i++) {
+        if (valueComparer(_entries[i].value, value)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function add(keyOrPair, maybeValue) {
+      let key;
+      let value;
+      if (arguments.length === 1 && Stb.KeyValuePair.is(keyOrPair)) {
+        key = keyOrPair[0];
+        value = keyOrPair[1];
+      } else {
+        key = keyOrPair;
+        value = maybeValue;
+      }
+      for (let i = 0;i < _entries.length; i++) {
+        if (_comparer(_entries[i].key, key)) {
+          return false;
+        }
+      }
+      _entries.push({ key, value });
+      return true;
+    }
+    function remove(keyOrPair) {
+      const isPair = Stb.KeyValuePair.is(keyOrPair);
+      const key = isPair ? keyOrPair[0] : keyOrPair;
+      for (let i = 0;i < _entries.length; i++) {
+        const entry = _entries[i];
+        if (_comparer(entry.key, key)) {
+          if (isPair && !_defaultValueComparer(entry.value, keyOrPair[1])) {
+            return false;
+          }
+          _entries.splice(i, 1);
+          return true;
+        }
+      }
+      return false;
+    }
+    const _keys = Stb.ReadonlyCollection.asView(function* () {
+      for (let i = 0;i < _entries.length; i++) {
+        yield _entries[i].key;
+      }
+    }, () => _entries.length, containsKey, customComparer);
+    const _values = Stb.ReadonlyCollection.asView(function* () {
+      for (let i = 0;i < _entries.length; i++) {
+        yield _entries[i].value;
+      }
+    }, () => _entries.length, (value) => containsValue(value));
+    const instance = {
+      get count() {
+        return _entries.length;
+      },
+      get keys() {
+        return _keys;
+      },
+      get values() {
+        return _values;
+      },
+      get,
+      set,
+      add,
+      remove,
+      clear() {
+        _entries.length = 0;
+      },
+      contains(item) {
+        const found = get(item[0]);
+        return found.isPresent && _defaultValueComparer(found.value, item[1]);
+      },
+      containsKey,
+      containsValue,
+      [Symbol.iterator]() {
+        return function* () {
+          for (let i = 0;i < _entries.length; i++) {
+            const entry = _entries[i];
+            yield [entry.key, entry.value];
+          }
+        }();
+      },
+      apply: (extension) => extension(instance)
+    };
+    if (customComparer !== undefined) {
+      Object.defineProperty(instance, Stb.Collection.comparer, {
+        value: customComparer,
+        enumerable: false
+      });
+    }
+    return instance;
+  }
+  Stb.ArrayDictionary = Object.assign(ArrayDictionary_constructor, {
+    of: (...entries) => ArrayDictionary_constructor(entries),
+    fromRecord: (record, comparer) => ArrayDictionary_constructor(Object.entries(record), comparer),
+    empty: (comparer) => comparer ? ArrayDictionary_constructor(comparer) : ArrayDictionary_constructor()
+  });
+  function Dictionary_constructor(entriesOrComparer, maybeComparer) {
+    let initialEntries;
+    let comparer;
+    const isComparerFirst = Stb.HashComparer.isHashComparer(entriesOrComparer) || typeof entriesOrComparer === "function" && maybeComparer === undefined && entriesOrComparer.length > 0;
+    if (isComparerFirst) {
+      comparer = entriesOrComparer;
+    } else {
+      initialEntries = entriesOrComparer;
+      comparer = maybeComparer;
+    }
+    if (!comparer) {
+      return Stb.NativeDictionary(initialEntries);
+    }
+    if (Stb.HashComparer.isHashComparer(comparer)) {
+      return Stb.HashDictionary(comparer, initialEntries);
+    }
+    return Stb.ArrayDictionary(initialEntries, comparer);
+  }
+  Stb.Dictionary = Object.assign(Dictionary_constructor, {
+    of: (...entries) => Dictionary_constructor(entries),
+    fromRecord: (record, comparer) => Dictionary_constructor(Object.entries(record), comparer),
+    empty: (comparer) => comparer ? Dictionary_constructor(comparer) : Dictionary_constructor()
+  });
+  function ReadonlyDictionary_constructor(entries, comparer) {
+    const _resolvedComparer = comparer ?? Stb.Collection.getComparer(entries);
+    const _snapshot = Stb.Dictionary(entries, _resolvedComparer);
+    const _instance = {
+      get count() {
+        return _snapshot.count;
+      },
+      get keys() {
+        return _snapshot.keys;
+      },
+      get values() {
+        return _snapshot.values;
+      },
+      get(key) {
+        return _snapshot.get(key);
+      },
+      contains(item) {
+        return _snapshot.contains(item);
+      },
+      containsKey(key) {
+        return _snapshot.containsKey(key);
+      },
+      containsValue(value, valueComparer) {
+        return _snapshot.containsValue(value, valueComparer);
+      },
+      [Symbol.iterator]() {
+        return _snapshot[Symbol.iterator]();
+      },
+      apply: (extension) => extension(_instance)
+    };
+    if (_resolvedComparer !== undefined) {
+      Object.defineProperty(_instance, Stb.Collection.comparer, {
+        value: _resolvedComparer,
+        enumerable: false
+      });
+    }
+    return _instance;
+  }
+  function ReadonlyDictionary_asView(source) {
+    const inheritedComparer = Stb.Collection.getComparer(source);
+    const _view = {
+      get count() {
+        return source.count;
+      },
+      get keys() {
+        return source.keys;
+      },
+      get values() {
+        return source.values;
+      },
+      get(key) {
+        return source.get(key);
+      },
+      contains(item) {
+        return source.contains(item);
+      },
+      containsKey(key) {
+        return source.containsKey(key);
+      },
+      containsValue(value, valueComparer) {
+        return source.containsValue(value, valueComparer);
+      },
+      [Symbol.iterator]() {
+        return source[Symbol.iterator]();
+      },
+      apply: (extension) => extension(_view)
+    };
+    if (inheritedComparer !== undefined) {
+      Object.defineProperty(_view, Stb.Collection.comparer, {
+        value: inheritedComparer,
+        enumerable: false
+      });
+    }
+    return _view;
+  }
+  Stb.ReadonlyDictionary = Object.assign(ReadonlyDictionary_constructor, {
+    asView: ReadonlyDictionary_asView,
+    of: (...entries) => ReadonlyDictionary_constructor(entries),
+    fromRecord: (record, comparer) => ReadonlyDictionary_constructor(Object.entries(record), comparer),
+    empty: (comparer) => ReadonlyDictionary_constructor([], comparer)
+  });
   Stb.SequenceExtensions = {
     append: sequence_append,
     chunk: sequence_chunk,
@@ -2463,6 +3744,7 @@ export var Stb;
     distinct: sequence_distinct,
     filter: sequence_filter,
     flatMap: sequence_flatMap,
+    flatten: sequence_flatten,
     map: sequence_map,
     orderBy: sequence_orderBy,
     peek: sequence_peek,
@@ -2487,8 +3769,42 @@ export var Stb;
     sequenceEqual: sequence_sequenceEqual,
     single: sequence_single,
     toArray: sequence_toArray,
+    toArrayDictionary: sequence_toArrayDictionary,
+    toArrayList: sequence_toArrayList,
+    toArraySet: sequence_toArraySet,
+    toDictionary: sequence_toDictionary,
+    toHashDictionary: sequence_toHashDictionary,
+    toHashSet: sequence_toHashSet,
+    toList: sequence_toList,
     toMap: sequence_toMap,
-    toSet: sequence_toSet
+    toNativeDictionary: sequence_toNativeDictionary,
+    toNativeSet: sequence_toNativeSet,
+    toSet: sequence_toSet,
+    toUniqueSet: sequence_toUniqueSet
+  };
+  function collection_asReadonly(view = false, comparer) {
+    return (collection) => view ? Stb.ReadonlyCollection.asView(collection) : Stb.ReadonlyCollection(collection, comparer);
+  }
+  Stb.CollectionExtensions = {
+    asReadonly: collection_asReadonly
+  };
+  function list_asReadonly(view = false, comparer) {
+    return (list) => view ? Stb.ReadonlyList.asView(list) : Stb.ReadonlyList(list, comparer);
+  }
+  Stb.ListExtensions = {
+    asReadonly: list_asReadonly
+  };
+  function set_asReadonly(view = false, comparer) {
+    return (set) => view ? Stb.ReadonlyUniqueSet.asView(set) : Stb.ReadonlyUniqueSet(set, comparer);
+  }
+  Stb.SetExtensions = {
+    asReadonly: set_asReadonly
+  };
+  function dictionary_asReadonly(view = false, comparer) {
+    return (dictionary) => view ? Stb.ReadonlyDictionary.asView(dictionary) : Stb.ReadonlyDictionary(dictionary, comparer);
+  }
+  Stb.DictionaryExtensions = {
+    asReadonly: dictionary_asReadonly
   };
   const RAW_TARGET = Symbol("RAW_TARGET");
   function traverse(prop, target) {
@@ -4215,6 +5531,7 @@ ${error.stack ?? error.message}` : message;
     Validate.select = validation_select;
   })(Validate = Stb.Validate ||= {});
 })(Stb ||= {});
+export const HashComparer = Stb.HashComparer;
 export const Time = Stb.Time;
 export const Toggle = Stb.Toggle;
 export const assert = Stb.assert;
@@ -4229,9 +5546,33 @@ export const StringBuffer = Stb.StringBuffer;
 export const StringBuilder = Stb.StringBuilder;
 export const Exception = Stb.Exception;
 export const CompositeException = Stb.CompositeException;
-export const Enumerator = Stb.Enumerator;
+export const SequenceIterable = Stb.SequenceIterable;
+export const ArraySequence = Stb.ArraySequence;
 export const Sequence = Stb.Sequence;
+export const ArrayEnumerator = Stb.ArrayEnumerator;
+export const IterableEnumerator = Stb.IterableEnumerator;
+export const SequenceEnumerator = Stb.SequenceEnumerator;
+export const Collection = Stb.Collection;
+export const ReadonlyCollection = Stb.ReadonlyCollection;
+export const ArrayList = Stb.ArrayList;
+export const List = Stb.List;
+export const ReadonlyList = Stb.ReadonlyList;
+export const NativeSet = Stb.NativeSet;
+export const HashSet = Stb.HashSet;
+export const ArraySet = Stb.ArraySet;
+export const UniqueSet = Stb.UniqueSet;
+export const ReadonlyUniqueSet = Stb.ReadonlyUniqueSet;
+export const KeyValuePair = Stb.KeyValuePair;
+export const NativeDictionary = Stb.NativeDictionary;
+export const HashDictionary = Stb.HashDictionary;
+export const ArrayDictionary = Stb.ArrayDictionary;
+export const Dictionary = Stb.Dictionary;
+export const ReadonlyDictionary = Stb.ReadonlyDictionary;
 export const SequenceExtensions = Stb.SequenceExtensions;
+export const CollectionExtensions = Stb.CollectionExtensions;
+export const ListExtensions = Stb.ListExtensions;
+export const SetExtensions = Stb.SetExtensions;
+export const DictionaryExtensions = Stb.DictionaryExtensions;
 export const HttpClient = Stb.HttpClient;
 export const IdentityService = Stb.IdentityService;
 export const StorageKey = Stb.StorageKey;
@@ -4261,7 +5602,6 @@ export const Format = Stb.Format;
 export const Maybe = Stb.Maybe;
 export const Attempt = Stb.Attempt;
 export const Results = Stb.Results;
-export const Enumerators = Stb.Enumerators;
 export const Nest = Stb.Nest;
 export const Schema = Stb.Schema;
 export const Template = Stb.Template;
