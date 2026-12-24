@@ -4,7 +4,7 @@ import { Sequence } from "../../Sequence";
 import { sequence_toArray } from "../terminal/toArray";
 
 /** Lazily buffers and sorts elements of a sequence on iteration. */
-export function sequence_orderBy<T>(comparer: Comparer<T> = Comparer.Default<T>())
+export function sequence_orderBy<T>(comparer: Comparer<T> = Comparer.default<T>())
     : FluentExtension<Sequence<T>, Sequence<T>>
 {
     return (seq) => Sequence.create<T>(function* ()

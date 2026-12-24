@@ -29,7 +29,7 @@ function sequence_all(predicate) {
     return true;
   };
 }
-function sequence_contains(target, comparer = EqualityComparer.Default()) {
+function sequence_contains(target, comparer = EqualityComparer.default()) {
   return (seq) => seq.apply(sequence_any((item) => comparer(item, target)));
 }
 function sequence_count(predicate) {
@@ -93,7 +93,7 @@ function sequence_last(predicate) {
     return result;
   };
 }
-function sequence_max(comparer = Comparer.Default()) {
+function sequence_max(comparer = Comparer.default()) {
   return (seq) => {
     let hasBest = false;
     let best = undefined;
@@ -106,7 +106,7 @@ function sequence_max(comparer = Comparer.Default()) {
     return hasBest ? Maybe.Some(best) : Maybe.None();
   };
 }
-function sequence_min(comparer = Comparer.Default()) {
+function sequence_min(comparer = Comparer.default()) {
   return (seq) => {
     let hasBest = false;
     let best = undefined;
@@ -129,7 +129,7 @@ function sequence_reduce(reducer, initialValue) {
     return acc;
   };
 }
-function sequence_sequenceEqual(other, comparer = EqualityComparer.Default()) {
+function sequence_sequenceEqual(other, comparer = EqualityComparer.default()) {
   return (seq) => {
     const left = seq[Symbol.iterator]();
     const right = other[Symbol.iterator]();
@@ -220,12 +220,27 @@ function sequence_concat(other) {
 }
 function sequence_distinct(comparer) {
   return (seq) => Sequence.create(function* () {
-    if (!comparer) {
-      const seen = new Set;
+    if (comparer === undefined || HashComparer.isHashComparer(comparer)) {
+      const pair = comparer ?? HashComparer.default();
+      const buckets = new Map;
       for (const item of seq) {
-        if (!seen.has(item)) {
-          seen.add(item);
+        const code = pair.hash(item);
+        const bucket = buckets.get(code);
+        if (bucket === undefined) {
+          buckets.set(code, [item]);
           yield item;
+        } else {
+          let found = false;
+          for (let i = 0;i < bucket.length; i++) {
+            if (pair.equals(item, bucket[i])) {
+              found = true;
+              break;
+            }
+          }
+          if (!found) {
+            bucket.push(item);
+            yield item;
+          }
         }
       }
     } else {
@@ -272,7 +287,7 @@ function sequence_map(mapper) {
     }
   });
 }
-function sequence_orderBy(comparer = Comparer.Default()) {
+function sequence_orderBy(comparer = Comparer.default()) {
   return (seq) => Sequence.create(function* () {
     const items = seq.apply(sequence_toArray());
     items.sort(comparer);
@@ -386,20 +401,507 @@ export var Stb;
     }
     Disposable.tryDispose = tryDispose;
   })(Disposable = Stb.Disposable ||= {});
-  let Comparer;
-  ((Comparer) => {
-    function Default() {
-      return (left, right) => left < right ? -1 : left > right ? 1 : 0;
+  const Equatable_equals = Symbol("Equatable.equals");
+  function Equatable_isEquatable(value) {
+    return value !== null && typeof value === "object" && typeof value[Stb.Equatable.equals] === "function";
+  }
+  function Equatable_tryEquals(left, right) {
+    if (Equatable_isEquatable(left)) {
+      return left[Stb.Equatable.equals](right);
     }
-    Comparer.Default = Default;
-  })(Comparer = Stb.Comparer ||= {});
-  let EqualityComparer;
-  ((EqualityComparer) => {
-    function Default() {
-      return (left, right) => left === right || Number.isNaN(left) && Number.isNaN(right);
+    if (Equatable_isEquatable(right)) {
+      return right[Stb.Equatable.equals](left);
     }
-    EqualityComparer.Default = Default;
-  })(EqualityComparer = Stb.EqualityComparer ||= {});
+    return;
+  }
+  Stb.Equatable = {
+    equals: Equatable_equals,
+    isEquatable: Equatable_isEquatable,
+    tryEquals: Equatable_tryEquals
+  };
+  const Comparable_compare = Symbol("Comparable.compare");
+  function Comparable_isComparable(value) {
+    return value !== null && typeof value === "object" && typeof value[Stb.Comparable.compare] === "function";
+  }
+  function Comparable_tryCompare(left, right) {
+    if (Comparable_isComparable(left)) {
+      return left[Stb.Comparable.compare](right);
+    }
+    if (Comparable_isComparable(right)) {
+      const reversed = right[Stb.Comparable.compare](left);
+      return reversed === 0 ? 0 : -reversed;
+    }
+    return;
+  }
+  Stb.Comparable = {
+    compare: Comparable_compare,
+    isComparable: Comparable_isComparable,
+    tryCompare: Comparable_tryCompare
+  };
+  const Hashable_hash = Symbol("Hashable.hash");
+  function Hashable_isHashable(value) {
+    return value !== null && typeof value === "object" && typeof value[Stb.Hashable.hash] === "function";
+  }
+  function Hashable_tryHash(value) {
+    return Hashable_isHashable(value) ? value[Stb.Hashable.hash]() >>> 0 : undefined;
+  }
+  Stb.Hashable = {
+    hash: Hashable_hash,
+    isHashable: Hashable_isHashable,
+    tryHash: Hashable_tryHash
+  };
+  const Comparer_default = (left, right) => {
+    if (left === right) {
+      return 0;
+    }
+    if (left === undefined) {
+      return 1;
+    }
+    if (right === undefined) {
+      return -1;
+    }
+    if (left === null) {
+      return -1;
+    }
+    if (right === null) {
+      return 1;
+    }
+    if (typeof left === "number" && typeof right === "number") {
+      const leftNaN = Number.isNaN(left);
+      const rightNaN = Number.isNaN(right);
+      if (leftNaN) {
+        return rightNaN ? 0 : -1;
+      }
+      if (rightNaN) {
+        return 1;
+      }
+      return left < right ? -1 : left > right ? 1 : 0;
+    }
+    if (typeof left === "object" || typeof right === "object") {
+      const protocolResult = Stb.Comparable.tryCompare(left, right);
+      if (protocolResult !== undefined) {
+        return protocolResult;
+      }
+    }
+    return left < right ? -1 : left > right ? 1 : 0;
+  };
+  function Comparer_by(selector, comparer = Comparer_default) {
+    return (left, right) => comparer(selector(left), selector(right));
+  }
+  function Comparer_reverse(comparer = Comparer_default) {
+    return (left, right) => {
+      const result = comparer(right, left);
+      return result === 0 ? 0 : result;
+    };
+  }
+  function Comparer_chain(...comparers) {
+    return (left, right) => {
+      for (let i = 0;i < comparers.length; i++) {
+        const result = comparers[i](left, right);
+        if (result !== 0) {
+          return result;
+        }
+      }
+      return 0;
+    };
+  }
+  Stb.Comparer = {
+    default: () => Comparer_default,
+    compare: Comparer_default,
+    by: Comparer_by,
+    reverse: Comparer_reverse,
+    chain: Comparer_chain
+  };
+  const EqualityComparer_strict = (left, right) => {
+    return left === right || typeof left === "number" && typeof right === "number" && Number.isNaN(left) && Number.isNaN(right);
+  };
+  const EqualityComparer_default = (left, right) => {
+    if (left === right) {
+      return true;
+    }
+    if (typeof left === "number" && typeof right === "number") {
+      return Number.isNaN(left) && Number.isNaN(right);
+    }
+    if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
+      return false;
+    }
+    const protocolResult = Stb.Equatable.tryEquals(left, right);
+    return protocolResult ?? false;
+  };
+  function EqualityComparer_by(selector, comparer = EqualityComparer_default) {
+    return (left, right) => comparer(selector(left), selector(right));
+  }
+  function EqualityComparer_array(elementComparer = EqualityComparer_default) {
+    return (left, right) => {
+      if (left === right) {
+        return true;
+      }
+      if (left.length !== right.length) {
+        return false;
+      }
+      for (let i = 0;i < left.length; i++) {
+        if (!elementComparer(left[i], right[i])) {
+          return false;
+        }
+      }
+      return true;
+    };
+  }
+  Stb.EqualityComparer = {
+    default: () => EqualityComparer_default,
+    strict: () => EqualityComparer_strict,
+    equals: EqualityComparer_default,
+    by: EqualityComparer_by,
+    array: EqualityComparer_array
+  };
+  const Hasher_floatBuffer = new ArrayBuffer(8);
+  const Hasher_floatView = new Float64Array(Hasher_floatBuffer);
+  const Hasher_uint32View = new Uint32Array(Hasher_floatBuffer);
+  const Hasher_objectHashes = new WeakMap;
+  const Hasher_symbolWeakHashes = new WeakMap;
+  const Hasher_symbolFallbackHashes = new Map;
+  let Hasher_nextIdentityId = 1;
+  function Hasher_mix32(h) {
+    h = Math.imul(h ^ h >>> 16, 2246822507);
+    h = Math.imul(h ^ h >>> 13, 3266489909);
+    return (h ^ h >>> 16) >>> 0;
+  }
+  function Hasher_combine(...hashes) {
+    let seed = 2654435769;
+    for (let i = 0;i < hashes.length; i++) {
+      let k = hashes[i] >>> 0;
+      k = Math.imul(k, 3432918353);
+      k = k << 15 | k >>> 17;
+      k = Math.imul(k, 461845907);
+      seed ^= k;
+      seed = seed << 13 | seed >>> 19;
+      seed = Math.imul(seed, 5) + 3864292196 >>> 0;
+    }
+    seed ^= hashes.length;
+    return Hasher_mix32(seed);
+  }
+  function Hasher_hashString(value) {
+    let h = 2166136261;
+    for (let i = 0;i < value.length; i++) {
+      h ^= value.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function Hasher_hashNumber(value) {
+    if (Number.isNaN(value)) {
+      return 2146959360;
+    }
+    if (value === 0) {
+      return 0;
+    }
+    if ((value | 0) === value) {
+      return Hasher_mix32(value | 0);
+    }
+    Hasher_floatView[0] = value;
+    return Hasher_combine(Hasher_uint32View[0], Hasher_uint32View[1]);
+  }
+  function Hasher_hashBigInt(value) {
+    if (value === 0n) {
+      return 0;
+    }
+    const negative = value < 0n;
+    let remaining = negative ? -value : value;
+    let seed = negative ? 668265261 : 374761393;
+    while (remaining > 0n) {
+      let k = Number(remaining & 0xffffffffn) >>> 0;
+      k = Math.imul(k, 3432918353);
+      k = k << 15 | k >>> 17;
+      k = Math.imul(k, 461845907);
+      seed ^= k;
+      seed = seed << 13 | seed >>> 19;
+      seed = Math.imul(seed, 5) + 3864292196 >>> 0;
+      remaining >>= 32n;
+    }
+    return Hasher_mix32(seed);
+  }
+  function Hasher_hashSymbol(value) {
+    const globalKey = Symbol.keyFor(value);
+    if (globalKey !== undefined) {
+      return Hasher_combine(1398361410, Hasher_hashString(globalKey));
+    }
+    try {
+      const key = value;
+      let id = Hasher_symbolWeakHashes.get(key);
+      if (id === undefined) {
+        id = Hasher_mix32(Hasher_nextIdentityId++);
+        Hasher_symbolWeakHashes.set(key, id);
+      }
+      return id;
+    } catch {
+      let id = Hasher_symbolFallbackHashes.get(value);
+      if (id === undefined) {
+        id = Hasher_mix32(Hasher_nextIdentityId++);
+        Hasher_symbolFallbackHashes.set(value, id);
+      }
+      return id;
+    }
+  }
+  function Hasher_hashIdentity(target) {
+    let id = Hasher_objectHashes.get(target);
+    if (id === undefined) {
+      id = Hasher_mix32(Hasher_nextIdentityId++);
+      Hasher_objectHashes.set(target, id);
+    }
+    return id;
+  }
+  const Hasher_default = (value) => {
+    if (value === undefined) {
+      return 0;
+    }
+    if (value === null) {
+      return 1;
+    }
+    switch (typeof value) {
+      case "boolean":
+        return value ? 1231 : 1237;
+      case "number":
+        return Hasher_hashNumber(value);
+      case "string":
+        return Hasher_hashString(value);
+      case "bigint":
+        return Hasher_hashBigInt(value);
+      case "symbol":
+        return Hasher_hashSymbol(value);
+      case "function":
+        return Hasher_hashIdentity(value);
+      case "object": {
+        const protocolHash = Stb.Hashable.tryHash(value);
+        if (protocolHash !== undefined) {
+          return protocolHash;
+        }
+        return Hasher_hashIdentity(value);
+      }
+      default:
+        return 0;
+    }
+  };
+  function Hasher_by(selector, hasher = Hasher_default) {
+    return (value) => hasher(selector(value)) >>> 0;
+  }
+  function Hasher_array(elementHasher = Hasher_default) {
+    return (values) => {
+      let seed = 2654435769;
+      for (let i = 0;i < values.length; i++) {
+        let k = elementHasher(values[i]) >>> 0;
+        k = Math.imul(k, 3432918353);
+        k = k << 15 | k >>> 17;
+        k = Math.imul(k, 461845907);
+        seed ^= k;
+        seed = seed << 13 | seed >>> 19;
+        seed = Math.imul(seed, 5) + 3864292196 >>> 0;
+      }
+      seed ^= values.length;
+      return Hasher_mix32(seed);
+    };
+  }
+  Stb.Hasher = {
+    default: () => Hasher_default,
+    hash: Hasher_default,
+    combine: Hasher_combine,
+    by: Hasher_by,
+    array: Hasher_array
+  };
+  const HashComparer_default = {
+    equals: Stb.EqualityComparer.default(),
+    hash: Stb.Hasher.default()
+  };
+  function HashComparer_create(equals, hash) {
+    return { equals, hash };
+  }
+  function HashComparer_by(selector, inner = HashComparer_default) {
+    return {
+      equals: Stb.EqualityComparer.by(selector, inner.equals),
+      hash: Stb.Hasher.by(selector, inner.hash)
+    };
+  }
+  function HashComparer_array(elementComparer = HashComparer_default) {
+    return {
+      equals: Stb.EqualityComparer.array(elementComparer.equals),
+      hash: Stb.Hasher.array(elementComparer.hash)
+    };
+  }
+  function HashComparer_isHashComparer(value) {
+    return value !== null && typeof value === "object" && typeof value.equals === "function" && typeof value.hash === "function";
+  }
+  Stb.HashComparer = {
+    default: () => HashComparer_default,
+    create: HashComparer_create,
+    by: HashComparer_by,
+    array: HashComparer_array,
+    isHashComparer: HashComparer_isHashComparer
+  };
+  const StringComparer_defaultHash = Stb.Hasher.default();
+  const StringComparer_ordinal = {
+    equals: (left, right) => left === right,
+    compare: (left, right) => left < right ? -1 : left > right ? 1 : 0,
+    hash: StringComparer_defaultHash
+  };
+  const StringComparer_ordinalIgnoreCase = {
+    equals: (left, right) => left === right || left.toLowerCase() === right.toLowerCase(),
+    compare: (left, right) => {
+      if (left === right) {
+        return 0;
+      }
+      const a = left.toLowerCase();
+      const b = right.toLowerCase();
+      return a < b ? -1 : a > b ? 1 : 0;
+    },
+    hash: (value) => StringComparer_defaultHash(value.toLowerCase())
+  };
+  function StringComparer_locale(locales, options) {
+    const collator = new Intl.Collator(locales, options);
+    return {
+      equals: (left, right) => collator.compare(left, right) === 0,
+      compare: (left, right) => collator.compare(left, right)
+    };
+  }
+  Stb.StringComparer = {
+    ordinal: StringComparer_ordinal,
+    ordinalIgnoreCase: StringComparer_ordinalIgnoreCase,
+    locale: StringComparer_locale
+  };
+  function DateComparer_toTime(date) {
+    return date.getTime();
+  }
+  function DateComparer_toUtcDay(date) {
+    const time = date.getTime();
+    if (Number.isNaN(time)) {
+      return Number.NaN;
+    }
+    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  }
+  function DateComparer_toLocalDay(date) {
+    const time = date.getTime();
+    if (Number.isNaN(time)) {
+      return Number.NaN;
+    }
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+  const DateComparer_default = {
+    equals: Stb.EqualityComparer.by(DateComparer_toTime),
+    compare: Stb.Comparer.by(DateComparer_toTime),
+    hash: Stb.Hasher.by(DateComparer_toTime)
+  };
+  const DateComparer_utcDate = {
+    equals: Stb.EqualityComparer.by(DateComparer_toUtcDay),
+    compare: Stb.Comparer.by(DateComparer_toUtcDay),
+    hash: Stb.Hasher.by(DateComparer_toUtcDay)
+  };
+  const DateComparer_localDate = {
+    equals: Stb.EqualityComparer.by(DateComparer_toLocalDay),
+    compare: Stb.Comparer.by(DateComparer_toLocalDay),
+    hash: Stb.Hasher.by(DateComparer_toLocalDay)
+  };
+  function DateComparer_within(toleranceMs) {
+    if (!Number.isFinite(toleranceMs) || toleranceMs < 0) {
+      throw new RangeError(`Invalid toleranceMs: ${toleranceMs}. Expected a non-negative finite number.`);
+    }
+    return (left, right) => {
+      const lt = left.getTime();
+      const rt = right.getTime();
+      if (lt === rt) {
+        return true;
+      }
+      if (Number.isNaN(lt) && Number.isNaN(rt)) {
+        return true;
+      }
+      if (Number.isNaN(lt) || Number.isNaN(rt)) {
+        return false;
+      }
+      return Math.abs(lt - rt) <= toleranceMs;
+    };
+  }
+  Stb.DateComparer = {
+    default: DateComparer_default,
+    utcDate: DateComparer_utcDate,
+    localDate: DateComparer_localDate,
+    within: DateComparer_within
+  };
+  function NumberComparer_toAbs(n) {
+    return Math.abs(n);
+  }
+  const NumberComparer_default = {
+    equals: Stb.EqualityComparer.strict(),
+    compare: Stb.Comparer.default(),
+    hash: Stb.Hasher.default()
+  };
+  const NumberComparer_absolute = {
+    equals: Stb.EqualityComparer.by(NumberComparer_toAbs),
+    compare: Stb.Comparer.by(NumberComparer_toAbs),
+    hash: Stb.Hasher.by(NumberComparer_toAbs)
+  };
+  function NumberComparer_approximate(epsilon) {
+    if (!Number.isFinite(epsilon) || epsilon < 0) {
+      throw new RangeError(`Invalid epsilon: ${epsilon}. Expected a non-negative finite number.`);
+    }
+    return (left, right) => {
+      if (left === right) {
+        return true;
+      }
+      if (Number.isNaN(left) && Number.isNaN(right)) {
+        return true;
+      }
+      if (!Number.isFinite(left) || !Number.isFinite(right)) {
+        return false;
+      }
+      return Math.abs(left - right) <= epsilon;
+    };
+  }
+  Stb.NumberComparer = {
+    default: NumberComparer_default,
+    absolute: NumberComparer_absolute,
+    approximate: NumberComparer_approximate
+  };
+  function BytesComparer_equals(left, right) {
+    if (left === right) {
+      return true;
+    }
+    if (left.length !== right.length) {
+      return false;
+    }
+    for (let i = 0;i < left.length; i++) {
+      if (left[i] !== right[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+  function BytesComparer_compare(left, right) {
+    if (left === right) {
+      return 0;
+    }
+    const minLen = left.length < right.length ? left.length : right.length;
+    for (let i = 0;i < minLen; i++) {
+      const a = left[i];
+      const b = right[i];
+      if (a !== b) {
+        return a < b ? -1 : 1;
+      }
+    }
+    return left.length < right.length ? -1 : left.length > right.length ? 1 : 0;
+  }
+  function BytesComparer_hash(bytes) {
+    let h = 2166136261;
+    for (let i = 0;i < bytes.length; i++) {
+      h ^= bytes[i];
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  const BytesComparer_default = {
+    equals: BytesComparer_equals,
+    compare: BytesComparer_compare,
+    hash: BytesComparer_hash
+  };
+  Stb.BytesComparer = {
+    default: BytesComparer_default
+  };
 
   class Exception extends Error {
     code;
@@ -990,14 +1492,23 @@ export var Stb;
     toSet: sequence_toSet
   };
 })(Stb ||= {});
+export const Equatable = Stb.Equatable;
+export const Comparable = Stb.Comparable;
+export const Hashable = Stb.Hashable;
+export const Comparer = Stb.Comparer;
+export const EqualityComparer = Stb.EqualityComparer;
+export const Hasher = Stb.Hasher;
+export const HashComparer = Stb.HashComparer;
+export const StringComparer = Stb.StringComparer;
+export const DateComparer = Stb.DateComparer;
+export const NumberComparer = Stb.NumberComparer;
+export const BytesComparer = Stb.BytesComparer;
 export const Exception = Stb.Exception;
 export const CompositeException = Stb.CompositeException;
 export const Enumerator = Stb.Enumerator;
 export const Sequence = Stb.Sequence;
 export const SequenceExtensions = Stb.SequenceExtensions;
 export const Disposable = Stb.Disposable;
-export const Comparer = Stb.Comparer;
-export const EqualityComparer = Stb.EqualityComparer;
 export const Maybe = Stb.Maybe;
 export const Attempt = Stb.Attempt;
 export const Results = Stb.Results;

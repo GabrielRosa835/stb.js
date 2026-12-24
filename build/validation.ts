@@ -19,6 +19,7 @@ export const validationBundle: BundleDefinition = {
         "lib/validation/Validators/select.ts",
     ],
     files: [
+        "lib/comparisons/Equatable.ts",
         "lib/comparisons/EqualityComparer.ts",
         "lib/validation/Validation.ts",
         "lib/validation/Validate.ts",

@@ -1,21 +1,47 @@
 import type { EqualityComparer } from "../../../comparisons/EqualityComparer";
+import { HashComparer } from "../../../comparisons/HashComparer";
 import { FluentExtension } from "../../../extensions";
 import { Sequence } from "../../Sequence";
 
-/** Yields distinct elements from a sequence using an optional {@link EqualityComparer}. */
-export function sequence_distinct<T>(comparer?: EqualityComparer<T>): FluentExtension<Sequence<T>, Sequence<T>>
+/**
+ * Yields distinct elements from a sequence.
+ * Uses an O(1) hash-bucket table when omitted (via {@link HashComparer.default}) or given a {@link HashComparer},
+ * and falls back to linear equality scanning when given a plain {@link EqualityComparer} function.
+ */
+export function sequence_distinct<T>(comparer?: EqualityComparer<T> | HashComparer<T>): FluentExtension<Sequence<T>, Sequence<T>>
 {
     return (seq) => Sequence.create<T>(function* ()
     {
-        if (!comparer)
+        if (comparer === undefined || HashComparer.isHashComparer<T>(comparer))
         {
-            const seen = new Set<T>();
+            const pair = comparer ?? HashComparer.default<T>();
+            const buckets = new Map<number, T[]>();
+
             for (const item of seq)
             {
-                if (!seen.has(item))
+                const code = pair.hash(item);
+                const bucket = buckets.get(code);
+                if (bucket === undefined)
                 {
-                    seen.add(item);
+                    buckets.set(code, [item]);
                     yield item;
+                }
+                else
+                {
+                    let found = false;
+                    for (let i = 0; i < bucket.length; i++)
+                    {
+                        if (pair.equals(item, bucket[i]!))
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found)
+                    {
+                        bucket.push(item);
+                        yield item;
+                    }
                 }
             }
         }

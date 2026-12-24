@@ -279,13 +279,66 @@ function validation_select(accessor, validator, pathName) {
 }
 export var Stb;
 ((Stb) => {
-  let EqualityComparer;
-  ((EqualityComparer) => {
-    function Default() {
-      return (left, right) => left === right || Number.isNaN(left) && Number.isNaN(right);
+  const Equatable_equals = Symbol("Equatable.equals");
+  function Equatable_isEquatable(value) {
+    return value !== null && typeof value === "object" && typeof value[Stb.Equatable.equals] === "function";
+  }
+  function Equatable_tryEquals(left, right) {
+    if (Equatable_isEquatable(left)) {
+      return left[Stb.Equatable.equals](right);
     }
-    EqualityComparer.Default = Default;
-  })(EqualityComparer = Stb.EqualityComparer ||= {});
+    if (Equatable_isEquatable(right)) {
+      return right[Stb.Equatable.equals](left);
+    }
+    return;
+  }
+  Stb.Equatable = {
+    equals: Equatable_equals,
+    isEquatable: Equatable_isEquatable,
+    tryEquals: Equatable_tryEquals
+  };
+  const EqualityComparer_strict = (left, right) => {
+    return left === right || typeof left === "number" && typeof right === "number" && Number.isNaN(left) && Number.isNaN(right);
+  };
+  const EqualityComparer_default = (left, right) => {
+    if (left === right) {
+      return true;
+    }
+    if (typeof left === "number" && typeof right === "number") {
+      return Number.isNaN(left) && Number.isNaN(right);
+    }
+    if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
+      return false;
+    }
+    const protocolResult = Stb.Equatable.tryEquals(left, right);
+    return protocolResult ?? false;
+  };
+  function EqualityComparer_by(selector, comparer = EqualityComparer_default) {
+    return (left, right) => comparer(selector(left), selector(right));
+  }
+  function EqualityComparer_array(elementComparer = EqualityComparer_default) {
+    return (left, right) => {
+      if (left === right) {
+        return true;
+      }
+      if (left.length !== right.length) {
+        return false;
+      }
+      for (let i = 0;i < left.length; i++) {
+        if (!elementComparer(left[i], right[i])) {
+          return false;
+        }
+      }
+      return true;
+    };
+  }
+  Stb.EqualityComparer = {
+    default: () => EqualityComparer_default,
+    strict: () => EqualityComparer_strict,
+    equals: EqualityComparer_default,
+    by: EqualityComparer_by,
+    array: EqualityComparer_array
+  };
   const createContext = (state) => {
     const _formatters = new Set;
     const _errorInterceptors = new Set;
@@ -413,7 +466,8 @@ export var Stb;
     Validate.select = validation_select;
   })(Validate = Stb.Validate ||= {});
 })(Stb ||= {});
-export const Validation = Stb.Validation;
+export const Equatable = Stb.Equatable;
 export const EqualityComparer = Stb.EqualityComparer;
+export const Validation = Stb.Validation;
 export const Validate = Stb.Validate;
 export default Stb;

@@ -402,15 +402,160 @@ function validation_select<T, V>(
 
 export namespace Stb {
 
+    /**
+     * Extensible Symbol protocol for objects that define value equality via
+     * `[Equatable.equals](other)` when compared by {@link EqualityComparer}.
+     */
+    export type Equatable = {
+        [Equatable.equals](other: unknown): boolean;
+    };
+
+    const Equatable_equals = Symbol("Equatable.equals");
+
+    /**
+     * Type guard checking whether `value` implements {@link Equatable}.
+     */
+    function Equatable_isEquatable(value: unknown): value is Equatable
+    {
+        return value !== null &&
+            typeof value === "object" &&
+            typeof (value as Record<symbol, unknown>)[Equatable.equals] === "function";
+    }
+
+    /**
+     * Safely invokes `[Equatable.equals]` if either `left` or `right` implements {@link Equatable}.
+     * Checks `left` first and falls back to `right` to preserve symmetry.
+     */
+    function Equatable_tryEquals(left: unknown, right: unknown): boolean | undefined
+    {
+        if (Equatable_isEquatable(left))
+        {
+            return left[Equatable.equals](right);
+        }
+        if (Equatable_isEquatable(right))
+        {
+            return right[Equatable.equals](left);
+        }
+        return undefined;
+    }
+
+    type EquatableNamespace = {
+        /** Symbol key for custom value equality (`Symbol("Equatable.equals")`). */
+        readonly equals: typeof Equatable_equals;
+
+        /**
+         * Type guard checking whether `value` implements {@link Equatable}.
+         */
+        isEquatable(value: unknown): value is Equatable;
+
+        /**
+         * Safely invokes `[Equatable.equals]` if either `left` or `right` implements {@link Equatable}.
+         * Checks `left` first and falls back to `right` to preserve symmetry.
+         */
+        tryEquals(left: unknown, right: unknown): boolean | undefined;
+    };
+
+    export const Equatable: EquatableNamespace = {
+        equals: Equatable_equals,
+        isEquatable: Equatable_isEquatable,
+        tryEquals: Equatable_tryEquals,
+    };
+
+    /**
+     * Pure binary predicate determining whether two values of type `T` are equal.
+     */
     export type EqualityComparer<T> = (left: T, right: T) => boolean;
 
-    export namespace EqualityComparer
+    const EqualityComparer_strict: EqualityComparer<unknown> = (left: unknown, right: unknown): boolean =>
     {
-        export function Default<T>(): EqualityComparer<T>
+        return left === right || (typeof left === "number" && typeof right === "number" && Number.isNaN(left) && Number.isNaN(right));
+    };
+
+    const EqualityComparer_default: EqualityComparer<unknown> = (left: unknown, right: unknown): boolean =>
+    {
+        if (left === right)
         {
-            return (left: T, right: T) => left === right || (Number.isNaN(left) && Number.isNaN(right));
+            return true;
         }
-    }
+        if (typeof left === "number" && typeof right === "number")
+        {
+            return Number.isNaN(left) && Number.isNaN(right);
+        }
+        if (left === null || right === null || typeof left !== "object" || typeof right !== "object")
+        {
+            return false;
+        }
+
+        const protocolResult = Equatable.tryEquals(left, right);
+        return protocolResult ?? false;
+    };
+
+    function EqualityComparer_by<T, TKey>(selector: (value: T) => TKey, comparer: EqualityComparer<TKey> = EqualityComparer_default): EqualityComparer<T>
+    {
+        return (left: T, right: T): boolean => comparer(selector(left), selector(right));
+    };
+
+    function EqualityComparer_array<T>(elementComparer: EqualityComparer<T> = EqualityComparer_default): EqualityComparer<readonly T[]>
+    {
+        return (left: readonly T[], right: readonly T[]): boolean =>
+        {
+            if (left === right)
+            {
+                return true;
+            }
+            if (left.length !== right.length)
+            {
+                return false;
+            }
+            for (let i = 0; i < left.length; i++)
+            {
+                if (!elementComparer(left[i]!, right[i]!))
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+    };
+
+    type EqualityComparerNamespace = {
+        /**
+         * Returns the default {@link EqualityComparer} for standard values:
+         * uses SameValueZero (`===`, treating `NaN` as equal to `NaN` and `-0` as equal to `+0`),
+         * and automatically delegates to the {@link Equatable} Symbol protocol on objects.
+         */
+        default<T>(): EqualityComparer<T>;
+
+        /**
+         * Compares two values using the default {@link EqualityComparer}.
+         */
+        equals<T>(left: T, right: T): boolean;
+
+        /**
+         * Returns a strict SameValueZero comparer (`===` plus `NaN === NaN`) that
+         * does not inspect the {@link Equatable} protocol.
+         */
+        strict<T>(): EqualityComparer<T>;
+
+        /**
+         * Creates an {@link EqualityComparer} that compares values by a projected key.
+         */
+        by<T, TKey>(selector: (value: T) => TKey, comparer?: EqualityComparer<TKey>): EqualityComparer<T>;
+
+        /**
+         * Creates an {@link EqualityComparer} for arrays that compares length and
+         * elements in order using `elementComparer` (defaults to {@link EqualityComparer.default}).
+         */
+        array<T>(elementComparer?: EqualityComparer<T>): EqualityComparer<readonly T[]>;
+    };
+
+    export const EqualityComparer: EqualityComparerNamespace = {
+        default: () => EqualityComparer_default,
+        strict: () => EqualityComparer_strict,
+        equals: EqualityComparer_default,
+        by: EqualityComparer_by,
+        array: EqualityComparer_array,
+    };
 
     export type Validation<T> = (entry: T, context?: Validation.Context) => Validation.Result;
 
@@ -648,8 +793,9 @@ export namespace Stb {
 
 }
 
-export import Validation = Stb.Validation;
+export import Equatable = Stb.Equatable;
 export import EqualityComparer = Stb.EqualityComparer;
+export import Validation = Stb.Validation;
 export import Validate = Stb.Validate;
 
 export default Stb;

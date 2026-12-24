@@ -1,6 +1,7 @@
 import { describe, test } from "bun:test";
 import { Assert, assert, assertFalse } from "../../lib/assertions";
 import { Guid, type GuidFormat, Timestamp } from "../../lib/common";
+import { Comparable, Comparer, Equatable, EqualityComparer, Hashable, Hasher } from "../../lib/comparisons";
 
 function assertThrowsError(fn: () => unknown, context: string): void {
     let threw = false;
@@ -65,6 +66,32 @@ describe("Common Module — Guid & Timestamp Contract Suite", () => {
 
         assert(Guid.fromBytes(new Uint8Array(15)).isFailure);
         assert(Guid.fromBytes(new Uint8Array(17)).isFailure);
+
+        // 5. Equatable / Comparable / Hashable protocol integration & raw Uint8Array isolation
+        const low = Guid.parse("00000000-0000-0000-0000-000000000001").unwrap();
+        const lowCopy = Guid.parse("00000000-0000-0000-0000-000000000001").unwrap();
+        const high = Guid.parse("00000000-0000-0000-0000-000000000002").unwrap();
+        const rawSameBytes = Guid.toBytes(low);
+
+        assert(Equatable.isEquatable(low));
+        assert(Comparable.isComparable(low));
+        assert(Hashable.isHashable(low));
+
+        assert(EqualityComparer.equals(low, lowCopy));
+        assertFalse(EqualityComparer.equals(low, high));
+        assertFalse(EqualityComparer.equals(low as unknown, rawSameBytes));
+        assertFalse(EqualityComparer.equals(rawSameBytes, low as unknown));
+
+        Assert.equals(Guid.compare(low, lowCopy), 0);
+        Assert.equals(Guid.compare(low, high), -1);
+        Assert.equals(Guid.compare(high, low), 1);
+        Assert.equals(Comparer.compare(low, high), -1);
+        Assert.equals(Hasher.hash(low), Hasher.hash(lowCopy));
+        Assert.equals(Hasher.hash(low), Guid.hash(low));
+        assertThrowsError(
+            () => Comparer.compare(low as unknown, rawSameBytes),
+            "Expected comparing Guid with raw Uint8Array to throw TypeError"
+        );
     });
 
     test("Guid contract: isValid(), parse(), and parseExact() across all .NET formats", () => {

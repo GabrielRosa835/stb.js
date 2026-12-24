@@ -47,7 +47,7 @@ function sequence_all<T>(predicate: (value: T, index: number) => boolean): Exten
 }
 
 /** Determines whether the sequence contains `target` using an optional {@link EqualityComparer}. */
-function sequence_contains<T>(target: T, comparer: EqualityComparer<T> = EqualityComparer.Default<T>())
+function sequence_contains<T>(target: T, comparer: EqualityComparer<T> = EqualityComparer.default<T>())
     : Extension<Sequence<T>, boolean>
 {
     return (seq) => seq.apply(sequence_any((item) => comparer(item, target)));
@@ -148,7 +148,7 @@ function sequence_last<T>(predicate?: (value: T, index: number) => boolean): Ext
 }
 
 /** Returns the maximum element according to `comparer` wrapped in {@link Maybe}. */
-function sequence_max<T>(comparer: Comparer<T> = Comparer.Default<T>()): Extension<Sequence<T>, Maybe<T>>
+function sequence_max<T>(comparer: Comparer<T> = Comparer.default<T>()): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {
@@ -167,7 +167,7 @@ function sequence_max<T>(comparer: Comparer<T> = Comparer.Default<T>()): Extensi
 }
 
 /** Returns the minimum element according to `comparer` wrapped in {@link Maybe}. */
-function sequence_min<T>(comparer: Comparer<T> = Comparer.Default<T>()): Extension<Sequence<T>, Maybe<T>>
+function sequence_min<T>(comparer: Comparer<T> = Comparer.default<T>()): Extension<Sequence<T>, Maybe<T>>
 {
     return (seq) =>
     {
@@ -206,7 +206,7 @@ function sequence_reduce<T, Acc>(
 /** Determines whether two sequences have identical length and equal elements in order. */
 function sequence_sequenceEqual<T>(
     other: globalThis.Iterable<T>,
-    comparer: EqualityComparer<T> = EqualityComparer.Default<T>()
+    comparer: EqualityComparer<T> = EqualityComparer.default<T>()
 ): Extension<Sequence<T>, boolean>
 {
     return (seq) =>
@@ -347,20 +347,45 @@ function sequence_concat<T>(other: globalThis.Iterable<T>): FluentExtension<Sequ
     });
 }
 
-/** Yields distinct elements from a sequence using an optional {@link EqualityComparer}. */
-function sequence_distinct<T>(comparer?: EqualityComparer<T>): FluentExtension<Sequence<T>, Sequence<T>>
+/**
+ * Yields distinct elements from a sequence.
+ * Uses an O(1) hash-bucket table when omitted (via {@link HashComparer.default}) or given a {@link HashComparer},
+ * and falls back to linear equality scanning when given a plain {@link EqualityComparer} function.
+ */
+function sequence_distinct<T>(comparer?: EqualityComparer<T> | HashComparer<T>): FluentExtension<Sequence<T>, Sequence<T>>
 {
     return (seq) => Sequence.create<T>(function* ()
     {
-        if (!comparer)
+        if (comparer === undefined || HashComparer.isHashComparer<T>(comparer))
         {
-            const seen = new Set<T>();
+            const pair = comparer ?? HashComparer.default<T>();
+            const buckets = new Map<number, T[]>();
+
             for (const item of seq)
             {
-                if (!seen.has(item))
+                const code = pair.hash(item);
+                const bucket = buckets.get(code);
+                if (bucket === undefined)
                 {
-                    seen.add(item);
+                    buckets.set(code, [item]);
                     yield item;
+                }
+                else
+                {
+                    let found = false;
+                    for (let i = 0; i < bucket.length; i++)
+                    {
+                        if (pair.equals(item, bucket[i]!))
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found)
+                    {
+                        bucket.push(item);
+                        yield item;
+                    }
                 }
             }
         }
@@ -434,7 +459,7 @@ function sequence_map<T, U>(mapper: (value: T, index: number) => U)
 }
 
 /** Lazily buffers and sorts elements of a sequence on iteration. */
-function sequence_orderBy<T>(comparer: Comparer<T> = Comparer.Default<T>())
+function sequence_orderBy<T>(comparer: Comparer<T> = Comparer.default<T>())
     : FluentExtension<Sequence<T>, Sequence<T>>
 {
     return (seq) => Sequence.create<T>(function* ()
@@ -625,25 +650,1010 @@ export namespace Stb {
         }
     }
 
+    /**
+     * Extensible Symbol protocol for objects that define value equality via
+     * `[Equatable.equals](other)` when compared by {@link EqualityComparer}.
+     */
+    export type Equatable = {
+        [Equatable.equals](other: unknown): boolean;
+    };
+
+    const Equatable_equals = Symbol("Equatable.equals");
+
+    /**
+     * Type guard checking whether `value` implements {@link Equatable}.
+     */
+    function Equatable_isEquatable(value: unknown): value is Equatable
+    {
+        return value !== null &&
+            typeof value === "object" &&
+            typeof (value as Record<symbol, unknown>)[Equatable.equals] === "function";
+    }
+
+    /**
+     * Safely invokes `[Equatable.equals]` if either `left` or `right` implements {@link Equatable}.
+     * Checks `left` first and falls back to `right` to preserve symmetry.
+     */
+    function Equatable_tryEquals(left: unknown, right: unknown): boolean | undefined
+    {
+        if (Equatable_isEquatable(left))
+        {
+            return left[Equatable.equals](right);
+        }
+        if (Equatable_isEquatable(right))
+        {
+            return right[Equatable.equals](left);
+        }
+        return undefined;
+    }
+
+    type EquatableNamespace = {
+        /** Symbol key for custom value equality (`Symbol("Equatable.equals")`). */
+        readonly equals: typeof Equatable_equals;
+
+        /**
+         * Type guard checking whether `value` implements {@link Equatable}.
+         */
+        isEquatable(value: unknown): value is Equatable;
+
+        /**
+         * Safely invokes `[Equatable.equals]` if either `left` or `right` implements {@link Equatable}.
+         * Checks `left` first and falls back to `right` to preserve symmetry.
+         */
+        tryEquals(left: unknown, right: unknown): boolean | undefined;
+    };
+
+    export const Equatable: EquatableNamespace = {
+        equals: Equatable_equals,
+        isEquatable: Equatable_isEquatable,
+        tryEquals: Equatable_tryEquals,
+    };
+
+    /**
+     * Extensible Symbol protocol for objects that define a relative ordering via
+     * `[Comparable.compare](other)` when ordered by {@link Comparer}.
+     *
+     * Implementations should return a negative number when `this < other`, `0` when equal,
+     * and a positive number when `this > other`.
+     */
+    export type Comparable = {
+        [Comparable.compare](other: unknown): number;
+    };
+
+    const Comparable_compare = Symbol("Comparable.compare");
+
+    /**
+     * Type guard checking whether `value` implements {@link Comparable}.
+     */
+    function Comparable_isComparable(value: unknown): value is Comparable
+    {
+        return value !== null &&
+            typeof value === "object" &&
+            typeof (value as Record<symbol, unknown>)[Comparable.compare] === "function";
+    }
+
+    /**
+     * Safely invokes `[Comparable.compare]` if either `left` or `right` implements {@link Comparable}.
+     * When only `right` implements {@link Comparable}, the non-zero result is negated to preserve anti-symmetry.
+     */
+    function Comparable_tryCompare(left: unknown, right: unknown): number | undefined
+    {
+        if (Comparable_isComparable(left))
+        {
+            return left[Comparable.compare](right);
+        }
+        if (Comparable_isComparable(right))
+        {
+            const reversed = right[Comparable.compare](left);
+            return reversed === 0 ? 0 : -reversed;
+        }
+        return undefined;
+    }
+
+    type ComparableNamespace = {
+        /** Symbol key for custom ordering comparison. */
+        compare: typeof Comparable_compare;
+        /**
+         * Type guard checking whether `value` implements {@link Comparable}.
+         */
+        isComparable(value: unknown): value is Comparable;
+        /**
+         * Safely invokes `[Comparable.compare]` if either `left` or `right` implements {@link Comparable}.
+         * When only `right` implements {@link Comparable}, the non-zero result is negated to preserve anti-symmetry.
+         */
+        tryCompare(left: unknown, right: unknown): number | undefined;
+    };
+
+    export const Comparable: ComparableNamespace = {
+        compare: Comparable_compare,
+        isComparable: Comparable_isComparable,
+        tryCompare: Comparable_tryCompare,
+    }
+
+    /**
+     * Extensible Symbol protocol for objects that define a deterministic 32-bit hash code via
+     * `[Hashable.hash]()` when hashed by {@link Hasher}.
+     *
+     * Objects implementing both {@link Equatable} and {@link Hashable} must uphold the invariant:
+     * if `a[Equatable.equals](b)` is `true`, then `a[Hashable.hash]() === b[Hashable.hash]()`.
+     */
+    export type Hashable = {
+        [Hashable.hash](): number;
+    };
+
+    const Hashable_hash = Symbol("Hashable.hash");
+
+    /**
+     * Type guard checking whether `value` implements {@link Hashable}.
+     */
+    function Hashable_isHashable(value: unknown): value is Hashable
+    {
+        return value !== null &&
+            typeof value === "object" &&
+            typeof (value as Record<symbol, unknown>)[Hashable.hash] === "function";
+    }
+
+    /**
+     * Safely invokes `[Hashable.hash]()` if `value` implements {@link Hashable},
+     * normalizing the result to an unsigned 32-bit integer.
+     */
+    function Hashable_tryHash(value: unknown): number | undefined
+    {
+        return Hashable_isHashable(value)
+            ? (value[Hashable.hash]() >>> 0)
+            : undefined;
+    }
+
+    type HashableNamespace = {
+        /** Symbol key for custom hashing (`Symbol("Hashable.hash")`). */
+        readonly hash: typeof Hashable_hash;
+
+        /**
+         * Type guard checking whether `value` implements {@link Hashable}.
+         */
+        isHashable(value: unknown): value is Hashable;
+
+        /**
+         * Safely invokes `[Hashable.hash]()` if `value` implements {@link Hashable},
+         * normalizing the result to an unsigned 32-bit integer.
+         */
+        tryHash(value: unknown): number | undefined;
+    };
+
+    export const Hashable: HashableNamespace = {
+        hash: Hashable_hash,
+        isHashable: Hashable_isHashable,
+        tryHash: Hashable_tryHash,
+    };
+
+    /**
+     * Pure binary comparison function establishing a relative ordering on `T`.
+     * Returns `< 0` if `left < right`, `0` if equal, and `> 0` if `left > right`.
+     */
     export type Comparer<T> = (left: T, right: T) => number;
 
-    export namespace Comparer
+    const Comparer_default: Comparer<unknown> = (left: unknown, right: unknown): number =>
     {
-        export function Default<T>(): Comparer<T>
+        if (left === right)
         {
-            return (left: T, right: T): number => left < right ? -1 : left > right ? 1 : 0;
+            return 0;
         }
+        if (left === undefined)
+        {
+            return 1;
+        }
+        if (right === undefined)
+        {
+            return -1;
+        }
+        if (left === null)
+        {
+            return -1;
+        }
+        if (right === null)
+        {
+            return 1;
+        }
+
+        if (typeof left === "number" && typeof right === "number")
+        {
+            const leftNaN = Number.isNaN(left);
+            const rightNaN = Number.isNaN(right);
+            if (leftNaN)
+            {
+                return rightNaN ? 0 : -1;
+            }
+            if (rightNaN)
+            {
+                return 1;
+            }
+            return left < right ? -1 : left > right ? 1 : 0;
+        }
+
+        if (typeof left === "object" || typeof right === "object")
+        {
+            const protocolResult = Comparable.tryCompare(left, right);
+            if (protocolResult !== undefined)
+            {
+                return protocolResult;
+            }
+        }
+
+        return (left as any) < (right as any) ? -1 : (left as any) > (right as any) ? 1 : 0;
+    };
+
+    function Comparer_by<T, TKey>(selector: (value: T) => TKey, comparer: Comparer<TKey> = Comparer_default): Comparer<T>
+    {
+        return (left: T, right: T): number => comparer(selector(left), selector(right));
     }
 
+    function Comparer_reverse<T>(comparer: Comparer<T> = Comparer_default): Comparer<T>
+    {
+        return (left: T, right: T): number =>
+        {
+            const result = comparer(right, left);
+            return result === 0 ? 0 : result;
+        };
+    }
+
+    function Comparer_chain<T>(...comparers: readonly Comparer<T>[]): Comparer<T>
+    {
+        return (left: T, right: T): number =>
+        {
+            for (let i = 0; i < comparers.length; i++)
+            {
+                const result = comparers[i]!(left, right);
+                if (result !== 0)
+                {
+                    return result;
+                }
+            }
+            return 0;
+        };
+    }
+
+    type ComparerNamespace = {
+        /**
+         * Returns the default {@link Comparer}:
+         * establishes a total order aligned with JS `Array.prototype.sort` (`null < NaN < numbers < undefined`),
+         * orders primitives via `<` / `>`, and automatically delegates to the {@link Comparable} Symbol protocol on objects.
+         */
+        default<T>(): Comparer<T>;
+
+        /**
+         * Compares two values using the default {@link Comparer}.
+         */
+        compare<T>(left: T, right: T): number;
+
+        /**
+         * Creates a {@link Comparer} that orders values by a projected key.
+         */
+        by<T, TKey>(selector: (value: T) => TKey, comparer?: Comparer<TKey>): Comparer<T>;
+
+        /**
+         * Returns a {@link Comparer} that inverts the ordering of `comparer`
+         * (defaults to {@link Comparer.default}).
+         */
+        reverse<T>(comparer?: Comparer<T>): Comparer<T>;
+
+        /**
+         * Composes multiple comparers into a lexicographical tie-breaker chain.
+         */
+        chain<T>(...comparers: readonly Comparer<T>[]): Comparer<T>;
+    };
+
+    export const Comparer: ComparerNamespace = {
+        default: () => Comparer_default,
+        compare: Comparer_default,
+        by: Comparer_by,
+        reverse: Comparer_reverse,
+        chain: Comparer_chain,
+    };
+
+    /**
+     * Pure binary predicate determining whether two values of type `T` are equal.
+     */
     export type EqualityComparer<T> = (left: T, right: T) => boolean;
 
-    export namespace EqualityComparer
+    const EqualityComparer_strict: EqualityComparer<unknown> = (left: unknown, right: unknown): boolean =>
     {
-        export function Default<T>(): EqualityComparer<T>
+        return left === right || (typeof left === "number" && typeof right === "number" && Number.isNaN(left) && Number.isNaN(right));
+    };
+
+    const EqualityComparer_default: EqualityComparer<unknown> = (left: unknown, right: unknown): boolean =>
+    {
+        if (left === right)
         {
-            return (left: T, right: T) => left === right || (Number.isNaN(left) && Number.isNaN(right));
+            return true;
+        }
+        if (typeof left === "number" && typeof right === "number")
+        {
+            return Number.isNaN(left) && Number.isNaN(right);
+        }
+        if (left === null || right === null || typeof left !== "object" || typeof right !== "object")
+        {
+            return false;
+        }
+
+        const protocolResult = Equatable.tryEquals(left, right);
+        return protocolResult ?? false;
+    };
+
+    function EqualityComparer_by<T, TKey>(selector: (value: T) => TKey, comparer: EqualityComparer<TKey> = EqualityComparer_default): EqualityComparer<T>
+    {
+        return (left: T, right: T): boolean => comparer(selector(left), selector(right));
+    };
+
+    function EqualityComparer_array<T>(elementComparer: EqualityComparer<T> = EqualityComparer_default): EqualityComparer<readonly T[]>
+    {
+        return (left: readonly T[], right: readonly T[]): boolean =>
+        {
+            if (left === right)
+            {
+                return true;
+            }
+            if (left.length !== right.length)
+            {
+                return false;
+            }
+            for (let i = 0; i < left.length; i++)
+            {
+                if (!elementComparer(left[i]!, right[i]!))
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+    };
+
+    type EqualityComparerNamespace = {
+        /**
+         * Returns the default {@link EqualityComparer} for standard values:
+         * uses SameValueZero (`===`, treating `NaN` as equal to `NaN` and `-0` as equal to `+0`),
+         * and automatically delegates to the {@link Equatable} Symbol protocol on objects.
+         */
+        default<T>(): EqualityComparer<T>;
+
+        /**
+         * Compares two values using the default {@link EqualityComparer}.
+         */
+        equals<T>(left: T, right: T): boolean;
+
+        /**
+         * Returns a strict SameValueZero comparer (`===` plus `NaN === NaN`) that
+         * does not inspect the {@link Equatable} protocol.
+         */
+        strict<T>(): EqualityComparer<T>;
+
+        /**
+         * Creates an {@link EqualityComparer} that compares values by a projected key.
+         */
+        by<T, TKey>(selector: (value: T) => TKey, comparer?: EqualityComparer<TKey>): EqualityComparer<T>;
+
+        /**
+         * Creates an {@link EqualityComparer} for arrays that compares length and
+         * elements in order using `elementComparer` (defaults to {@link EqualityComparer.default}).
+         */
+        array<T>(elementComparer?: EqualityComparer<T>): EqualityComparer<readonly T[]>;
+    };
+
+    export const EqualityComparer: EqualityComparerNamespace = {
+        default: () => EqualityComparer_default,
+        strict: () => EqualityComparer_strict,
+        equals: EqualityComparer_default,
+        by: EqualityComparer_by,
+        array: EqualityComparer_array,
+    };
+
+    /**
+     * Deterministic hash function mapping a value of type `T` to an unsigned 32-bit integer.
+     */
+    export type Hasher<T> = (value: T) => number;
+
+    const Hasher_floatBuffer = new ArrayBuffer(8);
+    const Hasher_floatView = new Float64Array(Hasher_floatBuffer);
+    const Hasher_uint32View = new Uint32Array(Hasher_floatBuffer);
+
+    const Hasher_objectHashes = new WeakMap<object, number>();
+    const Hasher_symbolWeakHashes = new WeakMap<object, number>();
+    const Hasher_symbolFallbackHashes = new Map<symbol, number>();
+    let Hasher_nextIdentityId = 1;
+
+    function Hasher_mix32(h: number): number
+    {
+        h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+        h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+        return (h ^ (h >>> 16)) >>> 0;
+    }
+
+    function Hasher_combine(...hashes: readonly number[]): number
+    {
+        let seed = 0x9e3779b9;
+        for (let i = 0; i < hashes.length; i++)
+        {
+            let k = hashes[i]! >>> 0;
+            k = Math.imul(k, 0xcc9e2d51);
+            k = (k << 15) | (k >>> 17);
+            k = Math.imul(k, 0x1b873593);
+            seed ^= k;
+            seed = (seed << 13) | (seed >>> 19);
+            seed = (Math.imul(seed, 5) + 0xe6546b64) >>> 0;
+        }
+        seed ^= hashes.length;
+        return Hasher_mix32(seed);
+    }
+
+    function Hasher_hashString(value: string): number
+    {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < value.length; i++)
+        {
+            h ^= value.charCodeAt(i);
+            h = Math.imul(h, 0x01000193);
+        }
+        return h >>> 0;
+    }
+
+    function Hasher_hashNumber(value: number): number
+    {
+        if (Number.isNaN(value))
+        {
+            return 0x7ff80000;
+        }
+        if (value === 0)
+        {
+            return 0;
+        }
+        if ((value | 0) === value)
+        {
+            return Hasher_mix32(value | 0);
+        }
+        Hasher_floatView[0] = value;
+        return Hasher_combine(Hasher_uint32View[0]!, Hasher_uint32View[1]!);
+    }
+
+    function Hasher_hashBigInt(value: bigint): number
+    {
+        if (value === 0n)
+        {
+            return 0;
+        }
+        const negative = value < 0n;
+        let remaining = negative ? -value : value;
+        let seed = negative ? 0x27d4eb2d : 0x165667b1;
+        while (remaining > 0n)
+        {
+            let k = Number(remaining & 0xffffffffn) >>> 0;
+            k = Math.imul(k, 0xcc9e2d51);
+            k = (k << 15) | (k >>> 17);
+            k = Math.imul(k, 0x1b873593);
+            seed ^= k;
+            seed = (seed << 13) | (seed >>> 19);
+            seed = (Math.imul(seed, 5) + 0xe6546b64) >>> 0;
+            remaining >>= 32n;
+        }
+        return Hasher_mix32(seed);
+    }
+
+    function Hasher_hashSymbol(value: symbol): number
+    {
+        const globalKey = Symbol.keyFor(value);
+        if (globalKey !== undefined)
+        {
+            return Hasher_combine(0x53594d42, Hasher_hashString(globalKey));
+        }
+
+        try
+        {
+            const key = value as unknown as object;
+            let id = Hasher_symbolWeakHashes.get(key);
+            if (id === undefined)
+            {
+                id = Hasher_mix32(Hasher_nextIdentityId++);
+                Hasher_symbolWeakHashes.set(key, id);
+            }
+            return id;
+        }
+        catch
+        {
+            let id = Hasher_symbolFallbackHashes.get(value);
+            if (id === undefined)
+            {
+                id = Hasher_mix32(Hasher_nextIdentityId++);
+                Hasher_symbolFallbackHashes.set(value, id);
+            }
+            return id;
         }
     }
+
+    function Hasher_hashIdentity(target: object): number
+    {
+        let id = Hasher_objectHashes.get(target);
+        if (id === undefined)
+        {
+            id = Hasher_mix32(Hasher_nextIdentityId++);
+            Hasher_objectHashes.set(target, id);
+        }
+        return id;
+    }
+
+    const Hasher_default: Hasher<unknown> = (value: unknown): number =>
+    {
+        if (value === undefined)
+        {
+            return 0;
+        }
+        if (value === null)
+        {
+            return 1;
+        }
+
+        switch (typeof value)
+        {
+            case "boolean":
+                return value ? 1231 : 1237;
+            case "number":
+                return Hasher_hashNumber(value);
+            case "string":
+                return Hasher_hashString(value);
+            case "bigint":
+                return Hasher_hashBigInt(value);
+            case "symbol":
+                return Hasher_hashSymbol(value);
+            case "function":
+                return Hasher_hashIdentity(value);
+            case "object":
+            {
+                const protocolHash = Hashable.tryHash(value);
+                if (protocolHash !== undefined)
+                {
+                    return protocolHash;
+                }
+                return Hasher_hashIdentity(value);
+            }
+            default:
+                return 0;
+        }
+    };
+
+    function Hasher_by<T, TKey>(selector: (value: T) => TKey, hasher: Hasher<TKey> = Hasher_default): Hasher<T>
+    {
+        return (value: T): number => hasher(selector(value)) >>> 0;
+    }
+
+    function Hasher_array<T>(elementHasher: Hasher<T> = Hasher_default): Hasher<readonly T[]>
+    {
+        return (values: readonly T[]): number =>
+        {
+            let seed = 0x9e3779b9;
+            for (let i = 0; i < values.length; i++)
+            {
+                let k = elementHasher(values[i]!) >>> 0;
+                k = Math.imul(k, 0xcc9e2d51);
+                k = (k << 15) | (k >>> 17);
+                k = Math.imul(k, 0x1b873593);
+                seed ^= k;
+                seed = (seed << 13) | (seed >>> 19);
+                seed = (Math.imul(seed, 5) + 0xe6546b64) >>> 0;
+            }
+            seed ^= values.length;
+            return Hasher_mix32(seed);
+        };
+    }
+
+    type HasherNamespace = {
+        /**
+         * Returns the default {@link Hasher}:
+         * hashes all JS primitives consistently (normalizing `-0` to `+0` and `NaN` to a fixed constant),
+         * automatically delegates to the {@link Hashable} Symbol protocol on objects, and falls back
+         * to a GC-safe `WeakMap` identity hash for untagged objects.
+         */
+        default<T>(): Hasher<T>;
+
+        /**
+         * Computes a deterministic unsigned 32-bit hash for `value` using the default {@link Hasher}.
+         */
+        hash<T>(value: T): number;
+
+        /**
+         * Combines multiple 32-bit hash values in an order-sensitive manner into a single unsigned 32-bit hash.
+         */
+        combine(...hashes: readonly number[]): number;
+
+        /**
+         * Creates a {@link Hasher} that hashes values by a projected key.
+         */
+        by<T, TKey>(selector: (value: T) => TKey, hasher?: Hasher<TKey>): Hasher<T>;
+
+        /**
+         * Creates a {@link Hasher} for arrays that combines element hashes in order
+         * using `elementHasher` (defaults to {@link Hasher.default}).
+         */
+        array<T>(elementHasher?: Hasher<T>): Hasher<readonly T[]>;
+    };
+
+    export const Hasher: HasherNamespace = {
+        default: () => Hasher_default,
+        hash: Hasher_default,
+        combine: Hasher_combine,
+        by: Hasher_by,
+        array: Hasher_array,
+    };
+
+    /**
+     * Paired equality and hashing contract for hash-based structures and deduplication.
+     * Implementations must guarantee: `equals(a, b) === true` implies `hash(a) === hash(b)`.
+     */
+    export type HashComparer<T> = {
+        readonly equals: EqualityComparer<T>;
+        readonly hash: Hasher<T>;
+    };
+
+    /**
+     * Complete value-comparison contract combining equality, hashing, and total ordering.
+     */
+    export type ValueComparer<T> = HashComparer<T> & {
+        readonly compare: Comparer<T>;
+    };
+
+    const HashComparer_default: HashComparer<unknown> = {
+        equals: EqualityComparer.default<unknown>(),
+        hash: Hasher.default<unknown>(),
+    };
+
+    function HashComparer_create<T>(equals: EqualityComparer<T>, hash: Hasher<T>): HashComparer<T>
+    {
+        return { equals, hash };
+    }
+
+    function HashComparer_by<T, TKey>(selector: (value: T) => TKey, inner: HashComparer<TKey> = HashComparer_default): HashComparer<T>
+    {
+        return {
+            equals: EqualityComparer.by(selector, inner.equals),
+            hash: Hasher.by(selector, inner.hash),
+        };
+    }
+
+    function HashComparer_array<T>(elementComparer: HashComparer<T> = HashComparer_default): HashComparer<readonly T[]>
+    {
+        return {
+            equals: EqualityComparer.array(elementComparer.equals),
+            hash: Hasher.array(elementComparer.hash),
+        };
+    }
+
+    function HashComparer_isHashComparer<T>(value: unknown): value is HashComparer<T>
+    {
+        return value !== null &&
+            typeof value === "object" &&
+            typeof (value as HashComparer<T>).equals === "function" &&
+            typeof (value as HashComparer<T>).hash === "function";
+    }
+
+    type HashComparerNamespace = {
+        /**
+         * Returns the default {@link HashComparer} backed by {@link EqualityComparer.default}
+         * and {@link Hasher.default}.
+         */
+        default<T>(): HashComparer<T>;
+
+        /**
+         * Creates a {@link HashComparer} from an explicit `equals` and `hash` pair.
+         */
+        create<T>(equals: EqualityComparer<T>, hash: Hasher<T>): HashComparer<T>;
+
+        /**
+         * Creates a {@link HashComparer} projecting both equality and hashing through the same key selector,
+         * preserving the equality/hash invariant by construction.
+         */
+        by<T, TKey>(selector: (value: T) => TKey, inner?: HashComparer<TKey>): HashComparer<T>;
+
+        /**
+         * Creates an element-wise {@link HashComparer} for arrays.
+         */
+        array<T>(elementComparer?: HashComparer<T>): HashComparer<readonly T[]>;
+
+        /**
+         * Type guard checking whether `value` satisfies the {@link HashComparer} contract.
+         */
+        isHashComparer<T>(value: unknown): value is HashComparer<T>;
+    };
+
+    export const HashComparer: HashComparerNamespace = {
+        default: () => HashComparer_default,
+        create: HashComparer_create,
+        by: HashComparer_by,
+        array: HashComparer_array,
+        isHashComparer: HashComparer_isHashComparer,
+    };
+
+    /**
+     * Locale-aware string comparison pair backed by `Intl.Collator`.
+     * Intentionally omits `hash` because JS `Intl.Collator` does not expose collation sort keys.
+     */
+    export type LocaleStringComparer = {
+        readonly equals: EqualityComparer<string>;
+        readonly compare: Comparer<string>;
+    };
+
+    const StringComparer_defaultHash = Hasher.default<string>();
+
+    const StringComparer_ordinal: ValueComparer<string> = {
+        equals: (left: string, right: string): boolean => left === right,
+        compare: (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0),
+        hash: StringComparer_defaultHash,
+    };
+
+    const StringComparer_ordinalIgnoreCase: ValueComparer<string> = {
+        equals: (left: string, right: string): boolean =>
+            left === right || left.toLowerCase() === right.toLowerCase(),
+        compare: (left: string, right: string): number =>
+        {
+            if (left === right)
+            {
+                return 0;
+            }
+            const a = left.toLowerCase();
+            const b = right.toLowerCase();
+            return a < b ? -1 : a > b ? 1 : 0;
+        },
+        hash: (value: string): number => StringComparer_defaultHash(value.toLowerCase()),
+    };
+
+    function StringComparer_locale(locales?: Intl.LocalesArgument, options?: Intl.CollatorOptions): LocaleStringComparer
+    {
+        const collator = new Intl.Collator(locales, options);
+        return {
+            equals: (left: string, right: string): boolean => collator.compare(left, right) === 0,
+            compare: (left: string, right: string): number => collator.compare(left, right),
+        };
+    }
+
+    type StringComparerNamespace = {
+        /** Exact UTF-16 code-unit comparison and hashing. */
+        readonly ordinal: ValueComparer<string>;
+
+        /** Case-insensitive (`toLowerCase()`) comparison and consistent hashing. */
+        readonly ordinalIgnoreCase: ValueComparer<string>;
+
+        /**
+         * Creates a locale-aware string comparer backed by `Intl.Collator`.
+         */
+        locale(locales?: Intl.LocalesArgument, options?: Intl.CollatorOptions): LocaleStringComparer;
+    };
+
+    export const StringComparer: StringComparerNamespace = {
+        ordinal: StringComparer_ordinal,
+        ordinalIgnoreCase: StringComparer_ordinalIgnoreCase,
+        locale: StringComparer_locale,
+    };
+
+    function DateComparer_toTime(date: Date): number
+    {
+        return date.getTime();
+    }
+
+    function DateComparer_toUtcDay(date: Date): number
+    {
+        const time = date.getTime();
+        if (Number.isNaN(time))
+        {
+            return Number.NaN;
+        }
+        return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+    }
+
+    function DateComparer_toLocalDay(date: Date): number
+    {
+        const time = date.getTime();
+        if (Number.isNaN(time))
+        {
+            return Number.NaN;
+        }
+        return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+    }
+
+    const DateComparer_default: ValueComparer<Date> = {
+        equals: EqualityComparer.by(DateComparer_toTime),
+        compare: Comparer.by(DateComparer_toTime),
+        hash: Hasher.by(DateComparer_toTime),
+    };
+
+    const DateComparer_utcDate: ValueComparer<Date> = {
+        equals: EqualityComparer.by(DateComparer_toUtcDay),
+        compare: Comparer.by(DateComparer_toUtcDay),
+        hash: Hasher.by(DateComparer_toUtcDay),
+    };
+
+    const DateComparer_localDate: ValueComparer<Date> = {
+        equals: EqualityComparer.by(DateComparer_toLocalDay),
+        compare: Comparer.by(DateComparer_toLocalDay),
+        hash: Hasher.by(DateComparer_toLocalDay),
+    };
+
+    function DateComparer_within(toleranceMs: number): EqualityComparer<Date>
+    {
+        if (!Number.isFinite(toleranceMs) || toleranceMs < 0)
+        {
+            throw new RangeError(`Invalid toleranceMs: ${toleranceMs}. Expected a non-negative finite number.`);
+        }
+        return (left: Date, right: Date): boolean =>
+        {
+            const lt = left.getTime();
+            const rt = right.getTime();
+            if (lt === rt)
+            {
+                return true;
+            }
+            if (Number.isNaN(lt) && Number.isNaN(rt))
+            {
+                return true;
+            }
+            if (Number.isNaN(lt) || Number.isNaN(rt))
+            {
+                return false;
+            }
+            return Math.abs(lt - rt) <= toleranceMs;
+        };
+    }
+
+    type DateComparerNamespace = {
+        /** Compares and hashes `Date` instances by exact epoch milliseconds (`getTime()`), handling `Invalid Date` consistently. */
+        readonly default: ValueComparer<Date>;
+
+        /** Compares and hashes `Date` instances by UTC calendar date (`YYYY-MM-DD`), ignoring time-of-day. */
+        readonly utcDate: ValueComparer<Date>;
+
+        /** Compares and hashes `Date` instances by local calendar date (`year`, `month`, `day`), ignoring time-of-day. */
+        readonly localDate: ValueComparer<Date>;
+
+        /**
+         * Creates an {@link EqualityComparer} that treats two `Date` instances as equal
+         * when their timestamps differ by at most `toleranceMs` milliseconds.
+         */
+        within(toleranceMs: number): EqualityComparer<Date>;
+    };
+
+    export const DateComparer: DateComparerNamespace = {
+        default: DateComparer_default,
+        utcDate: DateComparer_utcDate,
+        localDate: DateComparer_localDate,
+        within: DateComparer_within,
+    };
+
+    function NumberComparer_toAbs(n: number): number
+    {
+        return Math.abs(n);
+    }
+
+    const NumberComparer_default: ValueComparer<number> = {
+        equals: EqualityComparer.strict<number>(),
+        compare: Comparer.default<number>(),
+        hash: Hasher.default<number>(),
+    };
+
+    const NumberComparer_absolute: ValueComparer<number> = {
+        equals: EqualityComparer.by(NumberComparer_toAbs),
+        compare: Comparer.by(NumberComparer_toAbs),
+        hash: Hasher.by(NumberComparer_toAbs),
+    };
+
+    function NumberComparer_approximate(epsilon: number): EqualityComparer<number>
+    {
+        if (!Number.isFinite(epsilon) || epsilon < 0)
+        {
+            throw new RangeError(`Invalid epsilon: ${epsilon}. Expected a non-negative finite number.`);
+        }
+        return (left: number, right: number): boolean =>
+        {
+            if (left === right)
+            {
+                return true;
+            }
+            if (Number.isNaN(left) && Number.isNaN(right))
+            {
+                return true;
+            }
+            if (!Number.isFinite(left) || !Number.isFinite(right))
+            {
+                return false;
+            }
+            return Math.abs(left - right) <= epsilon;
+        };
+    }
+
+    type NumberComparerNamespace = {
+        /**
+         * Standard numeric comparison and hashing:
+         * total order (`NaN < -Infinity < ... < Infinity`), SameValueZero equality (`-0 === +0`, `NaN === NaN`),
+         * and consistent 32-bit hashing.
+         */
+        readonly default: ValueComparer<number>;
+
+        /** Compares and hashes numbers by magnitude (`Math.abs(n)`). */
+        readonly absolute: ValueComparer<number>;
+
+        /**
+         * Creates an {@link EqualityComparer} that considers two finite numbers equal
+         * when `Math.abs(left - right) <= epsilon`.
+         */
+        approximate(epsilon: number): EqualityComparer<number>;
+    };
+
+    export const NumberComparer: NumberComparerNamespace = {
+        default: NumberComparer_default,
+        absolute: NumberComparer_absolute,
+        approximate: NumberComparer_approximate,
+    };
+
+    function BytesComparer_equals(left: Uint8Array, right: Uint8Array): boolean
+    {
+        if (left === right)
+        {
+            return true;
+        }
+        if (left.length !== right.length)
+        {
+            return false;
+        }
+        for (let i = 0; i < left.length; i++)
+        {
+            if (left[i] !== right[i])
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function BytesComparer_compare(left: Uint8Array, right: Uint8Array): number
+    {
+        if (left === right)
+        {
+            return 0;
+        }
+        const minLen = left.length < right.length ? left.length : right.length;
+        for (let i = 0; i < minLen; i++)
+        {
+            const a = left[i]!;
+            const b = right[i]!;
+            if (a !== b)
+            {
+                return a < b ? -1 : 1;
+            }
+        }
+        return left.length < right.length ? -1 : left.length > right.length ? 1 : 0;
+    }
+
+    function BytesComparer_hash(bytes: Uint8Array): number
+    {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < bytes.length; i++)
+        {
+            h ^= bytes[i]!;
+            h = Math.imul(h, 0x01000193);
+        }
+        return h >>> 0;
+    }
+
+    const BytesComparer_default: ValueComparer<Uint8Array> = {
+        equals: BytesComparer_equals,
+        compare: BytesComparer_compare,
+        hash: BytesComparer_hash,
+    };
+
+    type BytesComparerNamespace = {
+        /**
+         * Byte-for-byte equality, unsigned lexicographical ordering (shorter prefix sorts first),
+         * and deterministic 32-bit FNV-1a hashing for `Uint8Array` instances.
+         */
+        readonly default: ValueComparer<Uint8Array>;
+    };
+
+    export const BytesComparer: BytesComparerNamespace = {
+        default: BytesComparer_default,
+    };
 
     export type Extension<TSubject, TResult> = (subject: TSubject) => TResult;
 
@@ -2025,18 +3035,29 @@ export namespace Stb {
 
 }
 
+export import Equatable = Stb.Equatable;
+export import Comparable = Stb.Comparable;
+export import Hashable = Stb.Hashable;
+export import Comparer = Stb.Comparer;
+export import EqualityComparer = Stb.EqualityComparer;
+export import Hasher = Stb.Hasher;
+export import HashComparer = Stb.HashComparer;
+export import StringComparer = Stb.StringComparer;
+export import DateComparer = Stb.DateComparer;
+export import NumberComparer = Stb.NumberComparer;
+export import BytesComparer = Stb.BytesComparer;
 export import Exception = Stb.Exception;
 export import CompositeException = Stb.CompositeException;
 export import Enumerator = Stb.Enumerator;
 export import Sequence = Stb.Sequence;
 export import SequenceExtensions = Stb.SequenceExtensions;
 export import Disposable = Stb.Disposable;
-export import Comparer = Stb.Comparer;
-export import EqualityComparer = Stb.EqualityComparer;
 export import Maybe = Stb.Maybe;
 export import Attempt = Stb.Attempt;
 export import Results = Stb.Results;
 export import Enumerators = Stb.Enumerators;
+export type ValueComparer<T> = Stb.ValueComparer<T>;
+export type LocaleStringComparer = Stb.LocaleStringComparer;
 export type Extension<TSubject, TResult> = Stb.Extension<TSubject, TResult>;
 export interface Extensible<TSelf extends Extensible<TSelf>> extends Stb.Extensible<TSelf> {}
 export type FluentExtension<TSubject, TResult extends Extensible<any>> = Stb.FluentExtension<TSubject, TResult>;

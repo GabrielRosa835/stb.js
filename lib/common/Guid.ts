@@ -1,4 +1,5 @@
 import type { Brand } from "../aspects";
+import { BytesComparer, Comparable, Equatable, Hashable } from "../comparisons";
 import { Formattable } from "../formatting";
 import { Attempt, Results } from "../results";
 
@@ -16,11 +17,13 @@ export type GuidFormat = "N" | "D" | "B" | "P" | "X" | "n" | "d" | "b" | "p" | "
 /**
  * Branded 16-byte `Uint8Array` representing a universally unique identifier (RFC 4122 UUID).
  */
-export type Guid = Brand<Uint8Array> & Formattable;
+export type Guid = Brand<Uint8Array> & Formattable & Equatable & Comparable & Hashable;
 
 export namespace Guid
 {
     export type Format = GuidFormat;
+
+    const GUID_MARKER = Symbol("Guid.marker");
 
     const FORMAT_N = /^([0-9a-f]{32})$/i;
     const FORMAT_D = /^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})$/i;
@@ -73,25 +76,71 @@ export namespace Guid
         return bytes;
     }
 
+    function isGuid(value: unknown): value is Guid
+    {
+        return value instanceof Uint8Array &&
+            value.length === 16 &&
+            (value as unknown as Record<symbol, unknown>)[GUID_MARKER] === true;
+    }
+
     function brandBytes(bytes: Uint8Array): Guid
     {
-        Object.defineProperty(bytes, Formattable.format, {
-            value(this: Guid, format?: string): string | undefined
-            {
-                if (format === undefined)
-                {
-                    return Guid.toString(this, "D");
-                }
-                const upper = format.toUpperCase();
-                if (!isNormalizedFormat(upper))
-                {
-                    return undefined;
-                }
-                return Guid.toString(this, upper);
+        Object.defineProperties(bytes, {
+            [GUID_MARKER]: {
+                value: true,
+                writable: false,
+                enumerable: false,
+                configurable: false,
             },
-            writable: false,
-            enumerable: false,
-            configurable: false,
+            [Formattable.format]: {
+                value(this: Guid, format?: string): string | undefined
+                {
+                    if (format === undefined)
+                    {
+                        return Guid.toString(this, "D");
+                    }
+                    const upper = format.toUpperCase();
+                    if (!isNormalizedFormat(upper))
+                    {
+                        return undefined;
+                    }
+                    return Guid.toString(this, upper);
+                },
+                writable: false,
+                enumerable: false,
+                configurable: false,
+            },
+            [Equatable.equals]: {
+                value(this: Guid, other: unknown): boolean
+                {
+                    return isGuid(other) && Guid.equals(this, other);
+                },
+                writable: false,
+                enumerable: false,
+                configurable: false,
+            },
+            [Comparable.compare]: {
+                value(this: Guid, other: unknown): number
+                {
+                    if (!isGuid(other))
+                    {
+                        throw new TypeError("Cannot compare Guid with a non-Guid value.");
+                    }
+                    return Guid.compare(this, other);
+                },
+                writable: false,
+                enumerable: false,
+                configurable: false,
+            },
+            [Hashable.hash]: {
+                value(this: Guid): number
+                {
+                    return Guid.hash(this);
+                },
+                writable: false,
+                enumerable: false,
+                configurable: false,
+            },
         });
 
         return bytes as Guid;
@@ -244,18 +293,23 @@ export namespace Guid
      */
     export function equals(left: Guid, right: Guid): boolean
     {
-        if (left === right)
-        {
-            return true;
-        }
-        for (let i = 0; i < 16; i++)
-        {
-            if (left[i] !== right[i])
-            {
-                return false;
-            }
-        }
-        return true;
+        return BytesComparer.default.equals(left, right);
+    }
+
+    /**
+     * Compares two {@link Guid} values lexicographically byte-by-byte (`-1`, `0`, or `1`).
+     */
+    export function compare(left: Guid, right: Guid): -1 | 0 | 1
+    {
+        return BytesComparer.default.compare(left, right) as -1 | 0 | 1;
+    }
+
+    /**
+     * Computes a deterministic unsigned 32-bit hash code for a {@link Guid}.
+     */
+    export function hash(guid: Guid): number
+    {
+        return BytesComparer.default.hash(guid);
     }
 
     /**

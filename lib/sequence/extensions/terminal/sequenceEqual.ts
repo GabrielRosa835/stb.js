@@ -5,7 +5,7 @@ import { Sequence } from "../../Sequence";
 /** Determines whether two sequences have identical length and equal elements in order. */
 export function sequence_sequenceEqual<T>(
     other: globalThis.Iterable<T>,
-    comparer: EqualityComparer<T> = EqualityComparer.Default<T>()
+    comparer: EqualityComparer<T> = EqualityComparer.default<T>()
 ): Extension<Sequence<T>, boolean>
 {
     return (seq) =>
