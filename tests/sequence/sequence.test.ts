@@ -2,7 +2,13 @@ import { describe, test } from "bun:test";
 import { Assert, assert, assertFalse } from "../../lib/assertions";
 import { Disposable } from "../../lib/disposing";
 import type { Extension, FluentExtension } from "../../lib/extensions";
-import { Enumerator, Sequence, SequenceExtensions } from "../../lib/sequence";
+import {
+    ArrayEnumerator,
+    IterableEnumerator,
+    Sequence,
+    SequenceEnumerator,
+    SequenceExtensions,
+} from "../../lib/collections";
 
 const {
     all,
@@ -17,6 +23,7 @@ const {
     filter,
     first,
     flatMap,
+    flatten,
     forEach,
     join,
     last,
@@ -48,7 +55,7 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
     test("Deferred execution, single-pass evaluation, and re-iterability via chained .apply()", () => {
         const trace: string[] = [];
 
-        const pipeline = Sequence.create(["1,2", "", "3,4,5"])
+        const pipeline = Sequence(["1,2", "", "3,4,5"])
             .apply(flatMap((text) => text.split(",")))
             .apply(filter((text) => text !== ""))
             .apply(map((text) => Number(text)))
@@ -88,7 +95,7 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
 
         // 4. Deterministic disposal of upstream generator on short-circuit (take, first, for..of break)
         let disposedCount = 0;
-        const trackedSource = Sequence.create(function* ()
+        const trackedSource = Sequence(function* ()
         {
             try
             {
@@ -140,6 +147,12 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
             .apply(toArray());
         assertDeepEquals(combined, [[1, 2], [3, 4], [5, 6]]);
 
+        // flatten one level of nested SequenceIterables
+        assertDeepEquals(
+            Sequence(combined).apply(flatten()).apply(toArray()),
+            [1, 2, 3, 4, 5, 6]
+        );
+
         // Custom EqualityComparer with distinct
         const users = Sequence.of(
             { id: 1, name: "Alice" },
@@ -165,7 +178,7 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
     });
 
     test("Terminal operators, Maybe<T> element access, custom Extensible extensions, and JS Iterable interop", () => {
-        const setSeq = Sequence.create(new Set([10, 20, 30]));
+        const setSeq = Sequence(new Set([10, 20, 30]));
         Assert.equals(setSeq.apply(count()), 3);
         Assert.equals(setSeq.apply(count((n) => n >= 20)), 2);
         Assert.equals(setSeq.apply(reduce((acc, n) => acc + n, 0)), 60);
@@ -219,7 +232,7 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
 
         // Consumer-defined FluentExtension & Extension interoperability
         const scale = (factor: number): FluentExtension<Sequence<number>, Sequence<number>> =>
-            (seq) => Sequence.create(function* () {
+            (seq) => Sequence(function* () {
                 for (const value of seq) {
                     yield value * factor;
                 }
@@ -229,14 +242,21 @@ describe("Sequence Module — Contract & Integrated Pipeline Suite", () => {
 
         Assert.equals(Sequence.of(1, 2, 3).apply(scale(10)).apply(sum), 60);
 
-        // String as globalThis.Iterable<string> + standalone Enumerator (Iterable<T>)
-        const chars = Sequence.create("abc").apply(toArray());
+        // String as globalThis.Iterable<string> + standalone SequenceEnumerator / ArrayEnumerator / IterableEnumerator
+        const chars = Sequence("abc").apply(toArray());
         assertDeepEquals(chars, ["a", "b", "c"]);
-        const iter = Enumerator(["x", "y"]);
+        const iter = SequenceEnumerator(["x", "y"]);
         assert(iter.moveNext());
         Assert.equals(iter.current, "x");
-        assertDeepEquals(Sequence.create(iter).apply(toArray()), ["y"]);
+        assertDeepEquals(Sequence(iter).apply(toArray()), ["y"]);
         Disposable.tryDispose(iter);
         assertFalse(iter.moveNext());
+
+        const arrEnum = ArrayEnumerator([10, 20]);
+        assert(arrEnum.moveNext());
+        Assert.equals(arrEnum.current, 10);
+        const itEnum = IterableEnumerator(new Set(["p", "q"]));
+        assert(itEnum.moveNext());
+        Assert.equals(itEnum.current, "p");
     });
 });

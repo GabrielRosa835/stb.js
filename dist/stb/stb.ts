@@ -52,6 +52,34 @@ namespace ServiceTypeMetadata
     }
 }
 
+const ListIndexing = {
+    parse(prop: string | symbol): number | null
+    {
+        if (typeof prop !== "string" || prop.length === 0)
+        {
+            return null;
+        }
+        const index = Number(prop);
+        if (Number.isInteger(index) && String(index) === prop)
+        {
+            return index;
+        }
+        return null;
+    },
+    assert(index: number, upperBound: number, inclusive = false): void
+    {
+        const outOfBounds = inclusive
+            ? (!Number.isInteger(index) || index < 0 || index > upperBound)
+            : (!Number.isInteger(index) || index < 0 || index >= upperBound);
+        if (outOfBounds)
+        {
+            throw new RangeError(`Index ${index} is out of bounds for List of length ${upperBound}.`);
+        }
+    }
+};
+
+type ListIndexing = typeof ListIndexing;
+
 /** Materializes the sequence into an array. */
 function sequence_toArray<T>(): Extension<Sequence<T>, T[]>
 {
@@ -64,6 +92,150 @@ function sequence_toArray<T>(): Extension<Sequence<T>, T[]>
         }
         return result;
     };
+}
+
+/** Materializes the sequence into an {@link ArrayDictionary} using `keySelector`, optional `valueSelector`, and optional {@link EqualityComparer}. */
+function sequence_toArrayDictionary<T, TKey, TValue = T>(
+    keySelector: (item: T) => TKey,
+    valueSelector: (item: T) => TValue = (item) => item as unknown as TValue,
+    comparer?: EqualityComparer<TKey>
+): FluentExtension<Sequence<T>, ArrayDictionary<TKey, TValue>>
+{
+    return (seq) =>
+    {
+        const result = comparer ? ArrayDictionary<TKey, TValue>(comparer) : ArrayDictionary<TKey, TValue>();
+        for (const item of seq)
+        {
+            result.set(keySelector(item), valueSelector(item));
+        }
+        return result;
+    };
+}
+
+/** Materializes the sequence into an {@link ArrayList}. */
+function sequence_toArrayList<T>(comparer?: EqualityComparer<T>): FluentExtension<Sequence<T>, ArrayList<T>>
+{
+    return (seq) => ArrayList<T>(seq, comparer);
+}
+
+/** Materializes the sequence into an {@link ArraySet} using an optional {@link EqualityComparer}. */
+function sequence_toArraySet<T>(
+    comparer?: EqualityComparer<T>
+): FluentExtension<Sequence<T>, ArraySet<T>>
+{
+    return (seq) => ArraySet<T>(seq, comparer);
+}
+
+/** Materializes the sequence into a {@link Dictionary} using `keySelector`, optional `valueSelector`, and optional key comparer. */
+function sequence_toDictionary<T, TKey, TValue = T>(
+    keySelector: (item: T) => TKey,
+    valueSelector: (item: T) => TValue = (item) => item as unknown as TValue,
+    comparer?: EqualityComparer<TKey> | HashComparer<TKey>
+): FluentExtension<Sequence<T>, Dictionary<TKey, TValue>>
+{
+    return (seq) =>
+    {
+        const result = comparer ? Dictionary<TKey, TValue>(comparer) : Dictionary<TKey, TValue>();
+        for (const item of seq)
+        {
+            result.set(keySelector(item), valueSelector(item));
+        }
+        return result;
+    };
+}
+
+/** Materializes the sequence into a {@link HashDictionary} using the required {@link HashComparer}, `keySelector`, and optional `valueSelector`. */
+function sequence_toHashDictionary<T, TKey, TValue = T>(
+    comparer: HashComparer<TKey>,
+    keySelector: (item: T) => TKey,
+    valueSelector: (item: T) => TValue = (item) => item as unknown as TValue
+): FluentExtension<Sequence<T>, HashDictionary<TKey, TValue>>
+{
+    return (seq) =>
+    {
+        const result = HashDictionary<TKey, TValue>(comparer);
+        for (const item of seq)
+        {
+            result.set(keySelector(item), valueSelector(item));
+        }
+        return result;
+    };
+}
+
+/** Materializes the sequence into a {@link HashSet} using the required {@link HashComparer}. */
+function sequence_toHashSet<T>(
+    comparer: HashComparer<T>
+): FluentExtension<Sequence<T>, HashSet<T>>
+{
+    return (seq) => HashSet<T>(comparer, seq);
+}
+
+/** Materializes the sequence into a {@link List} (backed by `ArrayList`). */
+function sequence_toList<T>(comparer?: EqualityComparer<T>): FluentExtension<Sequence<T>, List<T>>
+{
+    return (seq) => List<T>(seq, comparer);
+}
+
+/** Materializes the sequence into a `Map` using `keySelector` and optional `valueSelector`. */
+function sequence_toMap<T, K, V = T>(
+    keySelector: (item: T) => K,
+    valueSelector: (item: T) => V = (item) => item as unknown as V
+): Extension<Sequence<T>, Map<K, V>>
+{
+    return (seq) =>
+    {
+        const result = new Map<K, V>();
+        for (const item of seq)
+        {
+            result.set(keySelector(item), valueSelector(item));
+        }
+        return result;
+    };
+}
+
+/** Materializes the sequence into a {@link NativeDictionary} using `keySelector` and optional `valueSelector`. */
+function sequence_toNativeDictionary<T, TKey, TValue = T>(
+    keySelector: (item: T) => TKey,
+    valueSelector: (item: T) => TValue = (item) => item as unknown as TValue
+): FluentExtension<Sequence<T>, NativeDictionary<TKey, TValue>>
+{
+    return (seq) =>
+    {
+        const result = NativeDictionary<TKey, TValue>();
+        for (const item of seq)
+        {
+            result.set(keySelector(item), valueSelector(item));
+        }
+        return result;
+    };
+}
+
+/** Materializes the sequence into a {@link NativeSet}. */
+function sequence_toNativeSet<T>(): FluentExtension<Sequence<T>, NativeSet<T>>
+{
+    return (seq) => NativeSet<T>(seq);
+}
+
+/** Materializes the sequence into a `Set`. */
+function sequence_toSet<T>(): Extension<Sequence<T>, Set<T>>
+{
+    return (seq) =>
+    {
+        const result = new Set<T>();
+        for (const item of seq)
+        {
+            result.add(item);
+        }
+        return result;
+    };
+}
+
+/** Materializes the sequence into a {@link UniqueSet} using an optional equality or hash comparer. */
+function sequence_toUniqueSet<T>(
+    comparer?: EqualityComparer<T> | HashComparer<T>
+): FluentExtension<Sequence<T>, UniqueSet<T>>
+{
+    return (seq) => UniqueSet<T>(seq, comparer);
 }
 
 /** Determines whether any element exists (or satisfies `predicate`), short-circuiting on the first match. */
@@ -107,11 +279,19 @@ function sequence_contains<T>(target: T, comparer: EqualityComparer<T> = Equalit
     return (seq) => seq.apply(sequence_any((item) => comparer(item, target)));
 }
 
-/** Counts elements in the sequence, optionally matching `predicate`. */
+/** Counts elements in the sequence, optionally matching `predicate` (uses O(1) size detection when unpredicated). */
 function sequence_count<T>(predicate?: (value: T, index: number) => boolean): Extension<Sequence<T>, number>
 {
     return (seq) =>
     {
+        if (!predicate)
+        {
+            const knownSize = SequenceIterable.size(seq);
+            if (knownSize !== undefined)
+            {
+                return knownSize;
+            }
+        }
         let total = 0;
         let index = 0;
         for (const item of seq)
@@ -323,41 +503,10 @@ function sequence_single<T>(predicate?: (value: T, index: number) => boolean): E
     };
 }
 
-/** Materializes the sequence into a `Map` using `keySelector` and optional `valueSelector`. */
-function sequence_toMap<T, K, V = T>(
-    keySelector: (item: T) => K,
-    valueSelector: (item: T) => V = (item) => item as unknown as V
-): Extension<Sequence<T>, Map<K, V>>
-{
-    return (seq) =>
-    {
-        const result = new Map<K, V>();
-        for (const item of seq)
-        {
-            result.set(keySelector(item), valueSelector(item));
-        }
-        return result;
-    };
-}
-
-/** Materializes the sequence into a `Set`. */
-function sequence_toSet<T>(): Extension<Sequence<T>, Set<T>>
-{
-    return (seq) =>
-    {
-        const result = new Set<T>();
-        for (const item of seq)
-        {
-            result.add(item);
-        }
-        return result;
-    };
-}
-
 /** Appends additional elements onto the end of the sequence. */
 function sequence_append<T>(...values: T[]): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         yield* seq;
         yield* values;
@@ -372,7 +521,7 @@ function sequence_chunk<T>(size: number): FluentExtension<Sequence<T>, Sequence<
         throw new Error(`Chunk size must be a positive integer, received ${size}.`);
     }
 
-    return (seq) => Sequence.create<T[]>(function* ()
+    return (seq) => Sequence<T[]>(function* ()
     {
         let batch: T[] = [];
         for (const item of seq)
@@ -394,7 +543,7 @@ function sequence_chunk<T>(size: number): FluentExtension<Sequence<T>, Sequence<
 /** Concatenates an iterable onto the end of the sequence. */
 function sequence_concat<T>(other: globalThis.Iterable<T>): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         yield* seq;
         yield* other;
@@ -408,7 +557,7 @@ function sequence_concat<T>(other: globalThis.Iterable<T>): FluentExtension<Sequ
  */
 function sequence_distinct<T>(comparer?: EqualityComparer<T> | HashComparer<T>): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         if (comparer === undefined || HashComparer.isHashComparer<T>(comparer))
         {
@@ -471,7 +620,7 @@ function sequence_distinct<T>(comparer?: EqualityComparer<T> | HashComparer<T>):
 function sequence_filter<T>(predicate: (value: T, index: number) => boolean)
     : FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         let index = 0;
         for (const item of seq)
@@ -488,7 +637,7 @@ function sequence_filter<T>(predicate: (value: T, index: number) => boolean)
 function sequence_flatMap<T, U>(mapper: (value: T, index: number) => globalThis.Iterable<U>)
     : FluentExtension<Sequence<T>, Sequence<U>>
 {
-    return (seq) => Sequence.create<U>(function* ()
+    return (seq) => Sequence<U>(function* ()
     {
         let index = 0;
         for (const item of seq)
@@ -498,11 +647,23 @@ function sequence_flatMap<T, U>(mapper: (value: T, index: number) => globalThis.
     });
 }
 
+/** Flattens a sequence of {@link SequenceIterable}s into one sequence. */
+function sequence_flatten<T>(): FluentExtension<Sequence<SequenceIterable<T>>, Sequence<T>>
+{
+    return (seq) => Sequence(function* ()
+    {
+        for (const item of seq)
+        {
+            yield* SequenceIterable.values(item);
+        }
+    });
+}
+
 /** Projects each element of a sequence into a new form. */
 function sequence_map<T, U>(mapper: (value: T, index: number) => U)
     : FluentExtension<Sequence<T>, Sequence<U>>
 {
-    return (seq) => Sequence.create<U>(function* ()
+    return (seq) => Sequence<U>(function* ()
     {
         let index = 0;
         for (const item of seq)
@@ -516,7 +677,7 @@ function sequence_map<T, U>(mapper: (value: T, index: number) => U)
 function sequence_orderBy<T>(comparer: Comparer<T> = Comparer.default<T>())
     : FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         const items = seq.apply(sequence_toArray<T>());
         items.sort(comparer);
@@ -530,7 +691,7 @@ function sequence_orderBy<T>(comparer: Comparer<T> = Comparer.default<T>())
 /** Executes a side-effect action on each element as it is pulled through the pipeline. */
 function sequence_peek<T>(action: (value: T, index: number) => void): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         let index = 0;
         for (const item of seq)
@@ -544,7 +705,7 @@ function sequence_peek<T>(action: (value: T, index: number) => void): FluentExte
 /** Lazily buffers and reverses the order of elements on iteration. */
 function sequence_reverse<T>(): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         const items = seq.apply(sequence_toArray<T>());
         for (let i = items.length - 1; i >= 0; i--)
@@ -557,7 +718,7 @@ function sequence_reverse<T>(): FluentExtension<Sequence<T>, Sequence<T>>
 /** Bypasses up to `count` elements at the start of a sequence and yields the remaining elements. */
 function sequence_skip<T>(count: number): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         let remaining = count;
         for (const item of seq)
@@ -576,7 +737,7 @@ function sequence_skip<T>(count: number): FluentExtension<Sequence<T>, Sequence<
 function sequence_skipWhile<T>(predicate: (value: T, index: number) => boolean)
     : FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         let index = 0;
         let skipping = true;
@@ -598,7 +759,7 @@ function sequence_skipWhile<T>(predicate: (value: T, index: number) => boolean)
 /** Yields up to `count` contiguous elements from the start of a sequence. */
 function sequence_take<T>(count: number): FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         if (count <= 0)
         {
@@ -621,7 +782,7 @@ function sequence_take<T>(count: number): FluentExtension<Sequence<T>, Sequence<
 function sequence_takeWhile<T>(predicate: (value: T, index: number) => boolean)
     : FluentExtension<Sequence<T>, Sequence<T>>
 {
-    return (seq) => Sequence.create<T>(function* ()
+    return (seq) => Sequence<T>(function* ()
     {
         let index = 0;
         for (const item of seq)
@@ -641,7 +802,7 @@ function sequence_zip<T, U, R = [T, U]>(
     combiner: (left: T, right: U) => R = (left, right) => [left, right] as unknown as R
 ): FluentExtension<Sequence<T>, Sequence<R>>
 {
-    return (seq) => Sequence.create<R>(function* ()
+    return (seq) => Sequence<R>(function* ()
     {
         const leftIter = seq[Symbol.iterator]();
         const rightIter = other[Symbol.iterator]();
@@ -4307,8 +4468,7 @@ export namespace Stb {
 
     export type Extension<TSubject, TResult> = (subject: TSubject) => TResult;
 
-    // Must be an interface for TSelf to compile
-    export interface Extensible<TSelf extends Extensible<TSelf>>
+    export interface Extensible<TSelf> 
     {
         apply: <TResult>(extension: Extension<TSelf, TResult>) => TResult;
     }
@@ -5371,7 +5531,470 @@ export namespace Stb {
         }
     }
 
-    function toNativeIterator<T>(enumerator: Enumerator<T>): Iterator<T>
+    /**
+     * Wrapper pairing an iterable (or iterable factory) with a known element count
+     * so downstream collection operations can pre-size allocations or short-circuit `count()`.
+     */
+    export type BoundedIterable<T> = {
+        readonly values: Iterable<T> | (() => Iterable<T>);
+        readonly size: number | (() => number);
+    };
+
+    /**
+     * Broad iterable input accepted by {@link Sequence}, collections, and {@link SequenceEnumerator}:
+     * a standard JS `Iterable<T>`, a re-iterable factory `() => Iterable<T>`, or a {@link BoundedIterable}.
+     */
+    export type SequenceIterable<T> =
+        | Iterable<T>
+        | (() => Iterable<T>)
+        | BoundedIterable<T>;
+
+    const SequenceIterable_sizeSymbol = Symbol("SequenceIterable.size");
+
+    function SequenceIterable_isBounded<T>(iterable: SequenceIterable<T>): iterable is BoundedIterable<T>
+    {
+        if (typeof iterable !== "object" || iterable === null || Symbol.iterator in iterable)
+        {
+            return false;
+        }
+        const candidate = iterable as Record<string, unknown>;
+        const values = candidate.values;
+        const size = candidate.size;
+        return values !== null
+            && (typeof values === "object" || typeof values === "function")
+            && (typeof size === "number" || typeof size === "function");
+    }
+
+    /**
+     * Attempts to determine the element count of `iterable` in O(1) without enumerating it
+     * (inspired by .NET's `TryGetNonEnumeratedCount`).
+     */
+    function SequenceIterable_size<T>(iterable: BoundedIterable<T>): number;
+    function SequenceIterable_size<T>(iterable: SequenceIterable<T>): number | undefined;
+    function SequenceIterable_size<T>(iterable: SequenceIterable<T>): number | undefined
+    {
+        if (Array.isArray(iterable))
+        {
+            return iterable.length;
+        }
+        if (ArrayBuffer.isView(iterable) && "length" in iterable && typeof (iterable as { length: unknown }).length === "number")
+        {
+            return (iterable as { readonly length: number }).length;
+        }
+        if (iterable instanceof Set || iterable instanceof Map)
+        {
+            return iterable.size;
+        }
+        if (SequenceIterable_isBounded(iterable))
+        {
+            return typeof iterable.size === "function" ? iterable.size() : iterable.size;
+        }
+        if (
+            typeof iterable === "object" &&
+            iterable !== null &&
+            SequenceIterable_sizeSymbol in iterable
+        )
+        {
+            const sizeFn = (iterable as { readonly [SequenceIterable_sizeSymbol]?: () => number | undefined })[SequenceIterable_sizeSymbol];
+            if (typeof sizeFn === "function")
+            {
+                return sizeFn();
+            }
+        }
+        if (
+            typeof iterable === "object" &&
+            iterable !== null &&
+            Symbol.iterator in iterable &&
+            "count" in iterable
+        )
+        {
+            const count = (iterable as { readonly count?: unknown }).count;
+            if (typeof count === "number")
+            {
+                return count;
+            }
+        }
+        return undefined;
+    }
+
+    function SequenceIterable_values<T>(iterable: SequenceIterable<T>): Iterable<T>
+    {
+        if (SequenceIterable_isBounded(iterable))
+        {
+            return SequenceIterable_values(iterable.values);
+        }
+        return typeof iterable === "function" ? iterable() : iterable;
+    }
+
+    function SequenceIterable_iterator<T>(iterable: SequenceIterable<T>): Iterator<T>
+    {
+        return SequenceIterable_values(iterable)[Symbol.iterator]();
+    }
+
+    /**
+     * Materializes `iterable` into a fresh {@link ArraySequence} snapshot, pre-allocating when
+     * {@link SequenceIterable.size} is known.
+     */
+    function SequenceIterable_collect<T>(iterable: SequenceIterable<T>): ArraySequence<T>
+    {
+        if (Array.isArray(iterable))
+        {
+            return ArraySequence([...iterable]);
+        }
+        const knownSize = SequenceIterable_size(iterable);
+        const array: T[] = knownSize !== undefined && knownSize >= 0 ? new Array<T>(knownSize) : [];
+        let i = 0;
+        for (const value of SequenceIterable_values(iterable))
+        {
+            array[i++] = value;
+        }
+        if (i !== array.length)
+        {
+            array.length = i;
+        }
+        return ArraySequence(array);
+    }
+
+    type SequenceIterableNamespace = {
+        /** Well-known symbol used by {@link Sequence} wrappers to expose an underlying O(1) size probe. */
+        readonly sizeSymbol: typeof SequenceIterable_sizeSymbol;
+        /** Returns the element count of a {@link BoundedIterable} in O(1). */
+        size<T>(iterable: BoundedIterable<T>): number;
+        /** Attempts to return the element count of `iterable` in O(1), or `undefined` if unknown. */
+        size<T>(iterable: SequenceIterable<T>): number | undefined;
+        /** Resolves `iterable` to a concrete JS `Iterable<T>`. */
+        values<T>(iterable: SequenceIterable<T>): Iterable<T>;
+        /** Opens a fresh JS `Iterator<T>` over `iterable`. */
+        iterator<T>(iterable: SequenceIterable<T>): Iterator<T>;
+        /** Type guard determining whether `iterable` is a {@link BoundedIterable}. */
+        isBounded<T>(iterable: SequenceIterable<T>): iterable is BoundedIterable<T>;
+        /** Materializes `iterable` into a fresh {@link ArraySequence} copy. */
+        collect<T>(iterable: SequenceIterable<T>): ArraySequence<T>;
+    };
+
+    export const SequenceIterable: SequenceIterableNamespace = {
+        sizeSymbol: SequenceIterable_sizeSymbol,
+        size: SequenceIterable_size,
+        values: SequenceIterable_values,
+        isBounded: SequenceIterable_isBounded,
+        collect: SequenceIterable_collect,
+        iterator: SequenceIterable_iterator,
+    };
+
+    /**
+     * A native JavaScript `Array<T>` augmented in-place to also implement {@link SequenceBase},
+     * bridging `T[]` directly into the extensible {@link Sequence} pipeline ecosystem
+     * (analogous to .NET's `T[] : IEnumerable<T>`).
+     *
+     * Because augmentation attaches a non-enumerable `apply` method directly to the underlying array,
+     * `Array.isArray(seq)` remains `true`, all native `Array.prototype` methods (`push`, `sort`, `fill`,
+     * `copyWithin`, etc.) continue to work natively, and `Object.keys`, spread, and `JSON.stringify`
+     * are unaffected.
+     */
+    export type ArraySequence<T = unknown> = Array<T> & SequenceBase<T, ArraySequence<T>>;
+
+    /**
+     * Augments `_source` **in-place** with a non-enumerable `apply` method so the array can be used
+     * directly as an {@link ArraySequence} without copying or Proxy overhead.
+     *
+     * Mutations made through either `_source` or the returned {@link ArraySequence} operate on the
+     * exact same array reference. Use {@link ArraySequence.from} when an isolated copy is desired.
+     */
+    function ArraySequence_constructor<T>(_source: Array<T>): ArraySequence<T>
+    {
+        const _instance = _source as ArraySequence<T>;
+        if (!Object.prototype.hasOwnProperty.call(_source, "apply"))
+        {
+            Object.defineProperty(_source, "apply", {
+                value: <TResult>(extension: Extension<ArraySequence<T>, TResult>): TResult => extension(_instance),
+                enumerable: false,
+                configurable: true,
+                writable: false,
+            });
+        }
+        return _instance;
+    }
+
+    /** Creates a new {@link ArraySequence} containing the provided items. */
+    function ArraySequence_of<T>(...items: T[]): ArraySequence<T>
+    {
+        return ArraySequence_constructor(items);
+    }
+
+    /** Materializes any {@link SequenceIterable} into a fresh {@link ArraySequence} copy. */
+    function ArraySequence_from<T>(source: SequenceIterable<T>): ArraySequence<T>
+    {
+        return SequenceIterable.collect(source);
+    }
+
+    type ArraySequenceNamespace = {
+        /**
+         * Augments `_source` **in-place** as an {@link ArraySequence} by attaching a non-enumerable
+         * `apply` method directly to the array instance (zero-copy bridge).
+         */
+        <T>(_source: Array<T>): ArraySequence<T>;
+        /** Creates a new {@link ArraySequence} from the provided items. */
+        of: typeof ArraySequence_of;
+        /** Materializes `source` into a fresh {@link ArraySequence} copy. */
+        from: typeof ArraySequence_from;
+    };
+
+    export const ArraySequence: ArraySequenceNamespace = Object.assign(ArraySequence_constructor, {
+        of: ArraySequence_of,
+        from: ArraySequence_from,
+    });
+
+    /**
+     * Extensible base contract for re-iterable sequences of elements.
+     */
+    export interface SequenceBase<T, TSelf extends Sequence<T>> extends globalThis.Iterable<T>, Extensible<TSelf>
+    { }
+
+    /**
+     * A lazily evaluated, re-iterable, extensible pipeline of elements, inspired by .NET's `IEnumerable<T>`.
+     */
+    export type Sequence<T = unknown> = SequenceBase<T, Sequence<T>>;
+
+    /**
+     * Creates a {@link Sequence} from a {@link SequenceIterable} source.
+     */
+    function Sequence_constructor<T = unknown>(_source: SequenceIterable<T>): Sequence<T>
+    {
+        const _instance: Sequence<T> = {
+            apply: <U>(extension: Extension<Sequence<T>, U>): U => extension(_instance),
+            [Symbol.iterator]: (): globalThis.Iterator<T> => SequenceIterable.iterator(_source),
+        };
+        Object.defineProperty(_instance, SequenceIterable.sizeSymbol, {
+            value: (): number | undefined => SequenceIterable.size(_source),
+            enumerable: false,
+        });
+        return _instance;
+    }
+
+    const Sequence_Empty: Sequence<any> = Sequence_constructor<any>([]);
+
+    /** Returns an empty {@link Sequence}. */
+    function Sequence_empty<T>(): Sequence<T>
+    {
+        return Sequence_Empty as Sequence<T>;
+    }
+
+    /** Creates a {@link Sequence} from the provided items. */
+    function Sequence_of<T>(...items: T[]): Sequence<T>
+    {
+        return Sequence(items);
+    }
+
+    /** Generates a numeric {@link Sequence} starting at `start`, yielding `count` values separated by `step`. */
+    function Sequence_range(start: number, count: number, step = 1): Sequence<number>
+    {
+        const total = Math.max(0, count);
+        return Sequence({
+            size: total,
+            values: function* ()
+            {
+                for (let i = 0; i < total; i++)
+                {
+                    yield start + (i * step);
+                }
+            },
+        });
+    }
+
+    /** Repeats `value` either `count` times or infinitely when `count` is omitted. */
+    function Sequence_repeat<T>(value: T, count?: number): Sequence<T>
+    {
+        if (count === undefined)
+        {
+            return Sequence(function* ()
+            {
+                while (true)
+                {
+                    yield value;
+                }
+            });
+        }
+        const total = Math.max(0, count);
+        return Sequence({
+            size: total,
+            values: function* ()
+            {
+                for (let i = 0; i < total; i++)
+                {
+                    yield value;
+                }
+            },
+        });
+    }
+
+    const Sequence_EndGenerator = Symbol("Sequence.EndGenerator");
+    type Sequence_GeneratorEnd = typeof Sequence_EndGenerator;
+
+    type SequenceGenerator<T> = (current: T) => T | Sequence_GeneratorEnd;
+
+    /**
+     * Generates a lazy {@link Sequence} starting from `seed` and advancing via `next`.
+     * Return {@link Sequence.EndGenerator} from `next` to terminate generation.
+     */
+    function Sequence_generate<T>(seed: T, next: SequenceGenerator<T>): Sequence<T>
+    {
+        return Sequence(function* ()
+        {
+            let current: T | Sequence_GeneratorEnd = seed;
+            while (current !== Sequence_EndGenerator)
+            {
+                yield current;
+                current = next(current);
+            }
+        });
+    }
+
+    type SequenceNamespace = {
+        <T = unknown>(source: SequenceIterable<T>): Sequence<T>;
+        readonly Empty: typeof Sequence_Empty;
+        readonly EndGenerator: typeof Sequence_EndGenerator;
+        empty: typeof Sequence_empty;
+        of: typeof Sequence_of;
+        range: typeof Sequence_range;
+        repeat: typeof Sequence_repeat;
+        generate: typeof Sequence_generate;
+    };
+
+    export const Sequence: SequenceNamespace = Object.assign(Sequence_constructor, {
+        Empty: Sequence_Empty,
+        EndGenerator: Sequence_EndGenerator as Sequence_GeneratorEnd,
+        empty: Sequence_empty,
+        of: Sequence_of,
+        range: Sequence_range,
+        repeat: Sequence_repeat,
+        generate: Sequence_generate,
+    });
+
+    /** Array-backed {@link SequenceEnumerator} avoiding per-element result object allocations. */
+    export type ArrayEnumerator<T> = SequenceEnumerator<T>;
+
+    /** Creates an {@link ArrayEnumerator} over `array`. */
+    function ArrayEnumerator_constructor<T>(array: Array<T>): ArrayEnumerator<T>
+    {
+        let index = -1;
+        let disposed = false;
+        let currentValue = undefined as T;
+
+        const enumerator: ArrayEnumerator<T> = {
+            moveNext(): boolean
+            {
+                if (disposed)
+                {
+                    return false;
+                }
+                index++;
+                if (index < array.length)
+                {
+                    currentValue = array[index]!;
+                    return true;
+                }
+                disposed = true;
+                return false;
+            },
+            get current(): T
+            {
+                return currentValue;
+            },
+            [Disposable.dispose](): void
+            {
+                disposed = true;
+            },
+            [Symbol.iterator](): Iterator<T>
+            {
+                return SequenceEnumerator.toIterator(enumerator);
+            },
+        };
+
+        return enumerator;
+    }
+
+    type ArrayEnumeratorNamespace = {
+        <T>(array: Array<T>): ArrayEnumerator<T>;
+    };
+
+    export const ArrayEnumerator: ArrayEnumeratorNamespace = Object.assign(ArrayEnumerator_constructor, {});
+
+    /** Adapter {@link SequenceEnumerator} wrapping any native JS `Iterable<T>`. */
+    export type IterableEnumerator<T> = SequenceEnumerator<T>;
+
+    /** Creates an {@link IterableEnumerator} over `iterable`. */
+    function IterableEnumerator_constructor<T>(iterable: Iterable<T>): IterableEnumerator<T>
+    {
+        const jsIterator = iterable[Symbol.iterator]();
+        let disposed = false;
+        let currentValue = undefined as T;
+
+        const dispose = (): void =>
+        {
+            if (!disposed)
+            {
+                disposed = true;
+                jsIterator.return?.();
+            }
+        };
+
+        const enumerator: IterableEnumerator<T> = {
+            moveNext(): boolean
+            {
+                if (disposed)
+                {
+                    return false;
+                }
+                const next = jsIterator.next();
+                if (next.done)
+                {
+                    disposed = true;
+                    return false;
+                }
+                currentValue = next.value;
+                return true;
+            },
+            get current(): T
+            {
+                return currentValue;
+            },
+            [Disposable.dispose]: dispose,
+            [Symbol.iterator](): Iterator<T>
+            {
+                return SequenceEnumerator.toIterator(enumerator);
+            },
+        };
+
+        return enumerator;
+    }
+
+    type IterableEnumeratorNamespace = {
+        <T>(iterable: Iterable<T>): IterableEnumerator<T>;
+    };
+
+    export const IterableEnumerator: IterableEnumeratorNamespace = Object.assign(IterableEnumerator_constructor, {});
+
+    /**
+     * Standalone pull-based, disposable, and iterable cursor over a sequence of values.
+     */
+    export type SequenceEnumerator<T> = Disposable & globalThis.Iterable<T> & {
+        /** Advances the enumerator to the next element, returning `true` if one exists. */
+        moveNext(): boolean;
+        /** The element at the current position of the enumerator. */
+        readonly current: T;
+    };
+
+    function SequenceEnumerator_isEnumerator<T>(value: unknown): value is SequenceEnumerator<T>
+    {
+        return (
+            typeof value === "object" &&
+            value !== null &&
+            typeof (value as SequenceEnumerator<T>).moveNext === "function" &&
+            Disposable.canDispose(value)
+        );
+    }
+
+    function SequenceEnumerator_toIterator<T>(enumerator: SequenceEnumerator<T>): Iterator<T>
     {
         return {
             next(): IteratorResult<T>
@@ -5392,251 +6015,2044 @@ export namespace Stb {
     }
 
     /**
-     * Built-in {@link Enumerator} implementations for arrays and native JavaScript iterables.
+     * Creates a {@link SequenceEnumerator} for any {@link SequenceIterable} source.
      */
-    export namespace Enumerators
+    function SequenceEnumerator_constructor<T>(iterable: SequenceIterable<T>): SequenceEnumerator<T>
     {
-        /** Array-backed {@link Enumerator} avoiding per-element result object allocations. */
-        export type ArrayEnumerator<T> = Enumerator<T>;
-
-        /** Creates an {@link ArrayEnumerator} over `array`. */
-        export function ArrayEnumerator<T>(array: Array<T>): ArrayEnumerator<T>
+        const it: Iterable<T> = SequenceIterable.values(iterable);
+        if (SequenceEnumerator.isEnumerator<T>(it))
         {
-            let index = -1;
-            let disposed = false;
-            let currentValue = undefined as T;
-
-            const enumerator: ArrayEnumerator<T> = {
-                moveNext(): boolean
-                {
-                    if (disposed)
-                    {
-                        return false;
-                    }
-                    index++;
-                    if (index < array.length)
-                    {
-                        currentValue = array[index]!;
-                        return true;
-                    }
-                    disposed = true;
-                    return false;
-                },
-                get current(): T
-                {
-                    return currentValue;
-                },
-                [Disposable.dispose](): void
-                {
-                    disposed = true;
-                },
-                [Symbol.iterator](): Iterator<T>
-                {
-                    return toNativeIterator(enumerator);
-                },
-            };
-
-            return enumerator;
+            return it;
         }
-
-        /** Adapter {@link Enumerator} wrapping any native JS `Iterable<T>`. */
-        export type IterableEnumerator<T> = Enumerator<T>;
-
-        /** Creates an {@link IterableEnumerator} over `iterable`. */
-        export function IterableEnumerator<T>(iterable: Iterable<T>): IterableEnumerator<T>
+        if (Array.isArray(it))
         {
-            const jsIterator = iterable[Symbol.iterator]();
-            let disposed = false;
-            let currentValue = undefined as T;
-
-            const dispose = (): void =>
-            {
-                if (!disposed)
-                {
-                    disposed = true;
-                    jsIterator.return?.();
-                }
-            };
-
-            const enumerator: IterableEnumerator<T> = {
-                moveNext(): boolean
-                {
-                    if (disposed)
-                    {
-                        return false;
-                    }
-                    const next = jsIterator.next();
-                    if (next.done)
-                    {
-                        disposed = true;
-                        return false;
-                    }
-                    currentValue = next.value;
-                    return true;
-                },
-                get current(): T
-                {
-                    return currentValue;
-                },
-                [Disposable.dispose]: dispose,
-                [Symbol.iterator](): Iterator<T>
-                {
-                    return toNativeIterator(enumerator);
-                },
-            };
-
-            return enumerator;
+            return ArrayEnumerator(it);
         }
+        return IterableEnumerator<T>(it);
     }
 
-    /**
-     * Pull-based, disposable, and iterable cursor over a sequence of values.
-     */
-    export type Enumerator<T> = Disposable & globalThis.Iterable<T> & {
-        /** Advances the enumerator to the next element, returning `true` if one exists. */
-        moveNext(): boolean;
-        /** The element at the current position of the enumerator. */
-        readonly current: T;
+    type SequenceEnumeratorNamespace = {
+        <T>(iterable: SequenceIterable<T>): SequenceEnumerator<T>;
+        toIterator<T>(enumerator: SequenceEnumerator<T>): Iterator<T>;
+        isEnumerator<T>(value: unknown): value is SequenceEnumerator<T>;
     };
 
-    function isEnumerator<T>(value: unknown): value is Enumerator<T>
+    export const SequenceEnumerator: SequenceEnumeratorNamespace = Object.assign(SequenceEnumerator_constructor, {
+        toIterator: SequenceEnumerator_toIterator,
+        isEnumerator: SequenceEnumerator_isEnumerator,
+    });
+
+    /**
+     * Extensible base contract for mutable, countable, re-iterable collections.
+     */
+    export interface CollectionBase<T, TSelf extends Collection<T>> extends SequenceBase<T, TSelf>
     {
-        return (
-            typeof value === "object" &&
-            value !== null &&
-            typeof (value as Enumerator<T>).moveNext === "function" &&
-            Disposable.canDispose(value)
-        );
+        /** Number of elements currently in the collection. */
+        readonly count: number;
+        /** Determines whether the collection contains `item`. */
+        contains(item: T): boolean;
+        /** Adds `item` to the collection. Returns `true` if the item was added. */
+        add(item: T): boolean;
+        /** Removes `item` from the collection. Returns `true` if the item was found and removed. */
+        remove(item: T): boolean;
+        /** Removes all elements from the collection. */
+        clear(): void;
     }
 
     /**
-     * Creates an {@link Enumerator} for any `Iterable<T>` source.
+     * A mutable, countable, re-iterable collection of elements extending {@link Sequence}.
+     * Inspired by .NET's `ICollection<T>`.
      */
-    export function Enumerator<T>(iterable: Iterable<T>): Enumerator<T>
+    export type Collection<T = unknown> = CollectionBase<T, Collection<T>>;
+
+    const Collection_comparer = Symbol("Collection.comparer");
+
+    /**
+     * Retrieves the custom {@link EqualityComparer} or {@link HashComparer} attached to `source`
+     * via {@link Collection.comparer}, or `undefined` if none is configured.
+     */
+    function Collection_getComparer<T>(source: unknown): EqualityComparer<T> | HashComparer<T> | undefined
     {
-        if (isEnumerator<T>(iterable))
+        if (typeof source === "object" && source !== null)
         {
-            return iterable;
+            return (source as Record<symbol, unknown>)[Collection_comparer] as EqualityComparer<T> | HashComparer<T> | undefined;
         }
-        if (Array.isArray(iterable))
-        {
-            return Enumerators.ArrayEnumerator(iterable);
-        }
-        return Enumerators.IterableEnumerator<T>(iterable);
+        return undefined;
     }
 
     /**
-     * A lazily evaluated, re-iterable pipeline of elements, inspired by .NET's `IEnumerable<T>`.
+     * Retrieves an {@link EqualityComparer} from `source` via {@link Collection.comparer},
+     * unwrapping `HashComparer.equals` when a {@link HashComparer} is attached.
      */
-    export type Sequence<T = unknown> = globalThis.Iterable<T> & Extensible<Sequence<T>>;
+    function Collection_getEqualityComparer<T>(source: unknown): EqualityComparer<T> | undefined
+    {
+        const comparer = Collection_getComparer<T>(source);
+        if (!comparer)
+        {
+            return undefined;
+        }
+        return HashComparer.isHashComparer<T>(comparer) ? comparer.equals : comparer;
+    }
+
+    type CollectionNamespace = {
+        /** Symbol key storing a collection's custom {@link EqualityComparer} or {@link HashComparer}. */
+        readonly comparer: typeof Collection_comparer;
+        /** Retrieves the custom comparer attached to a collection via {@link Collection.comparer}. */
+        getComparer: typeof Collection_getComparer;
+        /** Retrieves an {@link EqualityComparer} from a collection, unwrapping {@link HashComparer} if present. */
+        getEqualityComparer: typeof Collection_getEqualityComparer;
+    };
+
+    export const Collection: CollectionNamespace = {
+        comparer: Collection_comparer,
+        getComparer: Collection_getComparer,
+        getEqualityComparer: Collection_getEqualityComparer,
+    };
 
     /**
-     * Creates a {@link Sequence} from an iterable source or a factory producing an iterable on each pass.
+     * Extensible base contract for read-only, countable, re-iterable collections.
      */
-    function create<T = unknown>(source: Iterable<T> | (() => Iterable<T>)): Sequence<T>
+    export interface ReadonlyCollectionBase<T, TSelf extends ReadonlyCollection<T>> extends SequenceBase<T, TSelf>
     {
-        const seq: Sequence<T> = {
-            apply: <U>(extension: Extension<Sequence<T>, U>): U => extension(seq),
-            [Symbol.iterator]: (): globalThis.Iterator<T> =>
+        /** Number of elements currently in the collection. */
+        readonly count: number;
+        /** Determines whether the collection contains `item`. */
+        contains(item: T): boolean;
+    }
+
+    /**
+     * A read-only, countable, re-iterable collection of elements extending {@link Sequence}.
+     * Inspired by .NET's `IReadOnlyCollection<T>`.
+     */
+    export type ReadonlyCollection<T = unknown> = ReadonlyCollectionBase<T, ReadonlyCollection<T>>;
+
+    /**
+     * Creates an isolated read-only snapshot collection from `values`.
+     * Automatically preserves a custom comparer attached to `values` via {@link Collection.comparer}
+     * unless explicitly overridden by `comparer`.
+     */
+    function ReadonlyCollection_constructor<T>(values: SequenceIterable<T>, comparer?: EqualityComparer<T>): ReadonlyCollection<T>
+    {
+        const _inheritedComparer = comparer ?? Collection.getEqualityComparer<T>(values);
+        const _comparer = _inheritedComparer ?? EqualityComparer.default<T>();
+        const _values = SequenceIterable.collect(values);
+        const _instance: ReadonlyCollection<T> = {
+            apply: <TResult>(extension: Extension<ReadonlyCollection<T>, TResult>): TResult => extension(_instance),
+            get count(): number
             {
-                const iterable = typeof source === "function" ? source() : source;
-                return iterable[Symbol.iterator]();
+                return _values.length;
+            },
+            contains(item: T): boolean
+            {
+                for (let i = 0; i < _values.length; i++)
+                {
+                    if (_comparer(_values[i]!, item))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            },
+            [Symbol.iterator](): globalThis.Iterator<T>
+            {
+                return _values[Symbol.iterator]();
             },
         };
-        return seq;
-    }
-
-    const EMPTY: Sequence<any> = create<any>([]);
-
-    /** Returns an empty {@link Sequence}. */
-    function empty<T>(): Sequence<T>
-    {
-        return EMPTY as Sequence<T>;
-    }
-
-    /** Creates a {@link Sequence} from the provided items. */
-    function of<T>(...items: T[]): Sequence<T>
-    {
-        return create(items);
-    }
-
-    /** Generates a numeric {@link Sequence} starting at `start`, yielding `count` values separated by `step`. */
-    function range(start: number, count: number, step = 1): Sequence<number>
-    {
-        return create(function* ()
+        if (_inheritedComparer !== undefined)
         {
-            for (let i = 0; i < count; i++)
-            {
-                yield start + (i * step);
-            }
-        });
+            Object.defineProperty(_instance, Collection.comparer, {
+                value: _inheritedComparer,
+                enumerable: false,
+            });
+        }
+        return _instance;
     }
 
-    /** Repeats `value` either `count` times or infinitely when `count` is omitted. */
-    function repeat<T>(value: T, count?: number): Sequence<T>
+    /**
+     * Creates a live read-only view over an existing collection or custom count/contains delegates
+     * without copying elements or exposing mutating methods.
+     */
+    function ReadonlyCollection_asView<T>(source: ReadonlyCollection<T>): ReadonlyCollection<T>;
+    function ReadonlyCollection_asView<T>(
+        source: SequenceIterable<T>,
+        count: () => number,
+        contains: (item: T) => boolean,
+        comparer?: EqualityComparer<T> | HashComparer<T>
+    ): ReadonlyCollection<T>;
+    function ReadonlyCollection_asView<T>(
+        _source: ReadonlyCollection<T> | SequenceIterable<T>,
+        _count?: () => number,
+        _contains?: (item: T) => boolean,
+        _comparer?: EqualityComparer<T> | HashComparer<T>
+    ): ReadonlyCollection<T>
     {
-        return create(function* ()
+        if (_count === undefined || _contains === undefined)
         {
-            if (count === undefined)
-            {
-                while (true)
+            const collection = _source as ReadonlyCollection<T>;
+            const inheritedComparer = Collection.getComparer<T>(collection);
+            const _instance: ReadonlyCollection<T> = {
+                apply: <TResult>(extension: Extension<ReadonlyCollection<T>, TResult>): TResult => extension(_instance),
+                get count(): number
                 {
-                    yield value;
+                    return collection.count;
+                },
+                contains(item: T): boolean
+                {
+                    return collection.contains(item);
+                },
+                [Symbol.iterator](): globalThis.Iterator<T>
+                {
+                    return collection[Symbol.iterator]();
+                },
+            };
+            if (inheritedComparer !== undefined)
+            {
+                Object.defineProperty(_instance, Collection.comparer, {
+                    value: inheritedComparer,
+                    enumerable: false,
+                });
+            }
+            return _instance;
+        }
+
+        const sourceIterable = _source as SequenceIterable<T>;
+        const countFn = _count;
+        const containsFn = _contains;
+        const _instance: ReadonlyCollection<T> = {
+            apply: <TResult>(extension: Extension<ReadonlyCollection<T>, TResult>): TResult => extension(_instance),
+            get count(): number
+            {
+                return countFn();
+            },
+            contains(item: T): boolean
+            {
+                return containsFn(item);
+            },
+            [Symbol.iterator](): globalThis.Iterator<T>
+            {
+                return SequenceIterable.iterator(sourceIterable);
+            },
+        };
+        if (_comparer !== undefined)
+        {
+            Object.defineProperty(_instance, Collection.comparer, {
+                value: _comparer,
+                enumerable: false,
+            });
+        }
+        return _instance;
+    }
+
+    type ReadonlyCollectionNamespace = {
+        /** Creates an isolated {@link ReadonlyCollection} snapshot copied from `values`. */
+        <T>(values: SequenceIterable<T>, comparer?: EqualityComparer<T>): ReadonlyCollection<T>;
+        /** Creates a live read-only view over an existing collection or delegate backing. */
+        asView: typeof ReadonlyCollection_asView;
+        /** Creates a {@link ReadonlyCollection} containing the provided items. */
+        of<T>(...items: T[]): ReadonlyCollection<T>;
+        /** Creates an empty {@link ReadonlyCollection}, optionally configured with `comparer`. */
+        empty<T>(comparer?: EqualityComparer<T>): ReadonlyCollection<T>;
+    };
+
+    export const ReadonlyCollection: ReadonlyCollectionNamespace = Object.assign(ReadonlyCollection_constructor, {
+        asView: ReadonlyCollection_asView,
+        of: <T>(...items: T[]): ReadonlyCollection<T> => ReadonlyCollection_constructor(items),
+        empty: <T>(comparer?: EqualityComparer<T>): ReadonlyCollection<T> => ReadonlyCollection_constructor([], comparer),
+    });
+
+    /**
+     * Array-backed implementation of {@link List} with Proxy-validated numeric indexing.
+     */
+    export type ArrayList<T = unknown> = List<T>;
+
+    function ArrayList_constructor<T = unknown>(items?: SequenceIterable<T>, comparer?: EqualityComparer<T>): ArrayList<T>;
+    function ArrayList_constructor<T = unknown>(comparer: EqualityComparer<T>): ArrayList<T>;
+    function ArrayList_constructor<T = unknown>(
+        itemsOrComparer?: SequenceIterable<T> | EqualityComparer<T>,
+        maybeComparer?: EqualityComparer<T>
+    ): ArrayList<T>
+    {
+        let _items: T[];
+        let _customComparer: EqualityComparer<T> | undefined;
+
+        if (typeof itemsOrComparer === "function" && maybeComparer === undefined && itemsOrComparer.length > 0)
+        {
+            _items = [];
+            _customComparer = itemsOrComparer as EqualityComparer<T>;
+        }
+        else
+        {
+            _items = itemsOrComparer !== undefined ? Array.from(SequenceIterable.values(itemsOrComparer as SequenceIterable<T>)) : [];
+            _customComparer = maybeComparer;
+        }
+
+        const _comparer = _customComparer ?? EqualityComparer.default<T>();
+        let proxy!: ArrayList<T>;
+
+        function indexOf(item: T): number
+        {
+            for (let i = 0; i < _items.length; i++)
+            {
+                if (_comparer(_items[i]!, item))
+                {
+                    return i;
                 }
+            }
+            return -1;
+        }
+
+        const target = {
+            get count(): number
+            {
+                return _items.length;
+            },
+            add(item: T): boolean
+            {
+                _items.push(item);
+                return true;
+            },
+            remove(item: T): boolean
+            {
+                const idx = indexOf(item);
+                if (idx === -1)
+                {
+                    return false;
+                }
+                _items.splice(idx, 1);
+                return true;
+            },
+            clear(): void
+            {
+                _items.length = 0;
+            },
+            contains(item: T): boolean
+            {
+                return indexOf(item) !== -1;
+            },
+            indexOf,
+            insert(index: number, item: T): void
+            {
+                ListIndexing.assert(index, _items.length, true);
+                _items.splice(index, 0, item);
+            },
+            removeAt(index: number): void
+            {
+                ListIndexing.assert(index, _items.length, false);
+                _items.splice(index, 1);
+            },
+            [Symbol.iterator](): globalThis.Iterator<T>
+            {
+                return _items[Symbol.iterator]();
+            },
+            apply: <TResult>(extension: Extension<List<T>, TResult>): TResult => extension(proxy),
+        };
+
+        if (_customComparer !== undefined)
+        {
+            Object.defineProperty(target, Collection.comparer, {
+                value: _customComparer,
+                enumerable: false,
+            });
+        }
+
+        proxy = new Proxy(target, {
+            get(obj, prop, receiver)
+            {
+                const index = ListIndexing.parse(prop);
+                if (index !== null)
+                {
+                    ListIndexing.assert(index, _items.length, false);
+                    return _items[index];
+                }
+                return Reflect.get(obj, prop, receiver);
+            },
+            set(_obj, prop, value)
+            {
+                const index = ListIndexing.parse(prop);
+                if (index !== null)
+                {
+                    ListIndexing.assert(index, _items.length, false);
+                    _items[index] = value;
+                    return true;
+                }
+                throw new TypeError(`Cannot assign to property "${String(prop)}" on ArrayList.`);
+            },
+            deleteProperty(_obj, prop)
+            {
+                throw new TypeError(`Cannot delete property "${String(prop)}" from ArrayList; use removeAt(index) instead.`);
+            },
+            has(obj, prop)
+            {
+                const index = ListIndexing.parse(prop);
+                if (index !== null)
+                {
+                    return index >= 0 && index < _items.length;
+                }
+                return Reflect.has(obj, prop);
+            },
+        }) as ArrayList<T>;
+
+        return proxy;
+    }
+
+    type ArrayListNamespace = {
+        /** Creates an {@link ArrayList} optionally seeded from `items` and using `comparer` for equality lookups. */
+        <T = unknown>(items?: SequenceIterable<T>, comparer?: EqualityComparer<T>): ArrayList<T>;
+        /** Creates an empty {@link ArrayList} using `comparer` for equality lookups. */
+        <T = unknown>(comparer: EqualityComparer<T>): ArrayList<T>;
+        /** Creates an {@link ArrayList} containing the provided items. */
+        of<T>(...items: T[]): ArrayList<T>;
+        /** Creates an empty {@link ArrayList}, optionally configured with `comparer`. */
+        empty<T>(comparer?: EqualityComparer<T>): ArrayList<T>;
+    };
+
+    export const ArrayList: ArrayListNamespace = Object.assign(ArrayList_constructor, {
+        of: <T>(...items: T[]): ArrayList<T> => ArrayList_constructor(items),
+        empty: <T>(comparer?: EqualityComparer<T>): ArrayList<T> =>
+            comparer ? ArrayList_constructor<T>(comparer) : ArrayList_constructor<T>(),
+    });
+
+    /**
+     * Extensible base contract for mutable, index-accessible lists.
+     */
+    export interface ListBase<T, TSelf extends List<T>> extends CollectionBase<T, TSelf>
+    {
+        /** Returns the zero-based index of the first occurrence of `item`, or `-1` if not found. */
+        indexOf(item: T): number;
+        /** Reads or replaces the element at `index`, throwing `RangeError` when out of bounds. */
+        [index: number]: T;
+        /** Inserts `item` at `index` (valid in `[0, count]`), shifting subsequent elements right. */
+        insert(index: number, item: T): void;
+        /** Removes the element at `index` (valid in `[0, count)`), shifting subsequent elements left. */
+        removeAt(index: number): void;
+    }
+
+    /**
+     * A mutable, index-accessible collection of elements extending {@link Collection} and {@link Sequence}.
+     * Inspired by .NET's `IList<T>`.
+     */
+    export type List<T = unknown> = ListBase<T, List<T>>;
+
+    function List_constructor<T = unknown>(items?: SequenceIterable<T>, comparer?: EqualityComparer<T>): List<T>;
+    function List_constructor<T = unknown>(comparer?: EqualityComparer<T>): List<T>;
+    function List_constructor<T = unknown>(
+        itemsOrComparer?: SequenceIterable<T> | EqualityComparer<T>,
+        maybeComparer?: EqualityComparer<T>
+    ): List<T>
+    {
+        if (typeof itemsOrComparer === "function" && maybeComparer === undefined && itemsOrComparer.length > 0)
+        {
+            return ArrayList<T>(itemsOrComparer as EqualityComparer<T>);
+        }
+        return ArrayList<T>(itemsOrComparer as SequenceIterable<T> | undefined, maybeComparer);
+    }
+
+    type ListNamespace = {
+        /** Creates a default {@link List} (backed by {@link ArrayList}), optionally seeded from `items` and using `comparer`. */
+        <T = unknown>(items?: SequenceIterable<T>, comparer?: EqualityComparer<T>): List<T>;
+        /** Creates an empty default {@link List} using `comparer` for equality lookups. */
+        <T = unknown>(comparer: EqualityComparer<T>): List<T>;
+        /** Creates a default {@link List} containing the provided items. */
+        of<T>(...items: T[]): List<T>;
+        /** Creates an empty default {@link List}, optionally configured with `comparer`. */
+        empty<T>(comparer?: EqualityComparer<T>): List<T>;
+    };
+
+    export const List: ListNamespace = Object.assign(List_constructor, {
+        of: <T>(...items: T[]): List<T> => List_constructor(items),
+        empty: <T>(comparer?: EqualityComparer<T>): List<T> =>
+            comparer ? List_constructor<T>(comparer) : List_constructor<T>(),
+    });
+
+    /**
+     * Extensible base contract for read-only, index-accessible collections.
+     */
+    export interface ReadonlyListBase<T, TSelf extends ReadonlyList<T>> extends ReadonlyCollectionBase<T, TSelf>
+    {
+        /** Reads the element at `index`, throwing `RangeError` when out of bounds. */
+        readonly [index: number]: T;
+        /** Returns the zero-based index of the first occurrence of `item`, or `-1` if not found. */
+        indexOf(item: T): number;
+    }
+
+    /**
+     * A read-only, index-accessible collection of elements extending {@link ReadonlyCollection} and {@link Sequence}.
+     * Inspired by .NET's `IReadOnlyList<T>`.
+     */
+    export type ReadonlyList<T = unknown> = ReadonlyListBase<T, ReadonlyList<T>>;
+
+    /**
+     * Creates an isolated, Proxy-protected {@link ReadonlyList} snapshot copied from `values`.
+     * Automatically preserves a custom comparer attached to `values` via {@link Collection.comparer}
+     * unless explicitly overridden by `comparer`.
+     */
+    function ReadonlyList_constructor<T>(values: SequenceIterable<T>, comparer?: EqualityComparer<T>): ReadonlyList<T>
+    {
+        const _inheritedComparer = comparer ?? Collection.getEqualityComparer<T>(values);
+        const _comparer = _inheritedComparer ?? EqualityComparer.default<T>();
+        const _items = SequenceIterable.collect(values);
+        let proxy!: ReadonlyList<T>;
+
+        function indexOf(item: T): number
+        {
+            for (let i = 0; i < _items.length; i++)
+            {
+                if (_comparer(_items[i]!, item))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        const target = {
+            get count(): number
+            {
+                return _items.length;
+            },
+            contains(item: T): boolean
+            {
+                return indexOf(item) !== -1;
+            },
+            indexOf,
+            [Symbol.iterator](): globalThis.Iterator<T>
+            {
+                return _items[Symbol.iterator]();
+            },
+            apply: <TResult>(extension: Extension<ReadonlyList<T>, TResult>): TResult => extension(proxy),
+        };
+
+        if (_inheritedComparer !== undefined)
+        {
+            Object.defineProperty(target, Collection.comparer, {
+                value: _inheritedComparer,
+                enumerable: false,
+            });
+        }
+
+        proxy = new Proxy(target, {
+            get(obj, prop, receiver)
+            {
+                const index = ListIndexing.parse(prop);
+                if (index !== null)
+                {
+                    ListIndexing.assert(index, _items.length, false);
+                    return _items[index];
+                }
+                return Reflect.get(obj, prop, receiver);
+            },
+            set()
+            {
+                throw new TypeError("Cannot modify a ReadonlyList.");
+            },
+            deleteProperty()
+            {
+                throw new TypeError("Cannot delete elements from a ReadonlyList.");
+            },
+            has(obj, prop)
+            {
+                const index = ListIndexing.parse(prop);
+                if (index !== null)
+                {
+                    return index >= 0 && index < _items.length;
+                }
+                return Reflect.has(obj, prop);
+            },
+        }) as ReadonlyList<T>;
+
+        return proxy;
+    }
+
+    /**
+     * Creates a live, Proxy-protected read-only view over an existing list without copying elements
+     * or exposing mutating methods.
+     */
+    function ReadonlyList_asView<T>(source: ReadonlyList<T>): ReadonlyList<T>
+    {
+        const inheritedComparer = Collection.getComparer<T>(source);
+        let proxy!: ReadonlyList<T>;
+
+        const target = {
+            get count(): number
+            {
+                return source.count;
+            },
+            contains(item: T): boolean
+            {
+                return source.contains(item);
+            },
+            indexOf(item: T): number
+            {
+                return source.indexOf(item);
+            },
+            [Symbol.iterator](): globalThis.Iterator<T>
+            {
+                return source[Symbol.iterator]();
+            },
+            apply: <TResult>(extension: Extension<ReadonlyList<T>, TResult>): TResult => extension(proxy),
+        };
+
+        if (inheritedComparer !== undefined)
+        {
+            Object.defineProperty(target, Collection.comparer, {
+                value: inheritedComparer,
+                enumerable: false,
+            });
+        }
+
+        proxy = new Proxy(target, {
+            get(obj, prop, receiver)
+            {
+                const index = ListIndexing.parse(prop);
+                if (index !== null)
+                {
+                    ListIndexing.assert(index, source.count, false);
+                    return source[index];
+                }
+                return Reflect.get(obj, prop, receiver);
+            },
+            set()
+            {
+                throw new TypeError("Cannot modify a ReadonlyList.");
+            },
+            deleteProperty()
+            {
+                throw new TypeError("Cannot delete elements from a ReadonlyList.");
+            },
+            has(obj, prop)
+            {
+                const index = ListIndexing.parse(prop);
+                if (index !== null)
+                {
+                    return index >= 0 && index < source.count;
+                }
+                return Reflect.has(obj, prop);
+            },
+        }) as ReadonlyList<T>;
+
+        return proxy;
+    }
+
+    type ReadonlyListNamespace = {
+        /** Creates an isolated, Proxy-protected {@link ReadonlyList} snapshot copied from `values`. */
+        <T>(values: SequenceIterable<T>, comparer?: EqualityComparer<T>): ReadonlyList<T>;
+        /** Creates a live, Proxy-protected read-only view over an existing list. */
+        asView: typeof ReadonlyList_asView;
+        /** Creates a {@link ReadonlyList} containing the provided items. */
+        of<T>(...items: T[]): ReadonlyList<T>;
+        /** Creates an empty {@link ReadonlyList}, optionally configured with `comparer`. */
+        empty<T>(comparer?: EqualityComparer<T>): ReadonlyList<T>;
+    };
+
+    export const ReadonlyList: ReadonlyListNamespace = Object.assign(ReadonlyList_constructor, {
+        asView: ReadonlyList_asView,
+        of: <T>(...items: T[]): ReadonlyList<T> => ReadonlyList_constructor(items),
+        empty: <T>(comparer?: EqualityComparer<T>): ReadonlyList<T> => ReadonlyList_constructor([], comparer),
+    });
+
+    /**
+     * Native JS `Set`-backed implementation of {@link UniqueSet} with O(1) SameValueZero lookups.
+     */
+    export type NativeSet<T = unknown> = UniqueSetBase<T, NativeSet<T>>;
+
+    function NativeSet_constructor<T = unknown>(initialItems?: SequenceIterable<T>): NativeSet<T>
+    {
+        const _set = initialItems !== undefined
+            ? new Set<T>(SequenceIterable.values(initialItems))
+            : new Set<T>();
+
+        const instance: NativeSet<T> = {
+            get count(): number { return _set.size; },
+            add(item: T): boolean
+            {
+                if (_set.has(item))
+                {
+                    return false;
+                }
+                _set.add(item);
+                return true;
+            },
+            remove(item: T): boolean
+            {
+                return _set.delete(item);
+            },
+            clear(): void
+            {
+                _set.clear();
+            },
+            contains(item: T): boolean
+            {
+                return _set.has(item);
+            },
+            [Symbol.iterator](): globalThis.Iterator<T>
+            {
+                return _set[Symbol.iterator]();
+            },
+            apply: <TResult>(extension: Extension<NativeSet<T>, TResult>): TResult => extension(instance),
+        };
+        return instance;
+    }
+
+    type NativeSetNamespace = {
+        /** Creates a {@link NativeSet} optionally seeded from `items`. */
+        <T = unknown>(items?: SequenceIterable<T>): NativeSet<T>;
+        /** Creates an empty {@link NativeSet}. */
+        <T = unknown>(): NativeSet<T>;
+        /** Creates a {@link NativeSet} containing the provided items. */
+        of<T>(...items: T[]): NativeSet<T>;
+        /** Creates an empty {@link NativeSet}. */
+        empty<T>(): NativeSet<T>;
+    };
+
+    export const NativeSet: NativeSetNamespace = Object.assign(NativeSet_constructor, {
+        of: <T>(...items: T[]): NativeSet<T> => NativeSet_constructor(items),
+        empty: <T>(): NativeSet<T> => NativeSet_constructor<T>(),
+    });
+
+    /**
+     * Hash-bucketed implementation of {@link UniqueSet} powered by a numeric {@link HashComparer}.
+     */
+    export type HashSet<T = unknown> = UniqueSetBase<T, HashSet<T>>;
+
+    function HashSet_constructor<T = unknown>(comparer: HashComparer<T>, initialItems?: SequenceIterable<T>): HashSet<T>
+    {
+        const _buckets = new Map<number, T[]>();
+        let _size = 0;
+
+        function add(item: T): boolean
+        {
+            const hash = comparer.hash(item);
+            const bucket = _buckets.get(hash);
+            if (!bucket)
+            {
+                _buckets.set(hash, [item]);
+                _size++;
+                return true;
+            }
+            for (let i = 0; i < bucket.length; i++)
+            {
+                if (comparer.equals(bucket[i]!, item))
+                {
+                    return false;
+                }
+            }
+            bucket.push(item);
+            _size++;
+            return true;
+        }
+
+        if (initialItems !== undefined)
+        {
+            for (const item of SequenceIterable.values(initialItems))
+            {
+                add(item);
+            }
+        }
+
+        const instance: HashSet<T> = {
+            get count(): number { return _size; },
+            add,
+            remove(item: T): boolean
+            {
+                const hash = comparer.hash(item);
+                const bucket = _buckets.get(hash);
+                if (!bucket)
+                {
+                    return false;
+                }
+                for (let i = 0; i < bucket.length; i++)
+                {
+                    if (comparer.equals(bucket[i]!, item))
+                    {
+                        bucket.splice(i, 1);
+                        _size--;
+                        if (bucket.length === 0)
+                        {
+                            _buckets.delete(hash);
+                        }
+                        return true;
+                    }
+                }
+                return false;
+            },
+            clear(): void
+            {
+                _buckets.clear();
+                _size = 0;
+            },
+            contains(item: T): boolean
+            {
+                const bucket = _buckets.get(comparer.hash(item));
+                if (!bucket)
+                {
+                    return false;
+                }
+                for (let i = 0; i < bucket.length; i++)
+                {
+                    if (comparer.equals(bucket[i]!, item))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            },
+            [Symbol.iterator](): globalThis.Iterator<T>
+            {
+                return (function* ()
+                {
+                    for (const bucket of _buckets.values())
+                    {
+                        for (let i = 0; i < bucket.length; i++)
+                        {
+                            yield bucket[i]!;
+                        }
+                    }
+                })();
+            },
+            apply: <TResult>(extension: Extension<HashSet<T>, TResult>): TResult => extension(instance),
+        };
+
+        Object.defineProperty(instance, Collection.comparer, {
+            value: comparer,
+            enumerable: false,
+        });
+
+        return instance;
+    }
+
+    type HashSetNamespace = {
+        /** Creates a {@link HashSet} configured with `comparer` and optionally seeded from `items`. */
+        <T = unknown>(comparer: HashComparer<T>, items?: SequenceIterable<T>): HashSet<T>;
+        /** Creates a {@link HashSet} configured with `comparer` containing the provided items. */
+        of<T>(comparer: HashComparer<T>, ...items: T[]): HashSet<T>;
+        /** Creates an empty {@link HashSet} configured with `comparer`. */
+        empty<T>(comparer: HashComparer<T>): HashSet<T>;
+    };
+
+    export const HashSet: HashSetNamespace = Object.assign(HashSet_constructor, {
+        of: <T>(comparer: HashComparer<T>, ...items: T[]): HashSet<T> => HashSet_constructor(comparer, items),
+        empty: <T>(comparer: HashComparer<T>): HashSet<T> => HashSet_constructor<T>(comparer),
+    });
+
+    /**
+     * Array-backed implementation of {@link UniqueSet} performing linear comparisons using an {@link EqualityComparer}.
+     */
+    export type ArraySet<T = unknown> = UniqueSetBase<T, ArraySet<T>>;
+
+    function ArraySet_constructor<T = unknown>(items?: SequenceIterable<T>, comparer?: EqualityComparer<T>): ArraySet<T>;
+    function ArraySet_constructor<T = unknown>(comparer: EqualityComparer<T>): ArraySet<T>;
+    function ArraySet_constructor<T = unknown>(
+        itemsOrComparer?: SequenceIterable<T> | EqualityComparer<T>,
+        maybeComparer?: EqualityComparer<T>
+    ): ArraySet<T>
+    {
+        let initialItems: SequenceIterable<T> | undefined;
+        let customComparer: EqualityComparer<T> | undefined;
+
+        if (typeof itemsOrComparer === "function" && maybeComparer === undefined && itemsOrComparer.length > 0)
+        {
+            customComparer = itemsOrComparer as EqualityComparer<T>;
+        }
+        else
+        {
+            initialItems = itemsOrComparer as SequenceIterable<T> | undefined;
+            customComparer = maybeComparer;
+        }
+
+        const _comparer = customComparer ?? EqualityComparer.default<T>();
+        const _items: T[] = [];
+
+        function add(item: T): boolean
+        {
+            for (let i = 0; i < _items.length; i++)
+            {
+                if (_comparer(_items[i]!, item))
+                {
+                    return false;
+                }
+            }
+            _items.push(item);
+            return true;
+        }
+
+        if (initialItems !== undefined)
+        {
+            for (const item of SequenceIterable.values(initialItems))
+            {
+                add(item);
+            }
+        }
+
+        const instance: ArraySet<T> = {
+            get count(): number { return _items.length; },
+            add,
+            remove(item: T): boolean
+            {
+                for (let i = 0; i < _items.length; i++)
+                {
+                    if (_comparer(_items[i]!, item))
+                    {
+                        _items.splice(i, 1);
+                        return true;
+                    }
+                }
+                return false;
+            },
+            clear(): void
+            {
+                _items.length = 0;
+            },
+            contains(item: T): boolean
+            {
+                for (let i = 0; i < _items.length; i++)
+                {
+                    if (_comparer(_items[i]!, item))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            },
+            [Symbol.iterator](): globalThis.Iterator<T>
+            {
+                return _items[Symbol.iterator]();
+            },
+            apply: <TResult>(extension: Extension<ArraySet<T>, TResult>): TResult => extension(instance),
+        };
+
+        if (customComparer !== undefined)
+        {
+            Object.defineProperty(instance, Collection.comparer, {
+                value: customComparer,
+                enumerable: false,
+            });
+        }
+
+        return instance;
+    }
+
+    type ArraySetNamespace = {
+        /** Creates an {@link ArraySet} optionally seeded from `items` and using an optional equality `comparer`. */
+        <T = unknown>(items?: SequenceIterable<T>, comparer?: EqualityComparer<T>): ArraySet<T>;
+        /** Creates an empty {@link ArraySet} configured with `comparer`. */
+        <T = unknown>(comparer: EqualityComparer<T>): ArraySet<T>;
+        /** Creates an {@link ArraySet} containing the provided items using default equality. */
+        of<T>(...items: T[]): ArraySet<T>;
+        /** Creates an empty {@link ArraySet}, optionally configured with `comparer`. */
+        empty<T>(comparer?: EqualityComparer<T>): ArraySet<T>;
+    };
+
+    export const ArraySet: ArraySetNamespace = Object.assign(ArraySet_constructor, {
+        of: <T>(...items: T[]): ArraySet<T> => ArraySet_constructor(items),
+        empty: <T>(comparer?: EqualityComparer<T>): ArraySet<T> =>
+            comparer ? ArraySet_constructor<T>(comparer) : ArraySet_constructor<T>(),
+    });
+
+    /**
+     * Extensible base contract for mutable sets of distinct elements.
+     */
+    export interface UniqueSetBase<T, TSelf extends UniqueSet<T>> extends CollectionBase<T, TSelf>
+    {
+        /** Adds `item` to the set, returning `true` if inserted or `false` if already present. */
+        add(item: T): boolean;
+    }
+
+    /**
+     * A mutable collection of distinct elements extending {@link Collection} and {@link Sequence}.
+     * Inspired by .NET's `ISet<T>` without conflicting with JavaScript's built-in `Set`.
+     */
+    export type UniqueSet<T = unknown> = UniqueSetBase<T, UniqueSet<T>>;
+
+    function UniqueSet_constructor<T = unknown>(items?: SequenceIterable<T>, comparer?: EqualityComparer<T> | HashComparer<T>): UniqueSet<T>;
+    function UniqueSet_constructor<T = unknown>(comparer?: EqualityComparer<T> | HashComparer<T>): UniqueSet<T>;
+    function UniqueSet_constructor<T = unknown>(
+        itemsOrComparer?: SequenceIterable<T> | EqualityComparer<T> | HashComparer<T>,
+        maybeComparer?: EqualityComparer<T> | HashComparer<T>
+    ): UniqueSet<T>
+    {
+        let initialItems: SequenceIterable<T> | undefined;
+        let comparer: EqualityComparer<T> | HashComparer<T> | undefined;
+
+        const isComparerFirst =
+            HashComparer.isHashComparer<T>(itemsOrComparer) ||
+            (typeof itemsOrComparer === "function" && maybeComparer === undefined && itemsOrComparer.length > 0);
+
+        if (isComparerFirst)
+        {
+            comparer = itemsOrComparer as EqualityComparer<T> | HashComparer<T>;
+        }
+        else
+        {
+            initialItems = itemsOrComparer as SequenceIterable<T> | undefined;
+            comparer = maybeComparer;
+        }
+
+        if (!comparer)
+        {
+            return NativeSet(initialItems);
+        }
+        if (HashComparer.isHashComparer<T>(comparer))
+        {
+            return HashSet(comparer, initialItems);
+        }
+        return ArraySet(initialItems, comparer);
+    }
+
+    type UniqueSetNamespace = {
+        /** Creates a {@link UniqueSet} (dispatching to `NativeSet`, `HashSet`, or `ArraySet`), optionally seeded from `items` and using `comparer`. */
+        <T = unknown>(items?: SequenceIterable<T>, comparer?: EqualityComparer<T> | HashComparer<T>): UniqueSet<T>;
+        /** Creates an empty {@link UniqueSet} configured with an optional `comparer`. */
+        <T = unknown>(comparer?: EqualityComparer<T> | HashComparer<T>): UniqueSet<T>;
+        /** Creates a {@link UniqueSet} containing the provided items using default equality. */
+        of<T>(...items: T[]): UniqueSet<T>;
+        /** Creates an empty {@link UniqueSet}, optionally configured with `comparer`. */
+        empty<T>(comparer?: EqualityComparer<T> | HashComparer<T>): UniqueSet<T>;
+    };
+
+    export const UniqueSet: UniqueSetNamespace = Object.assign(UniqueSet_constructor, {
+        of: <T>(...items: T[]): UniqueSet<T> => UniqueSet_constructor(items),
+        empty: <T>(comparer?: EqualityComparer<T> | HashComparer<T>): UniqueSet<T> =>
+            comparer ? UniqueSet_constructor<T>(comparer) : UniqueSet_constructor<T>(),
+    });
+
+    /**
+     * Extensible base contract for read-only sets of unique elements.
+     */
+    export interface ReadonlyUniqueSetBase<T, TSelf extends ReadonlyUniqueSet<T>>
+        extends ReadonlyCollectionBase<T, TSelf>
+    { }
+
+    /**
+     * A read-only collection of unique elements extending {@link ReadonlyCollection} and {@link Sequence}.
+     * Inspired by .NET's `IReadOnlySet<T>`.
+     */
+    export type ReadonlyUniqueSet<T = unknown> = ReadonlyUniqueSetBase<T, ReadonlyUniqueSet<T>>;
+
+    /**
+     * Creates an isolated {@link ReadonlyUniqueSet} snapshot copied from `values`.
+     * Automatically preserves a custom comparer attached to `values` via {@link Collection.comparer}
+     * unless explicitly overridden by `comparer`.
+     */
+    function ReadonlyUniqueSet_constructor<T>(
+        values: SequenceIterable<T>,
+        comparer?: EqualityComparer<T> | HashComparer<T>
+    ): ReadonlyUniqueSet<T>
+    {
+        const _resolvedComparer = comparer ?? Collection.getComparer<T>(values);
+        const _snapshot = UniqueSet<T>(values, _resolvedComparer);
+        const _instance: ReadonlyUniqueSet<T> = {
+            get count(): number
+            {
+                return _snapshot.count;
+            },
+            contains(item: T): boolean
+            {
+                return _snapshot.contains(item);
+            },
+            [Symbol.iterator](): globalThis.Iterator<T>
+            {
+                return _snapshot[Symbol.iterator]();
+            },
+            apply: <TResult>(extension: Extension<ReadonlyUniqueSet<T>, TResult>): TResult => extension(_instance),
+        };
+        if (_resolvedComparer !== undefined)
+        {
+            Object.defineProperty(_instance, Collection.comparer, {
+                value: _resolvedComparer,
+                enumerable: false,
+            });
+        }
+        return _instance;
+    }
+
+    /**
+     * Creates a live read-only view over an existing set without copying elements or exposing mutating methods.
+     */
+    function ReadonlyUniqueSet_asView<T>(source: ReadonlyUniqueSet<T>): ReadonlyUniqueSet<T>
+    {
+        const inheritedComparer = Collection.getComparer<T>(source);
+        const _view: ReadonlyUniqueSet<T> = {
+            get count(): number
+            {
+                return source.count;
+            },
+            contains(item: T): boolean
+            {
+                return source.contains(item);
+            },
+            [Symbol.iterator](): globalThis.Iterator<T>
+            {
+                return source[Symbol.iterator]();
+            },
+            apply: <TResult>(extension: Extension<ReadonlyUniqueSet<T>, TResult>): TResult => extension(_view),
+        };
+        if (inheritedComparer !== undefined)
+        {
+            Object.defineProperty(_view, Collection.comparer, {
+                value: inheritedComparer,
+                enumerable: false,
+            });
+        }
+        return _view;
+    }
+
+    type ReadonlyUniqueSetNamespace = {
+        /** Creates an isolated {@link ReadonlyUniqueSet} snapshot copied from `values`. */
+        <T>(values: SequenceIterable<T>, comparer?: EqualityComparer<T> | HashComparer<T>): ReadonlyUniqueSet<T>;
+        /** Creates a live read-only view over an existing set. */
+        asView: typeof ReadonlyUniqueSet_asView;
+        /** Creates a {@link ReadonlyUniqueSet} containing the provided items. */
+        of<T>(...items: T[]): ReadonlyUniqueSet<T>;
+        /** Creates an empty {@link ReadonlyUniqueSet}, optionally configured with `comparer`. */
+        empty<T>(comparer?: EqualityComparer<T> | HashComparer<T>): ReadonlyUniqueSet<T>;
+    };
+
+    export const ReadonlyUniqueSet: ReadonlyUniqueSetNamespace = Object.assign(ReadonlyUniqueSet_constructor, {
+        asView: ReadonlyUniqueSet_asView,
+        of: <T>(...items: T[]): ReadonlyUniqueSet<T> => ReadonlyUniqueSet_constructor(items),
+        empty: <T>(comparer?: EqualityComparer<T> | HashComparer<T>): ReadonlyUniqueSet<T> => ReadonlyUniqueSet_constructor([], comparer),
+    });
+
+    /**
+     * Immutable key-value tuple yielded by {@link Dictionary} and {@link ReadonlyDictionary} iterations.
+     */
+    export type KeyValuePair<TKey = unknown, TValue = unknown> = readonly [key: TKey, value: TValue];
+
+    function KeyValuePair_is<TKey, TValue>(origin: unknown): origin is KeyValuePair<TKey, TValue> {
+        return Array.isArray(origin) && origin.length === 2;
+    }
+
+    type KeyValuePairNamespace = {
+        is: typeof KeyValuePair_is,
+    }
+
+    export const KeyValuePair: KeyValuePairNamespace = {
+        is: KeyValuePair_is,
+    };
+
+    export type DictionaryEntry<TKey = unknown, TValue = unknown> = { key: TKey, value: TValue; };
+
+    /**
+     * Native JS `Map`-backed implementation of {@link Dictionary} with O(1) SameValueZero key lookups.
+     */
+    export type NativeDictionary<TKey = unknown, TValue = unknown> =
+        DictionaryBase<TKey, TValue, NativeDictionary<TKey, TValue>>;
+
+    function NativeDictionary_constructor<TKey = unknown, TValue = unknown>(
+        initialEntries?: SequenceIterable<KeyValuePair<TKey, TValue>>
+    ): NativeDictionary<TKey, TValue>
+    {
+        const _map = initialEntries !== undefined
+            ? new Map<TKey, TValue>(SequenceIterable.values(initialEntries))
+            : new Map<TKey, TValue>();
+        const _defaultValueComparer = EqualityComparer.default<TValue>();
+
+        function get(key: TKey): Maybe<TValue>
+        {
+            return _map.has(key) ? Maybe.Some(_map.get(key)!) : Maybe.None<TValue>();
+        }
+
+        function containsKey(key: TKey): boolean
+        {
+            return _map.has(key);
+        }
+
+        function containsValue(value: TValue, valueComparer: EqualityComparer<TValue> = _defaultValueComparer): boolean
+        {
+            for (const existing of _map.values())
+            {
+                if (valueComparer(existing, value))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function add(item: KeyValuePair<TKey, TValue>): boolean;
+        function add(key: TKey, value: TValue): boolean;
+        function add(keyOrPair: TKey | KeyValuePair<TKey, TValue>, maybeValue?: TValue): boolean
+        {
+            let key: TKey;
+            let value: TValue;
+            if (arguments.length === 1 && KeyValuePair.is<TKey, TValue>(keyOrPair))
+            {
+                key = keyOrPair[0];
+                value = keyOrPair[1];
             }
             else
             {
-                for (let i = 0; i < count; i++)
-                {
-                    yield value;
-                }
+                key = keyOrPair as TKey;
+                value = maybeValue as TValue;
             }
-        });
+            if (_map.has(key))
+            {
+                return false;
+            }
+            _map.set(key, value);
+            return true;
+        }
+
+        function remove(item: KeyValuePair<TKey, TValue>): boolean;
+        function remove(key: TKey): boolean;
+        function remove(keyOrPair: TKey | KeyValuePair<TKey, TValue>): boolean
+        {
+            if (KeyValuePair.is<TKey, TValue>(keyOrPair))
+            {
+                const [key, value] = keyOrPair;
+                if (_map.has(key) && _defaultValueComparer(_map.get(key)!, value))
+                {
+                    return _map.delete(key);
+                }
+                return false;
+            }
+            return _map.delete(keyOrPair);
+        }
+
+        const _keys = ReadonlyCollection.asView(
+            () => _map.keys(),
+            () => _map.size,
+            containsKey
+        );
+
+        const _values = ReadonlyCollection.asView(
+            () => _map.values(),
+            () => _map.size,
+            (value) => containsValue(value)
+        );
+
+        const instance: NativeDictionary<TKey, TValue> = {
+            get count(): number { return _map.size; },
+            get keys(): ReadonlyCollection<TKey> { return _keys; },
+            get values(): ReadonlyCollection<TValue> { return _values; },
+            get,
+            set(key: TKey, value: TValue): void { _map.set(key, value); },
+            add,
+            remove,
+            clear(): void { _map.clear(); },
+            contains(item: KeyValuePair<TKey, TValue>): boolean
+            {
+                return _map.has(item[0]) && _defaultValueComparer(_map.get(item[0])!, item[1]);
+            },
+            containsKey,
+            containsValue,
+            [Symbol.iterator](): globalThis.Iterator<KeyValuePair<TKey, TValue>> { return _map.entries(); },
+            apply: <TResult>(extension: Extension<NativeDictionary<TKey, TValue>, TResult>): TResult => extension(instance),
+        };
+
+        return instance;
     }
 
-    const SEQUENCE_GENERATOR_END = Symbol("Sequence.EndGenerator");
-    type GeneratorEnd = typeof SEQUENCE_GENERATOR_END;
+    type NativeDictionaryNamespace = {
+        /** Creates a {@link NativeDictionary} optionally seeded from `entries`. */
+        <TKey = unknown, TValue = unknown>(entries?: SequenceIterable<KeyValuePair<TKey, TValue>>): NativeDictionary<TKey, TValue>;
+        /** Creates a {@link NativeDictionary} containing the provided key-value pairs. */
+        of<TKey, TValue>(...entries: KeyValuePair<TKey, TValue>[]): NativeDictionary<TKey, TValue>;
+        /** Creates a string-keyed {@link NativeDictionary} from a plain object record. */
+        fromRecord<TValue>(record: Record<string, TValue>): NativeDictionary<string, TValue>;
+        /** Creates an empty {@link NativeDictionary}. */
+        empty<TKey, TValue>(): NativeDictionary<TKey, TValue>;
+    };
 
-    type SequenceGenerator<T> = (current: T) => T | GeneratorEnd;
+    export const NativeDictionary: NativeDictionaryNamespace = Object.assign(NativeDictionary_constructor, {
+        of: <TKey, TValue>(...entries: KeyValuePair<TKey, TValue>[]): NativeDictionary<TKey, TValue> =>
+            NativeDictionary_constructor(entries),
+        fromRecord: <TValue>(record: Record<string, TValue>): NativeDictionary<string, TValue> =>
+            NativeDictionary_constructor(Object.entries(record)),
+        empty: <TKey, TValue>(): NativeDictionary<TKey, TValue> => NativeDictionary_constructor<TKey, TValue>(),
+    });
 
     /**
-     * Generates a lazy {@link Sequence} starting from `seed` and advancing via `next`.
-     * Return {@link Sequence.EndGenerator} from `next` to terminate generation.
+     * Hash-bucketed implementation of {@link Dictionary} powered by a numeric {@link HashComparer}.
      */
-    function generate<T>(seed: T, next: SequenceGenerator<T>): Sequence<T>
+    export type HashDictionary<TKey = unknown, TValue = unknown> =
+        DictionaryBase<TKey, TValue, HashDictionary<TKey, TValue>>;
+
+    function HashDictionary_constructor<TKey = unknown, TValue = unknown>(
+        comparer: HashComparer<TKey>,
+        initialEntries?: SequenceIterable<KeyValuePair<TKey, TValue>>
+    ): HashDictionary<TKey, TValue>
     {
-        return create(function* ()
+        const _buckets = new Map<number, DictionaryEntry<TKey, TValue>[]>();
+        const _valueComparer = EqualityComparer.default<TValue>();
+        let _size = 0;
+
+        function get(key: TKey): Maybe<TValue>
         {
-            let current: T | GeneratorEnd = seed;
-            while (current !== SEQUENCE_GENERATOR_END)
+            const bucket = _buckets.get(comparer.hash(key));
+            if (!bucket)
             {
-                yield current;
-                current = next(current);
+                return Maybe.None<TValue>();
             }
+            for (let i = 0; i < bucket.length; i++)
+            {
+                const entry = bucket[i]!;
+                if (comparer.equals(entry.key, key))
+                {
+                    return Maybe.Some(entry.value);
+                }
+            }
+            return Maybe.None<TValue>();
+        }
+
+        function set(key: TKey, value: TValue): void
+        {
+            const hash = comparer.hash(key);
+            const bucket = _buckets.get(hash);
+            if (!bucket)
+            {
+                _buckets.set(hash, [{ key, value }]);
+                _size++;
+                return;
+            }
+            for (let i = 0; i < bucket.length; i++)
+            {
+                const entry = bucket[i]!;
+                if (comparer.equals(entry.key, key))
+                {
+                    entry.value = value;
+                    return;
+                }
+            }
+            bucket.push({ key, value });
+            _size++;
+        }
+
+        if (initialEntries !== undefined)
+        {
+            for (const [key, value] of SequenceIterable.values(initialEntries))
+            {
+                set(key, value);
+            }
+        }
+
+        function containsKey(key: TKey): boolean
+        {
+            const bucket = _buckets.get(comparer.hash(key));
+            if (!bucket)
+            {
+                return false;
+            }
+            for (let i = 0; i < bucket.length; i++)
+            {
+                if (comparer.equals(bucket[i]!.key, key))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function containsValue(value: TValue, valueComparer: EqualityComparer<TValue> = _valueComparer): boolean
+        {
+            for (const bucket of _buckets.values())
+            {
+                for (let i = 0; i < bucket.length; i++)
+                {
+                    if (valueComparer(bucket[i]!.value, value))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function add(item: KeyValuePair<TKey, TValue>): boolean;
+        function add(key: TKey, value: TValue): boolean;
+        function add(keyOrPair: TKey | KeyValuePair<TKey, TValue>, maybeValue?: TValue): boolean
+        {
+            let key: TKey;
+            let value: TValue;
+            if (arguments.length === 1 && KeyValuePair.is<TKey, TValue>(keyOrPair))
+            {
+                key = keyOrPair[0];
+                value = keyOrPair[1];
+            }
+            else
+            {
+                key = keyOrPair as TKey;
+                value = maybeValue as TValue;
+            }
+            const hash = comparer.hash(key);
+            const bucket = _buckets.get(hash);
+            if (!bucket)
+            {
+                _buckets.set(hash, [{ key, value }]);
+                _size++;
+                return true;
+            }
+            for (let i = 0; i < bucket.length; i++)
+            {
+                if (comparer.equals(bucket[i]!.key, key))
+                {
+                    return false;
+                }
+            }
+            bucket.push({ key, value });
+            _size++;
+            return true;
+        }
+
+        function remove(item: KeyValuePair<TKey, TValue>): boolean;
+        function remove(key: TKey): boolean;
+        function remove(keyOrPair: TKey | KeyValuePair<TKey, TValue>): boolean
+        {
+            const isPair = KeyValuePair.is<TKey, TValue>(keyOrPair);
+            const key = isPair ? keyOrPair[0] : keyOrPair;
+            const hash = comparer.hash(key);
+            const bucket = _buckets.get(hash);
+            if (!bucket)
+            {
+                return false;
+            }
+            for (let i = 0; i < bucket.length; i++)
+            {
+                const entry = bucket[i]!;
+                if (comparer.equals(entry.key, key))
+                {
+                    if (isPair && !_valueComparer(entry.value, keyOrPair[1]))
+                    {
+                        return false;
+                    }
+                    bucket.splice(i, 1);
+                    _size--;
+                    if (bucket.length === 0)
+                    {
+                        _buckets.delete(hash);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        const _keys = ReadonlyCollection.asView<TKey>(
+            function* ()
+            {
+                for (const bucket of _buckets.values())
+                {
+                    for (let i = 0; i < bucket.length; i++)
+                    {
+                        yield bucket[i]!.key;
+                    }
+                }
+            },
+            () => _size,
+            containsKey,
+            comparer
+        );
+
+        const _values = ReadonlyCollection.asView<TValue>(
+            function* ()
+            {
+                for (const bucket of _buckets.values())
+                {
+                    for (let i = 0; i < bucket.length; i++)
+                    {
+                        yield bucket[i]!.value;
+                    }
+                }
+            },
+            () => _size,
+            (value) => containsValue(value)
+        );
+
+        const instance: HashDictionary<TKey, TValue> = {
+            get count(): number { return _size; },
+            get keys(): ReadonlyCollection<TKey> { return _keys; },
+            get values(): ReadonlyCollection<TValue> { return _values; },
+            get,
+            set,
+            add,
+            remove,
+            clear(): void
+            {
+                _buckets.clear();
+                _size = 0;
+            },
+            contains(item: KeyValuePair<TKey, TValue>): boolean
+            {
+                const found = get(item[0]);
+                return found.isPresent && _valueComparer(found.value, item[1]);
+            },
+            containsKey,
+            containsValue,
+            [Symbol.iterator](): globalThis.Iterator<KeyValuePair<TKey, TValue>>
+            {
+                return (function* ()
+                {
+                    for (const bucket of _buckets.values())
+                    {
+                        for (let i = 0; i < bucket.length; i++)
+                        {
+                            const entry = bucket[i]!;
+                            yield [entry.key, entry.value] as KeyValuePair<TKey, TValue>;
+                        }
+                    }
+                })();
+            },
+            apply: <TResult>(extension: Extension<HashDictionary<TKey, TValue>, TResult>): TResult => extension(instance),
+        };
+
+        Object.defineProperty(instance, Collection.comparer, {
+            value: comparer,
+            enumerable: false,
         });
+
+        return instance;
     }
 
-    type SequenceNamespace = {
-        readonly Empty: typeof EMPTY,
-        readonly EndGenerator: typeof SEQUENCE_GENERATOR_END,
-        create: typeof create,
-        empty: typeof empty,
-        of: typeof of,
-        range: typeof range,
-        repeat: typeof repeat,
-        generate: typeof generate,
+    type HashDictionaryNamespace = {
+        /** Creates a {@link HashDictionary} configured with `comparer` and optionally seeded from `entries`. */
+        <TKey = unknown, TValue = unknown>(
+            comparer: HashComparer<TKey>,
+            entries?: SequenceIterable<KeyValuePair<TKey, TValue>>
+        ): HashDictionary<TKey, TValue>;
+        /** Creates a {@link HashDictionary} configured with `comparer` containing the provided key-value pairs. */
+        of<TKey, TValue>(
+            comparer: HashComparer<TKey>,
+            ...entries: KeyValuePair<TKey, TValue>[]
+        ): HashDictionary<TKey, TValue>;
+        /** Creates a string-keyed {@link HashDictionary} from a plain object record using `comparer`. */
+        fromRecord<TValue>(
+            comparer: HashComparer<string>,
+            record: Record<string, TValue>
+        ): HashDictionary<string, TValue>;
+        /** Creates an empty {@link HashDictionary} configured with `comparer`. */
+        empty<TKey, TValue>(comparer: HashComparer<TKey>): HashDictionary<TKey, TValue>;
     };
 
-    export const Sequence: SequenceNamespace = {
-        Empty: EMPTY,
-        EndGenerator: SEQUENCE_GENERATOR_END,
-        create,
-        empty,
-        of,
-        range,
-        repeat,
-        generate,
+    export const HashDictionary: HashDictionaryNamespace = Object.assign(HashDictionary_constructor, {
+        of: <TKey, TValue>(
+            comparer: HashComparer<TKey>,
+            ...entries: KeyValuePair<TKey, TValue>[]
+        ): HashDictionary<TKey, TValue> => HashDictionary_constructor(comparer, entries),
+        fromRecord: <TValue>(comparer: HashComparer<string>, record: Record<string, TValue>): HashDictionary<string, TValue> =>
+            HashDictionary_constructor(comparer, Object.entries(record)),
+        empty: <TKey, TValue>(comparer: HashComparer<TKey>): HashDictionary<TKey, TValue> =>
+            HashDictionary_constructor<TKey, TValue>(comparer),
+    });
+
+    /**
+     * Array-backed implementation of {@link Dictionary} performing linear key comparisons
+     * using an optional {@link EqualityComparer}.
+     */
+    export type ArrayDictionary<TKey = unknown, TValue = unknown> =
+        DictionaryBase<TKey, TValue, ArrayDictionary<TKey, TValue>>;
+
+    function ArrayDictionary_constructor<TKey = unknown, TValue = unknown>(
+        entries?: SequenceIterable<KeyValuePair<TKey, TValue>>,
+        comparer?: EqualityComparer<TKey>
+    ): ArrayDictionary<TKey, TValue>;
+    function ArrayDictionary_constructor<TKey = unknown, TValue = unknown>(
+        comparer: EqualityComparer<TKey>
+    ): ArrayDictionary<TKey, TValue>;
+    function ArrayDictionary_constructor<TKey = unknown, TValue = unknown>(
+        entriesOrComparer?: SequenceIterable<KeyValuePair<TKey, TValue>> | EqualityComparer<TKey>,
+        maybeComparer?: EqualityComparer<TKey>
+    ): ArrayDictionary<TKey, TValue>
+    {
+        let initialEntries: SequenceIterable<KeyValuePair<TKey, TValue>> | undefined;
+        let customComparer: EqualityComparer<TKey> | undefined;
+
+        if (typeof entriesOrComparer === "function" && maybeComparer === undefined && entriesOrComparer.length > 0)
+        {
+            customComparer = entriesOrComparer as EqualityComparer<TKey>;
+        }
+        else
+        {
+            initialEntries = entriesOrComparer as SequenceIterable<KeyValuePair<TKey, TValue>> | undefined;
+            customComparer = maybeComparer;
+        }
+
+        const _comparer = customComparer ?? EqualityComparer.default<TKey>();
+        const _entries: DictionaryEntry<TKey, TValue>[] = [];
+        const _defaultValueComparer = EqualityComparer.default<TValue>();
+
+        function get(key: TKey): Maybe<TValue>
+        {
+            for (let i = 0; i < _entries.length; i++)
+            {
+                const entry = _entries[i]!;
+                if (_comparer(entry.key, key))
+                {
+                    return Maybe.Some(entry.value);
+                }
+            }
+            return Maybe.None<TValue>();
+        }
+
+        function set(key: TKey, value: TValue): void
+        {
+            for (let i = 0; i < _entries.length; i++)
+            {
+                const entry = _entries[i]!;
+                if (_comparer(entry.key, key))
+                {
+                    entry.value = value;
+                    return;
+                }
+            }
+            _entries.push({ key, value });
+        }
+
+        if (initialEntries !== undefined)
+        {
+            for (const [key, value] of SequenceIterable.values(initialEntries))
+            {
+                set(key, value);
+            }
+        }
+
+        function containsKey(key: TKey): boolean
+        {
+            for (let i = 0; i < _entries.length; i++)
+            {
+                if (_comparer(_entries[i]!.key, key))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function containsValue(value: TValue, valueComparer: EqualityComparer<TValue> = _defaultValueComparer): boolean
+        {
+            for (let i = 0; i < _entries.length; i++)
+            {
+                if (valueComparer(_entries[i]!.value, value))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function add(item: KeyValuePair<TKey, TValue>): boolean;
+        function add(key: TKey, value: TValue): boolean;
+        function add(keyOrPair: TKey | KeyValuePair<TKey, TValue>, maybeValue?: TValue): boolean
+        {
+            let key: TKey;
+            let value: TValue;
+            if (arguments.length === 1 && KeyValuePair.is<TKey, TValue>(keyOrPair))
+            {
+                key = keyOrPair[0];
+                value = keyOrPair[1];
+            }
+            else
+            {
+                key = keyOrPair as TKey;
+                value = maybeValue as TValue;
+            }
+            for (let i = 0; i < _entries.length; i++)
+            {
+                if (_comparer(_entries[i]!.key, key))
+                {
+                    return false;
+                }
+            }
+            _entries.push({ key, value });
+            return true;
+        }
+
+        function remove(item: KeyValuePair<TKey, TValue>): boolean;
+        function remove(key: TKey): boolean;
+        function remove(keyOrPair: TKey | KeyValuePair<TKey, TValue>): boolean
+        {
+            const isPair = KeyValuePair.is<TKey, TValue>(keyOrPair);
+            const key = isPair ? keyOrPair[0] : keyOrPair;
+            for (let i = 0; i < _entries.length; i++)
+            {
+                const entry = _entries[i]!;
+                if (_comparer(entry.key, key))
+                {
+                    if (isPair && !_defaultValueComparer(entry.value, keyOrPair[1]))
+                    {
+                        return false;
+                    }
+                    _entries.splice(i, 1);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        const _keys = ReadonlyCollection.asView<TKey>(
+            function* ()
+            {
+                for (let i = 0; i < _entries.length; i++)
+                {
+                    yield _entries[i]!.key;
+                }
+            },
+            () => _entries.length,
+            containsKey,
+            customComparer
+        );
+
+        const _values = ReadonlyCollection.asView<TValue>(
+            function* ()
+            {
+                for (let i = 0; i < _entries.length; i++)
+                {
+                    yield _entries[i]!.value;
+                }
+            },
+            () => _entries.length,
+            (value) => containsValue(value)
+        );
+
+        const instance: ArrayDictionary<TKey, TValue> = {
+            get count(): number { return _entries.length; },
+            get keys(): ReadonlyCollection<TKey> { return _keys; },
+            get values(): ReadonlyCollection<TValue> { return _values; },
+            get,
+            set,
+            add,
+            remove,
+            clear(): void { _entries.length = 0; },
+            contains(item: KeyValuePair<TKey, TValue>): boolean
+            {
+                const found = get(item[0]);
+                return found.isPresent && _defaultValueComparer(found.value, item[1]);
+            },
+            containsKey,
+            containsValue,
+            [Symbol.iterator](): globalThis.Iterator<KeyValuePair<TKey, TValue>>
+            {
+                return (function* ()
+                {
+                    for (let i = 0; i < _entries.length; i++)
+                    {
+                        const entry = _entries[i]!;
+                        yield [entry.key, entry.value] as KeyValuePair<TKey, TValue>;
+                    }
+                })();
+            },
+            apply: <TResult>(extension: Extension<ArrayDictionary<TKey, TValue>, TResult>): TResult => extension(instance),
+        };
+
+        if (customComparer !== undefined)
+        {
+            Object.defineProperty(instance, Collection.comparer, {
+                value: customComparer,
+                enumerable: false,
+            });
+        }
+
+        return instance;
+    }
+
+    type ArrayDictionaryNamespace = {
+        /** Creates an {@link ArrayDictionary} optionally seeded from `entries` and using an optional key equality `comparer`. */
+        <TKey = unknown, TValue = unknown>(
+            entries?: SequenceIterable<KeyValuePair<TKey, TValue>>,
+            comparer?: EqualityComparer<TKey>
+        ): ArrayDictionary<TKey, TValue>;
+        /** Creates an empty {@link ArrayDictionary} configured with key `comparer`. */
+        <TKey = unknown, TValue = unknown>(comparer: EqualityComparer<TKey>): ArrayDictionary<TKey, TValue>;
+        /** Creates an {@link ArrayDictionary} containing the provided key-value pairs. */
+        of<TKey, TValue>(...entries: KeyValuePair<TKey, TValue>[]): ArrayDictionary<TKey, TValue>;
+        /** Creates a string-keyed {@link ArrayDictionary} from a plain object record. */
+        fromRecord<TValue>(
+            record: Record<string, TValue>,
+            comparer?: EqualityComparer<string>
+        ): ArrayDictionary<string, TValue>;
+        /** Creates an empty {@link ArrayDictionary}, optionally configured with key `comparer`. */
+        empty<TKey, TValue>(comparer?: EqualityComparer<TKey>): ArrayDictionary<TKey, TValue>;
     };
+
+    export const ArrayDictionary: ArrayDictionaryNamespace = Object.assign(ArrayDictionary_constructor, {
+        of: <TKey, TValue>(...entries: KeyValuePair<TKey, TValue>[]): ArrayDictionary<TKey, TValue> =>
+            ArrayDictionary_constructor(entries),
+        fromRecord: <TValue>(
+            record: Record<string, TValue>,
+            comparer?: EqualityComparer<string>
+        ): ArrayDictionary<string, TValue> => ArrayDictionary_constructor(Object.entries(record), comparer),
+        empty: <TKey, TValue>(comparer?: EqualityComparer<TKey>): ArrayDictionary<TKey, TValue> =>
+            comparer ? ArrayDictionary_constructor<TKey, TValue>(comparer) : ArrayDictionary_constructor<TKey, TValue>(),
+    });
+
+    /**
+     * Extensible base contract for mutable key-value maps.
+     */
+    export interface DictionaryBase<TKey, TValue, TSelf extends Dictionary<TKey, TValue>>
+        extends CollectionBase<KeyValuePair<TKey, TValue>, TSelf>
+    {
+        /** Live read-only collection view over all keys in the dictionary. */
+        readonly keys: ReadonlyCollection<TKey>;
+        /** Live read-only collection view over all values in the dictionary. */
+        readonly values: ReadonlyCollection<TValue>;
+        /** Looks up the value associated with `key`, wrapped in {@link Maybe}. */
+        get(key: TKey): Maybe<TValue>;
+        /** Determines whether the dictionary contains an entry for `key`. */
+        containsKey(key: TKey): boolean;
+        /** Determines whether the dictionary contains an entry whose value equals `value`. */
+        containsValue(value: TValue, valueComparer?: EqualityComparer<TValue>): boolean;
+        /** Inserts or replaces the value associated with `key`. */
+        set(key: TKey, value: TValue): void;
+        /** Inserts `(key, value)` only if `key` is not already present, returning `true` when inserted. */
+        add(item: KeyValuePair<TKey, TValue>): boolean;
+        /** Inserts `(key, value)` only if `key` is not already present, returning `true` when inserted. */
+        add(key: TKey, value: TValue): boolean;
+        /** Removes the entry matching both `key` and `value` in `item`, returning `true` if removed. */
+        remove(item: KeyValuePair<TKey, TValue>): boolean;
+        /** Removes the entry for `key`, returning `true` if found and removed. */
+        remove(key: TKey): boolean;
+    }
+
+    /**
+     * A mutable key-value map extending {@link Collection} and {@link Sequence}.
+     * Inspired by .NET's `Dictionary<TKey, TValue>` with `Maybe`-first lookups.
+     */
+    export type Dictionary<TKey = unknown, TValue = unknown> = DictionaryBase<TKey, TValue, Dictionary<TKey, TValue>>;
+
+    function Dictionary_constructor<TKey = unknown, TValue = unknown>(
+        entries?: SequenceIterable<KeyValuePair<TKey, TValue>>,
+        comparer?: EqualityComparer<TKey> | HashComparer<TKey>
+    ): Dictionary<TKey, TValue>;
+    function Dictionary_constructor<TKey = unknown, TValue = unknown>(
+        comparer: EqualityComparer<TKey> | HashComparer<TKey>
+    ): Dictionary<TKey, TValue>;
+    function Dictionary_constructor<TKey = unknown, TValue = unknown>(
+        entriesOrComparer?: SequenceIterable<KeyValuePair<TKey, TValue>> | EqualityComparer<TKey> | HashComparer<TKey>,
+        maybeComparer?: EqualityComparer<TKey> | HashComparer<TKey>
+    ): Dictionary<TKey, TValue>
+    {
+        let initialEntries: SequenceIterable<KeyValuePair<TKey, TValue>> | undefined;
+        let comparer: EqualityComparer<TKey> | HashComparer<TKey> | undefined;
+
+        const isComparerFirst =
+            HashComparer.isHashComparer<TKey>(entriesOrComparer) ||
+            (typeof entriesOrComparer === "function" && maybeComparer === undefined && entriesOrComparer.length > 0);
+
+        if (isComparerFirst)
+        {
+            comparer = entriesOrComparer as EqualityComparer<TKey> | HashComparer<TKey>;
+        }
+        else
+        {
+            initialEntries = entriesOrComparer as SequenceIterable<KeyValuePair<TKey, TValue>> | undefined;
+            comparer = maybeComparer;
+        }
+
+        if (!comparer)
+        {
+            return NativeDictionary(initialEntries);
+        }
+        if (HashComparer.isHashComparer<TKey>(comparer))
+        {
+            return HashDictionary(comparer, initialEntries);
+        }
+        return ArrayDictionary(initialEntries, comparer);
+    }
+
+    type DictionaryNamespace = {
+        /** Creates a {@link Dictionary} (dispatching to `NativeDictionary`, `HashDictionary`, or `ArrayDictionary`), optionally seeded from `entries` and using an optional key comparer. */
+        <TKey = unknown, TValue = unknown>(
+            entries?: SequenceIterable<KeyValuePair<TKey, TValue>>,
+            comparer?: EqualityComparer<TKey> | HashComparer<TKey>
+        ): Dictionary<TKey, TValue>;
+        /** Creates an empty {@link Dictionary} configured with key `comparer`. */
+        <TKey = unknown, TValue = unknown>(
+            comparer: EqualityComparer<TKey> | HashComparer<TKey>
+        ): Dictionary<TKey, TValue>;
+        /** Creates a {@link Dictionary} containing the provided key-value pairs. */
+        of<TKey, TValue>(...entries: KeyValuePair<TKey, TValue>[]): Dictionary<TKey, TValue>;
+        /** Creates a string-keyed {@link Dictionary} from a plain object record. */
+        fromRecord<TValue>(
+            record: Record<string, TValue>,
+            comparer?: EqualityComparer<string> | HashComparer<string>
+        ): Dictionary<string, TValue>;
+        /** Creates an empty {@link Dictionary}, optionally configured with key `comparer`. */
+        empty<TKey, TValue>(
+            comparer?: EqualityComparer<TKey> | HashComparer<TKey>
+        ): Dictionary<TKey, TValue>;
+    };
+
+    export const Dictionary: DictionaryNamespace = Object.assign(Dictionary_constructor, {
+        of: <TKey, TValue>(...entries: KeyValuePair<TKey, TValue>[]): Dictionary<TKey, TValue> =>
+            Dictionary_constructor(entries),
+        fromRecord: <TValue>(
+            record: Record<string, TValue>,
+            comparer?: EqualityComparer<string> | HashComparer<string>
+        ): Dictionary<string, TValue> => Dictionary_constructor(Object.entries(record), comparer),
+        empty: <TKey, TValue>(
+            comparer?: EqualityComparer<TKey> | HashComparer<TKey>
+        ): Dictionary<TKey, TValue> =>
+            comparer ? Dictionary_constructor<TKey, TValue>(comparer) : Dictionary_constructor<TKey, TValue>(),
+    });
+
+    /**
+     * Extensible base contract for read-only key-value maps.
+     */
+    export interface ReadonlyDictionaryBase<TKey, TValue, TSelf extends ReadonlyDictionary<TKey, TValue>>
+        extends ReadonlyCollectionBase<KeyValuePair<TKey, TValue>, TSelf>
+    {
+        /** Live read-only collection view over all keys in the dictionary. */
+        readonly keys: ReadonlyCollection<TKey>;
+        /** Live read-only collection view over all values in the dictionary. */
+        readonly values: ReadonlyCollection<TValue>;
+        /** Looks up the value associated with `key`, wrapped in {@link Maybe}. */
+        get(key: TKey): Maybe<TValue>;
+        /** Determines whether the dictionary contains an entry for `key`. */
+        containsKey(key: TKey): boolean;
+        /** Determines whether the dictionary contains an entry whose value equals `value`. */
+        containsValue(value: TValue, valueComparer?: EqualityComparer<TValue>): boolean;
+    }
+
+    /**
+     * A read-only key-value map extending {@link ReadonlyCollection} and {@link Sequence} over {@link KeyValuePair} entries.
+     * Inspired by .NET's `IReadOnlyDictionary<TKey, TValue>`.
+     */
+    export type ReadonlyDictionary<TKey = unknown, TValue = unknown> =
+        ReadonlyDictionaryBase<TKey, TValue, ReadonlyDictionary<TKey, TValue>>;
+
+    /**
+     * Creates an isolated {@link ReadonlyDictionary} snapshot copied from `entries`.
+     * Automatically preserves a custom key comparer attached to `entries` via {@link Collection.comparer}
+     * unless explicitly overridden by `comparer`.
+     */
+    function ReadonlyDictionary_constructor<TKey, TValue>(
+        entries: SequenceIterable<KeyValuePair<TKey, TValue>>,
+        comparer?: EqualityComparer<TKey> | HashComparer<TKey>
+    ): ReadonlyDictionary<TKey, TValue>
+    {
+        const _resolvedComparer = comparer ?? Collection.getComparer<TKey>(entries);
+        const _snapshot = Dictionary<TKey, TValue>(entries, _resolvedComparer);
+        const _instance: ReadonlyDictionary<TKey, TValue> = {
+            get count(): number
+            {
+                return _snapshot.count;
+            },
+            get keys(): ReadonlyCollection<TKey>
+            {
+                return _snapshot.keys;
+            },
+            get values(): ReadonlyCollection<TValue>
+            {
+                return _snapshot.values;
+            },
+            get(key: TKey): Maybe<TValue>
+            {
+                return _snapshot.get(key);
+            },
+            contains(item: KeyValuePair<TKey, TValue>): boolean
+            {
+                return _snapshot.contains(item);
+            },
+            containsKey(key: TKey): boolean
+            {
+                return _snapshot.containsKey(key);
+            },
+            containsValue(value: TValue, valueComparer?: EqualityComparer<TValue>): boolean
+            {
+                return _snapshot.containsValue(value, valueComparer);
+            },
+            [Symbol.iterator](): globalThis.Iterator<KeyValuePair<TKey, TValue>>
+            {
+                return _snapshot[Symbol.iterator]();
+            },
+            apply: <TResult>(extension: Extension<ReadonlyDictionary<TKey, TValue>, TResult>): TResult => extension(_instance),
+        };
+        if (_resolvedComparer !== undefined)
+        {
+            Object.defineProperty(_instance, Collection.comparer, {
+                value: _resolvedComparer,
+                enumerable: false,
+            });
+        }
+        return _instance;
+    }
+
+    /**
+     * Creates a live read-only view over an existing dictionary without copying entries
+     * or exposing mutating methods.
+     */
+    function ReadonlyDictionary_asView<TKey, TValue>(
+        source: ReadonlyDictionary<TKey, TValue>
+    ): ReadonlyDictionary<TKey, TValue>
+    {
+        const inheritedComparer = Collection.getComparer<TKey>(source);
+        const _view: ReadonlyDictionary<TKey, TValue> = {
+            get count(): number
+            {
+                return source.count;
+            },
+            get keys(): ReadonlyCollection<TKey>
+            {
+                return source.keys;
+            },
+            get values(): ReadonlyCollection<TValue>
+            {
+                return source.values;
+            },
+            get(key: TKey): Maybe<TValue>
+            {
+                return source.get(key);
+            },
+            contains(item: KeyValuePair<TKey, TValue>): boolean
+            {
+                return source.contains(item);
+            },
+            containsKey(key: TKey): boolean
+            {
+                return source.containsKey(key);
+            },
+            containsValue(value: TValue, valueComparer?: EqualityComparer<TValue>): boolean
+            {
+                return source.containsValue(value, valueComparer);
+            },
+            [Symbol.iterator](): globalThis.Iterator<KeyValuePair<TKey, TValue>>
+            {
+                return source[Symbol.iterator]();
+            },
+            apply: <TResult>(extension: Extension<ReadonlyDictionary<TKey, TValue>, TResult>): TResult => extension(_view),
+        };
+        if (inheritedComparer !== undefined)
+        {
+            Object.defineProperty(_view, Collection.comparer, {
+                value: inheritedComparer,
+                enumerable: false,
+            });
+        }
+        return _view;
+    }
+
+    type ReadonlyDictionaryNamespace = {
+        /** Creates an isolated {@link ReadonlyDictionary} snapshot copied from `entries`. */
+        <TKey, TValue>(
+            entries: SequenceIterable<KeyValuePair<TKey, TValue>>,
+            comparer?: EqualityComparer<TKey> | HashComparer<TKey>
+        ): ReadonlyDictionary<TKey, TValue>;
+        /** Creates a live read-only view over an existing dictionary. */
+        asView: typeof ReadonlyDictionary_asView;
+        /** Creates a {@link ReadonlyDictionary} snapshot containing the provided key-value pairs. */
+        of<TKey, TValue>(...entries: KeyValuePair<TKey, TValue>[]): ReadonlyDictionary<TKey, TValue>;
+        /** Creates a string-keyed {@link ReadonlyDictionary} snapshot from a plain object record. */
+        fromRecord<TValue>(
+            record: Record<string, TValue>,
+            comparer?: EqualityComparer<string> | HashComparer<string>
+        ): ReadonlyDictionary<string, TValue>;
+        /** Creates an empty {@link ReadonlyDictionary}, optionally configured with key `comparer`. */
+        empty<TKey, TValue>(
+            comparer?: EqualityComparer<TKey> | HashComparer<TKey>
+        ): ReadonlyDictionary<TKey, TValue>;
+    };
+
+    export const ReadonlyDictionary: ReadonlyDictionaryNamespace = Object.assign(ReadonlyDictionary_constructor, {
+        asView: ReadonlyDictionary_asView,
+        of: <TKey, TValue>(...entries: KeyValuePair<TKey, TValue>[]): ReadonlyDictionary<TKey, TValue> =>
+            ReadonlyDictionary_constructor(entries),
+        fromRecord: <TValue>(
+            record: Record<string, TValue>,
+            comparer?: EqualityComparer<string> | HashComparer<string>
+        ): ReadonlyDictionary<string, TValue> => ReadonlyDictionary_constructor(Object.entries(record), comparer),
+        empty: <TKey, TValue>(
+            comparer?: EqualityComparer<TKey> | HashComparer<TKey>
+        ): ReadonlyDictionary<TKey, TValue> => ReadonlyDictionary_constructor([], comparer),
+    });
 
     /**
      * Aggregated namespace of all {@link Sequence} composition, deferred, and terminal extensions.
@@ -5651,6 +8067,7 @@ export namespace Stb {
         distinct: sequence_distinct,
         filter: sequence_filter,
         flatMap: sequence_flatMap,
+        flatten: sequence_flatten,
         map: sequence_map,
         orderBy: sequence_orderBy,
         peek: sequence_peek,
@@ -5677,11 +8094,113 @@ export namespace Stb {
         sequenceEqual: sequence_sequenceEqual,
         single: sequence_single,
         toArray: sequence_toArray,
+        toArrayDictionary: sequence_toArrayDictionary,
+        toArrayList: sequence_toArrayList,
+        toArraySet: sequence_toArraySet,
+        toDictionary: sequence_toDictionary,
+        toHashDictionary: sequence_toHashDictionary,
+        toHashSet: sequence_toHashSet,
+        toList: sequence_toList,
         toMap: sequence_toMap,
+        toNativeDictionary: sequence_toNativeDictionary,
+        toNativeSet: sequence_toNativeSet,
         toSet: sequence_toSet,
-    }
+        toUniqueSet: sequence_toUniqueSet,
+    };
 
     export type SequenceExtensions = typeof SequenceExtensions;
+
+    /**
+     * Converts a collection into a {@link ReadonlyCollection}.
+     * By default (`view = false`), returns an isolated snapshot copy preserving any inherited comparer
+     * (unless overridden by `comparer`). When `view = true`, returns a live read-only view.
+     */
+    function collection_asReadonly<T>(
+        view: boolean = false,
+        comparer?: EqualityComparer<T>
+    ): FluentExtension<ReadonlyCollection<T>, ReadonlyCollection<T>>
+    {
+        return (collection) => view ? ReadonlyCollection.asView(collection) : ReadonlyCollection(collection, comparer);
+    }
+
+    /**
+     * Aggregated namespace of {@link Collection} / {@link ReadonlyCollection} extensions.
+     */
+    export const CollectionExtensions =
+    {
+        asReadonly: collection_asReadonly,
+    };
+
+    export type CollectionExtensions = typeof CollectionExtensions;
+
+    /**
+     * Converts a list into a Proxy-protected {@link ReadonlyList}.
+     * By default (`view = false`), returns an isolated snapshot copy preserving any inherited comparer
+     * (unless overridden by `comparer`). When `view = true`, returns a live read-only view.
+     */
+    function list_asReadonly<T>(
+        view: boolean = false,
+        comparer?: EqualityComparer<T>
+    ): FluentExtension<ReadonlyList<T>, ReadonlyList<T>>
+    {
+        return (list) => view ? ReadonlyList.asView(list) : ReadonlyList(list, comparer);
+    }
+
+    /**
+     * Aggregated namespace of {@link List} / {@link ReadonlyList} extensions.
+     */
+    export const ListExtensions =
+    {
+        asReadonly: list_asReadonly,
+    };
+
+    export type ListExtensions = typeof ListExtensions;
+
+    /**
+     * Converts a set into a {@link ReadonlyUniqueSet}.
+     * By default (`view = false`), returns an isolated snapshot copy preserving any inherited comparer
+     * (unless overridden by `comparer`). When `view = true`, returns a live read-only view.
+     */
+    function set_asReadonly<T>(
+        view: boolean = false,
+        comparer?: EqualityComparer<T> | HashComparer<T>
+    ): FluentExtension<ReadonlyUniqueSet<T>, ReadonlyUniqueSet<T>>
+    {
+        return (set) => view ? ReadonlyUniqueSet.asView(set) : ReadonlyUniqueSet(set, comparer);
+    }
+
+    /**
+     * Aggregated namespace of {@link UniqueSet} / {@link ReadonlyUniqueSet} extensions.
+     */
+    export const SetExtensions =
+    {
+        asReadonly: set_asReadonly,
+    };
+
+    export type SetExtensions = typeof SetExtensions;
+
+    /**
+     * Converts a dictionary into a {@link ReadonlyDictionary}.
+     * By default (`view = false`), returns an isolated snapshot copy preserving any inherited key comparer
+     * (unless overridden by `comparer`). When `view = true`, returns a live read-only view.
+     */
+    function dictionary_asReadonly<TKey, TValue>(
+        view: boolean = false,
+        comparer?: EqualityComparer<TKey> | HashComparer<TKey>
+    ): FluentExtension<ReadonlyDictionary<TKey, TValue>, ReadonlyDictionary<TKey, TValue>>
+    {
+        return (dictionary) => view ? ReadonlyDictionary.asView(dictionary) : ReadonlyDictionary(dictionary, comparer);
+    }
+
+    /**
+     * Aggregated namespace of {@link Dictionary} / {@link ReadonlyDictionary} extensions.
+     */
+    export const DictionaryExtensions =
+    {
+        asReadonly: dictionary_asReadonly,
+    };
+
+    export type DictionaryExtensions = typeof DictionaryExtensions;
 
     export type Brand<TOriginal, TGeneric = unknown> = TOriginal &
     {
@@ -9595,9 +12114,33 @@ export import StringBuffer = Stb.StringBuffer;
 export import StringBuilder = Stb.StringBuilder;
 export import Exception = Stb.Exception;
 export import CompositeException = Stb.CompositeException;
-export import Enumerator = Stb.Enumerator;
+export import SequenceIterable = Stb.SequenceIterable;
+export import ArraySequence = Stb.ArraySequence;
 export import Sequence = Stb.Sequence;
+export import ArrayEnumerator = Stb.ArrayEnumerator;
+export import IterableEnumerator = Stb.IterableEnumerator;
+export import SequenceEnumerator = Stb.SequenceEnumerator;
+export import Collection = Stb.Collection;
+export import ReadonlyCollection = Stb.ReadonlyCollection;
+export import ArrayList = Stb.ArrayList;
+export import List = Stb.List;
+export import ReadonlyList = Stb.ReadonlyList;
+export import NativeSet = Stb.NativeSet;
+export import HashSet = Stb.HashSet;
+export import ArraySet = Stb.ArraySet;
+export import UniqueSet = Stb.UniqueSet;
+export import ReadonlyUniqueSet = Stb.ReadonlyUniqueSet;
+export import KeyValuePair = Stb.KeyValuePair;
+export import NativeDictionary = Stb.NativeDictionary;
+export import HashDictionary = Stb.HashDictionary;
+export import ArrayDictionary = Stb.ArrayDictionary;
+export import Dictionary = Stb.Dictionary;
+export import ReadonlyDictionary = Stb.ReadonlyDictionary;
 export import SequenceExtensions = Stb.SequenceExtensions;
+export import CollectionExtensions = Stb.CollectionExtensions;
+export import ListExtensions = Stb.ListExtensions;
+export import SetExtensions = Stb.SetExtensions;
+export import DictionaryExtensions = Stb.DictionaryExtensions;
 export import HttpClient = Stb.HttpClient;
 export import IdentityService = Stb.IdentityService;
 export import StorageKey = Stb.StorageKey;
@@ -9625,7 +12168,6 @@ export import Format = Stb.Format;
 export import Maybe = Stb.Maybe;
 export import Attempt = Stb.Attempt;
 export import Results = Stb.Results;
-export import Enumerators = Stb.Enumerators;
 export import Nest = Stb.Nest;
 export import Schema = Stb.Schema;
 export import Template = Stb.Template;
@@ -9660,8 +12202,19 @@ export type FormatOptions = Stb.FormatOptions;
 export type StringBuilderBufferType = Stb.StringBuilderBufferType;
 export type StringBuilderOptions = Stb.StringBuilderOptions;
 export type Extension<TSubject, TResult> = Stb.Extension<TSubject, TResult>;
-export interface Extensible<TSelf extends Extensible<TSelf>> extends Stb.Extensible<TSelf> {}
+export interface Extensible<TSelf> extends Stb.Extensible<TSelf> {}
 export type FluentExtension<TSubject, TResult extends Extensible<any>> = Stb.FluentExtension<TSubject, TResult>;
+export type BoundedIterable<T> = Stb.BoundedIterable<T>;
+export interface SequenceBase<T, TSelf extends Sequence<T>> extends Stb.SequenceBase<T, TSelf> {}
+export interface CollectionBase<T, TSelf extends Collection<T>> extends Stb.CollectionBase<T, TSelf> {}
+export interface ReadonlyCollectionBase<T, TSelf extends ReadonlyCollection<T>> extends Stb.ReadonlyCollectionBase<T, TSelf> {}
+export interface ListBase<T, TSelf extends List<T>> extends Stb.ListBase<T, TSelf> {}
+export interface ReadonlyListBase<T, TSelf extends ReadonlyList<T>> extends Stb.ReadonlyListBase<T, TSelf> {}
+export interface UniqueSetBase<T, TSelf extends UniqueSet<T>> extends Stb.UniqueSetBase<T, TSelf> {}
+export interface ReadonlyUniqueSetBase<T, TSelf extends ReadonlyUniqueSet<T>> extends Stb.ReadonlyUniqueSetBase<T, TSelf> {}
+export type DictionaryEntry<TKey = unknown, TValue = unknown> = Stb.DictionaryEntry<TKey, TValue>;
+export interface DictionaryBase<TKey, TValue, TSelf extends Dictionary<TKey, TValue>> extends Stb.DictionaryBase<TKey, TValue, TSelf> {}
+export interface ReadonlyDictionaryBase<TKey, TValue, TSelf extends ReadonlyDictionary<TKey, TValue>> extends Stb.ReadonlyDictionaryBase<TKey, TValue, TSelf> {}
 export type Brand<TOriginal, TGeneric = unknown> = Stb.Brand<TOriginal, TGeneric>;
 export type Plain<T> = Stb.Plain<T>;
 export type Flat<T> = Stb.Flat<T>;

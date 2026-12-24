@@ -14,7 +14,7 @@ import {
     NumberComparer,
     StringComparer,
 } from "../../lib/comparisons";
-import { Sequence, SequenceExtensions } from "../../lib/sequence";
+import { Sequence, SequenceExtensions } from "../../lib/collections";
 
 const { distinct, orderBy, contains, sequenceEqual, min, max, toArray } = SequenceExtensions;
 
@@ -281,7 +281,7 @@ describe("Comparisons Module — Symbol Protocols, Hasher & Explicit Comparers C
             Comparer.by((r) => r.group, StringComparer.ordinalIgnoreCase.compare),
             Comparer.reverse(Comparer.by((r: RecordItem) => r.rank))
         );
-        const orderedLabels = Sequence.create(items)
+        const orderedLabels = Sequence(items)
             .apply(orderBy(recordOrder))
             .apply(SequenceExtensions.map((r) => r.label))
             .apply(toArray());
@@ -289,8 +289,8 @@ describe("Comparisons Module — Symbol Protocols, Hasher & Explicit Comparers C
 
         // HashComparer.by deduplicating case-insensitively by group
         const byGroup = HashComparer.by((r: RecordItem) => r.group, StringComparer.ordinalIgnoreCase);
-        assert(HashComparer.isHashComparer(byGroup));
-        const uniqueGroups = Sequence.create(items)
+        assert(HashComparer.isHashComparer<RecordItem>(byGroup));
+        const uniqueGroups = Sequence(items)
             .apply(distinct(byGroup))
             .apply(SequenceExtensions.map((r) => r.label))
             .apply(toArray());
@@ -307,8 +307,8 @@ describe("Comparisons Module — Symbol Protocols, Hasher & Explicit Comparers C
             .apply(orderBy())
             .apply(toArray());
         Assert.equals(distinctGuids.length, 3);
-        assert(Sequence.create(distinctGuids).apply(sequenceEqual([g1Copy, g2, g3])));
-        assert(Sequence.create(distinctGuids).apply(contains(g1Copy)));
+        assert(Sequence(distinctGuids).apply(sequenceEqual([g1Copy, g2, g3])));
+        assert(Sequence(distinctGuids).apply(contains(g1Copy)));
         assert(Guid.equals(Sequence.of(g3, g1, g2).apply(min()).unwrap(), g1));
         assert(Guid.equals(Sequence.of(g3, g1, g2).apply(max()).unwrap(), g3));
 

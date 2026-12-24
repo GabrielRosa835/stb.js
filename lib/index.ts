@@ -1,5 +1,6 @@
 export * from "./aspects";
 export * from "./assertions";
+export * from "./collections";
 export * from "./common";
 export * from "./comparisons";
 export * from "./disposing";
@@ -13,7 +14,6 @@ export * from "./logging";
 export * from "./observer";
 export * from "./resources";
 export * from "./results";
-export * from "./sequence";
 export * from "./serialization";
 export * from "./services";
 export * from "./settings";
