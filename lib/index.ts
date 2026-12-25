@@ -20,4 +20,5 @@ export * from "./settings";
 export * from "./string-builder";
 export * from "./time";
 export * from "./toggle";
+export * from "./types";
 export * from "./validation";

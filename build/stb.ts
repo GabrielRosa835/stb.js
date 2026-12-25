@@ -14,6 +14,9 @@ export const stbBundle: BundleDefinition = {
     ],
     files: [
         // 1. Foundational & Lightweight Submodules
+        "lib/types/TypeMetadata.ts",
+        "lib/types/Type.ts",
+        "lib/types/TypeRegistry.ts",
         "lib/comparisons/Comparer.ts",
         "lib/comparisons/EqualityComparer.ts",
         "lib/common/NonEmptyArray.ts",
