@@ -18,7 +18,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
     const buildResults = bundleAll();
 
     test("Full build sequence emits self-contained .ts and .js artifacts with zero remaining import statements", async () => {
-        Assert.equals(buildResults.length, 8);
+        Assert.equals(buildResults.length, 9);
 
         const expectedTargets = [
             "stb",
@@ -29,6 +29,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
             "stb.collections",
             "stb.aspects",
             "stb.formatting",
+            "stb.types",
         ];
 
         const importStatementPattern = /^import\s+(?:type\s+)?(?:\{[\s\S]*?\}|.+?)\s+from\s+['"].+?['"];?/m;
@@ -85,6 +86,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         const functionalJs = await import("../bundles/functional/dist/stb.functional.js");
         const collectionsJs = await import("../bundles/collections/dist/stb.collections.js");
         const formattingJs = await import("../bundles/formatting/dist/stb.formatting.js");
+        const typesJs = await import("../bundles/types/dist/stb.types.js");
 
         // 0. Every bundle exports the unified `Stb` namespace (both named and default)
         Assert.isNotNull(aspectsJs.Stb);
@@ -104,6 +106,14 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.isNotNull(formattingJs.Format);
         Assert.isNotNull(formattingJs.Formatter);
         Assert.isNotNull(formattingJs.Stb.Format);
+        Assert.isNotNull(typesJs.Stb);
+        Assert.equals(typesJs.default, typesJs.Stb);
+        Assert.isNotNull(typesJs.Type);
+        Assert.isNotNull(typesJs.TypeMetadata);
+        Assert.isNotNull(typesJs.TypeRegistry);
+        Assert.isNotNull(typesJs.Stb.Type);
+        Assert.isNotNull(typesJs.Stb.TypeMetadata);
+        Assert.isNotNull(typesJs.Stb.TypeRegistry);
 
         // 1. stb.aspects publicly exports Schema, Template, Nest AND surfaced Results types/values
         Assert.isNotNull(aspectsJs.Schema);
@@ -189,6 +199,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         const servicesTsSource = Files.readFileSync(join(import.meta.dir, "../bundles/services/dist/stb.services.ts"), "utf-8");
         const validationTsSource = Files.readFileSync(join(import.meta.dir, "../bundles/validation/dist/stb.validation.ts"), "utf-8");
         const functionalTsSource = Files.readFileSync(join(import.meta.dir, "../bundles/functional/dist/stb.functional.ts"), "utf-8");
+        const typesTsSource = Files.readFileSync(join(import.meta.dir, "../bundles/types/dist/stb.types.ts"), "utf-8");
 
         assert(/^export\s+type\s+NonEmptyArray\b/m.test(aspectsTsSource));
         assert(/^export\s+type\s+NonEmptyArray\b/m.test(loggingTsSource));
@@ -214,6 +225,13 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         assert(/^export\s+type\s+FluentExtension<TSubject, TResult extends Extensible<any>>\s*=\s*Stb\.FluentExtension<TSubject, TResult>;/m.test(functionalTsSource));
         assertFalse(/^export\s+function\s+sequence_map\b/m.test(functionalTsSource));
 
+        assert(/^export\s+import\s+TypeMetadata\s*=\s*Stb\.TypeMetadata;/m.test(typesTsSource));
+        assert(/^export\s+import\s+Type\s*=\s*Stb\.Type;/m.test(typesTsSource));
+        assert(/^export\s+import\s+TypeRegistry\s*=\s*Stb\.TypeRegistry;/m.test(typesTsSource));
+        assert(/^export\s+type\s+TypeOptions</m.test(typesTsSource));
+        assert(/^export\s+type\s+TypeMetadataRegistrationOptions</m.test(typesTsSource));
+        assert(/^export\s+type\s+TypeRegistryMatch</m.test(typesTsSource));
+
         // 4. Verify each standalone bundle exposes its expected public runtime keys (plus Stb & default)
         Assert.equals(
             Object.keys(servicesJs).sort().join(","),
@@ -222,6 +240,10 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         Assert.equals(
             Object.keys(loggingJs).sort().join(","),
             "ConsoleLogger,ExtendedLogger,GroupLogger,Log,LogLevel,LogTo,LoggerFactory,MessageFormatter,NoOpLogger,Stb,default"
+        );
+        Assert.equals(
+            Object.keys(typesJs).sort().join(","),
+            "Stb,Type,TypeMetadata,TypeRegistry,default"
         );
         Assert.isNotNull(validationJs.Validation);
         Assert.isNotNull(validationJs.Validate);
@@ -237,6 +259,7 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
         const { LoggerFactory, LogLevel } = await import("../bundles/logging/dist/stb.logging.js");
         const { Disposable, ServiceCollection, ServiceScopeFactory, ServiceType } = await import("../bundles/services/dist/stb.services.js");
         const { Validate } = await import("../bundles/validation/dist/stb.validation.js");
+        const { Type, TypeMetadata, TypeRegistry } = await import("../bundles/types/dist/stb.types.js");
 
         // Also import from the monolithic .ts bundle to verify cross-format behavioral parity
         const MonolithicTs = await import("../bundles/stb/dist/stb.ts");
@@ -359,6 +382,19 @@ describe("Build Pipeline — Single-File & Submodule Bundling Suite (DEC_002 & P
 
         const monolithicDict = MonolithicTs.Stb.Dictionary.fromRecord({ a: 10, b: 20 });
         Assert.equals(monolithicDict.get("b").unwrap(), 20);
+
+        // 6. Types standalone bundle coexistence & cross-bundle protocol parity with monolithic .ts bundle
+        Assert.equals(Type.get, MonolithicTs.Stb.Type.get);
+        const EntityType = Type({ name: "CoexistEntity", extends: [Type.object] });
+        const UserType = Type({ name: "CoexistUser", extends: [EntityType] });
+        const userObj = Type.assign({ id: "u1", name: "Ada" }, UserType);
+        assert(TypeMetadata.isAssignableTo(UserType, Type.object));
+        Assert.equals(Type.of(userObj), UserType);
+        Assert.equals(MonolithicTs.Stb.Type.of(userObj), UserType);
+
+        const typeReg = TypeRegistry();
+        typeReg.register(EntityType, "entity-handler");
+        Assert.equals(typeReg.resolve(userObj)?.value, "entity-handler");
     });
 
     test("Custom selective multi-module bundle deduplicates shared files and promotes target exports", async () => {

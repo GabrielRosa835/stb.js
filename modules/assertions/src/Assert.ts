@@ -33,61 +33,61 @@ export namespace Assert {
 
     /** Asserts that the subject is strictly greater than the given minimum. */
     export function isGreaterThan(subject: number, min: number, message?: string | Error): number {
-        assert(Check.isGreaterThan(subject, min), message ?? `Expected ${subject} to be greater than ${min}`);
+        assert(Check.isGreaterThan(subject, min), message ?? `Expected ${String(subject)} to be greater than ${min}`);
         return subject;
     }
 
     /** Asserts that the subject is strictly smaller than the given maximum. */
     export function isSmallerThan(subject: number, max: number, message?: string | Error): number {
-        assert(Check.isSmallerThan(subject, max), message ?? `Expected ${subject} to be smaller than ${max}`);
+        assert(Check.isSmallerThan(subject, max), message ?? `Expected ${String(subject)} to be smaller than ${max}`);
         return subject;
     }
 
     /** Asserts that the subject is greater than or equal to the given minimum. */
     export function isGreaterThanOrEquals(subject: number, min: number, message?: string | Error): number {
-        assert(Check.isGreaterThanOrEquals(subject, min), message ?? `Expected ${subject} to be greater than or equal to ${min}`);
+        assert(Check.isGreaterThanOrEquals(subject, min), message ?? `Expected ${String(subject)} to be greater than or equal to ${min}`);
         return subject;
     }
 
     /** Asserts that the subject is smaller than or equal to the given maximum. */
     export function isSmallerThanOrEquals(subject: number, max: number, message?: string | Error): number {
-        assert(Check.isSmallerThanOrEquals(subject, max), message ?? `Expected ${subject} to be smaller than or equal to ${max}`);
+        assert(Check.isSmallerThanOrEquals(subject, max), message ?? `Expected ${String(subject)} to be smaller than or equal to ${max}`);
         return subject;
     }
 
     /** Asserts that the subject is strictly between two limits (exclusive). */
     export function isBetween(subject: number, limit1: number, limit2: number, message?: string | Error): number {
-        assert(Check.isBetween(subject, limit1, limit2), message ?? `Expected ${subject} to be strictly between ${limit1} and ${limit2}`);
+        assert(Check.isBetween(subject, limit1, limit2), message ?? `Expected ${String(subject)} to be strictly between ${limit1} and ${limit2}`);
         return subject;
     }
 
     /** Asserts that the subject is between two limits (inclusive). */
     export function isBetweenInclusive(subject: number, limit1: number, limit2: number, message?: string | Error): number {
-        assert(Check.isBetweenInclusive(subject, limit1, limit2), message ?? `Expected ${subject} to be between ${limit1} and ${limit2}`);
+        assert(Check.isBetweenInclusive(subject, limit1, limit2), message ?? `Expected ${String(subject)} to be between ${limit1} and ${limit2}`);
         return subject;
     }
 
     /** Asserts that the subject equals another value. */
     export function equals<T>(subject: T, other: T, comparer?: EqualityComparer<T>, message?: string | Error): T {
-        assert(Check.equals(subject, other, comparer), message ?? `Expected ${subject} to equal ${other}`);
+        assert(Check.equals(subject, other, comparer), message ?? `Expected ${String(subject)} to equal ${String(other)}`);
         return subject;
     }
 
     /** Asserts that the subject does not equal another value. */
     export function notEquals<T>(subject: T, other: T, comparer?: EqualityComparer<T>, message?: string | Error): T {
-        assert(Check.notEquals(subject, other, comparer), message ?? `Expected ${subject} to not equal ${other}`);
+        assert(Check.notEquals(subject, other, comparer), message ?? `Expected ${String(subject)} to not equal ${String(other)}`);
         return subject;
     }
 
     /** Asserts that the subject loosely equals another value using the '==' operator. */
     export function looseEquals<T>(subject: T, other: unknown, message?: string | Error): T {
-        assert(Check.looseEquals(subject, other), message ?? `Expected ${subject} to loosely equal ${other}`);
+        assert(Check.looseEquals(subject, other), message ?? `Expected ${String(subject)} to loosely equal ${String(other)}`);
         return subject;
     }
 
     /** Asserts that the subject does not loosely equal another value using the '!=' operator. */
     export function looseNotEquals<T>(subject: T, other: unknown, message?: string | Error): T {
-        assert(Check.looseNotEquals(subject, other), message ?? `Expected ${subject} to not loosely equal ${other}`);
+        assert(Check.looseNotEquals(subject, other), message ?? `Expected ${String(subject)} to not loosely equal ${String(other)}`);
         return subject;
     }
 }

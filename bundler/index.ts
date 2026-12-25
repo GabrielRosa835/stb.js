@@ -7,4 +7,5 @@ export { buildFunctional, functionalBundle } from "../bundles/functional/build/f
 export { buildLogging, loggingBundle } from "../bundles/logging/build/logging";
 export { buildServices, servicesBundle } from "../bundles/services/build/services";
 export { buildStb, stbBundle } from "../bundles/stb/build/stb";
+export { buildTypes, typesBundle } from "../bundles/types/build/types";
 export { buildValidation, validationBundle } from "../bundles/validation/build/validation";

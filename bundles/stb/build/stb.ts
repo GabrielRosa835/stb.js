@@ -3,6 +3,7 @@ import { aspectsBundle } from "../../aspects/build/aspects";
 import { functionalBundle } from "../../functional/build/functional";
 import { loggingBundle } from "../../logging/build/logging";
 import { servicesBundle } from "../../services/build/services";
+import { typesBundle } from "../../types/build/types";
 import { validationBundle } from "../../validation/build/validation";
 
 export const stbBundle: BundleDefinition = {
@@ -14,6 +15,7 @@ export const stbBundle: BundleDefinition = {
     ],
     files: [
         // 1. Foundational & Lightweight Submodules
+        ...typesBundle.files,
         "modules/comparisons/src/Equatable.ts",
         "modules/comparisons/src/Comparable.ts",
         "modules/comparisons/src/Hashable.ts",
